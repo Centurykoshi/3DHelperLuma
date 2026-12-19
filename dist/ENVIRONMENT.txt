@@ -1,0 +1,2 @@
+Studio Small 08 — Poly Haven, CC0 https://polyhaven.com/a/studio_small_08
+RGBELoader — Three.js r160, MIT (see THREE-LICENSE.txt)

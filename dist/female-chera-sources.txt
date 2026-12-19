@@ -1,0 +1,46 @@
+Female Anatomy by CheRa (Muscles) — CheRa
+Source: https://sketchfab.com/3d-models/female-anatomy-by-chera-muscles-132188d5be9b47eabb0e64b378d81603
+License: Creative Commons Attribution 4.0 International
+https://creativecommons.org/licenses/by/4.0/
+
+Changes: four separate modeled left muscle volumes were selected and fitted to
+the neutral Female figure: posterior upper arm (39/0/6), front shoulder (36/0/6),
+forearm (36/0/8), and side-neck (38/0/4). The right versions reflect these
+fitted left shapes across the figure's midline with outward triangle winding
+and normals restored. They are labeled as mirrors, not authored right-side
+meshes. The complete original model is not included, and these regions
+are not a complete anatomical atlas or fit for arbitrary poses.
+
+Additional authored left side-jaw region: original node 26, primitive 0,
+connected component 2. Its intact closed shape is registered to the neutral
+Female figure at the same positive scale as the other CheRa regions. This
+is a regional label, not a named masseter, there is no new right mirror,
+and this volume is only supported on the settled full figure at Rest.
+
+Additional side-head volumes: upper left from node 30 / primitive 0 /
+component 3, and lower left from node 31 / primitive 0 / component 3. The
+same positive registration retains each closed shape at Rest. These are
+separate authored components with regional labels only, not exact named
+human muscles, and no right-hand versions of these two were created.
+
+Female front chest ID70 + ID71: CheRa, Female Anatomy by CheRa (Muscles), CC BY 4.0. Actual unnamed authored left node 38 primitive 0 component 0; right explicitly reflected and independently fit-checked. Neutral registration plus rigid seating; no identity claim as separately named pectoral.
+
+Female Rest hands IDs 82–91 and 104–109: palm muscle and thumb-tendon regions authored by CheRa in Female Anatomy by CheRa (Muscles), CC BY 4.0. Regional extraction and static registration; the right hand is explicitly mirrored from left and independently fit-checked. No raw source asset redistribution, no standalone Hand changes.
+
+Female Rest lateral abdominal wall IDs76/77: CheRa Female Anatomy by CheRa (Muscles), CC BY 4.0. Node 40 primitive 0 component 1, original left regional wall volume; right mirrored and checked against actual right skin. Regional extraction and static fit with localized adjustment; inherited donor attachment contacts may remain. Not a rectus reconstruction. No raw source redistribution.
+
+Female Rest rear shoulder-blade IDs150/151: CheRa, Female Anatomy by CheRa (Muscles), CC BY 4.0. Authored left node 36 / primitive 0 / connected component 5; right mirrored and independently fit-checked. Neutral torso registration and rigid seating, generic regional name, original anatomy asset not redistributed.
+
+Female Rest 59/61/63: explicitly mirrored CheRa left side-head and jaw meshes with separately verified right skin fit. Female Rest 100/101: CheRa authored left little-finger tendon, regional extractions with a localized wrist fit and independently verified right mirror. CC BY 4.0. No standalone hand or posing changes.
+
+Female rest atlas (female-atlas.bin and female-atlas.json)
+Derived from Female Anatomy by CheRa (Muscles), cited above, CC BY 4.0.
+All muscle-material components (nodes 26–42) and tendon-material components
+(44–45) were separated, registered to the female rest body using landmark
+and surface constraints, then reflected to create the right side. Component
+numbers refer to connected regions, not independently identified muscles.
+This is a surface drawing reference, not a medically validated atlas.
+
+Pose update: both sides now follow the female surface through an interpolated
+volume lattice, with stretch limits around the shoulder and hip. This is
+a visual approximation of motion, not simulated muscle contraction.

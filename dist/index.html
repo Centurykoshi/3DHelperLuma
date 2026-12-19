@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#2c282e">
+<title>Model Helper Luma</title>
+<meta name="application-name" content="Model Helper Luma">
+<meta property="og:title" content="Model Helper Luma">
+<link rel="stylesheet" href="./atelier.css?v=36-floating-desktop-controls">
+</head>
+<body>
+<svg xmlns="http://www.w3.org/2000/svg" class="symbols" aria-hidden="true" focusable="false"><defs>
+ <symbol id="i-mark" viewBox="0 0 32 32"><circle cx="16" cy="16" r="12.5"/><ellipse cx="16" cy="16" rx="6.2" ry="12.5" transform="rotate(35 16 16)"/><path d="m4.3 20.2 23.4-8.4"/></symbol>
+ <symbol id="i-pose" viewBox="0 0 24 24"><circle cx="14.8" cy="4.5" r="1.9"/><path d="m5.5 9.5 6.3-2 3.6 3.5 4-.8M12 8l-2.6 6.1 4.8 2.2 1.3 4.1m-5.9-6.3-2 4.3-3.5 1.8"/></symbol>
+ <symbol id="i-light" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2.2m0 15.6V22M2 12h2.2m15.6 0H22M4.9 4.9l1.6 1.6m11 11 1.6 1.6m0-14.2-1.6 1.6m-11 11-1.6 1.6"/></symbol>
+ <symbol id="i-studio" viewBox="0 0 24 24"><path d="m12 3 8.5 4.7v8.6L12 21l-8.5-4.7V7.7L12 3Zm0 9 8.3-4.2M12 12 3.7 7.8M12 12v8.7"/></symbol>
+ <symbol id="i-cloth" viewBox="0 0 24 24"><path d="m8 4-5.5 3.3L5.2 12l2.4-1.2V20h8.8v-9.2l2.4 1.2 2.7-4.7L16 4c-.6 1.8-2 2.7-4 2.7S8.6 5.8 8 4Z"/></symbol>
+ <symbol id="i-view" viewBox="0 0 24 24"><path d="M2 12s3.5-6.8 10-6.8S22 12 22 12s-3.5 6.8-10 6.8S2 12 2 12Z"/><circle cx="12" cy="12" r="2.6"/></symbol>
+ <symbol id="i-undo" viewBox="0 0 24 24"><path d="M8 5 3.5 9.5 8 14m-4.3-4.5H14a6 6 0 0 1 0 12" transform="translate(0 -2)"/></symbol>
+ <symbol id="i-export" viewBox="0 0 24 24"><path d="M12 3v12m-4-4 4 4 4-4M4 15v5h16v-5"/></symbol>
+ <symbol id="i-close" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
+</defs></svg>
+<header>
+ <div class="signature glass"><svg class="brand-mark" aria-hidden="true"><use href="#i-mark"/></svg><div><h1>Model Helper <span>Luma</span></h1><span id="badge">Lighting study</span></div></div>
+ <div class="toolbar glass" aria-label="Canvas actions" role="group">
+  <button id="undo" title="Undo last pose change" aria-label="Undo last pose change"><svg aria-hidden="true"><use href="#i-undo"/></svg><span class="undo-label">Undo</span></button>
+  <button id="camera" aria-controls="view-picker" aria-expanded="false" title="Camera views"><svg aria-hidden="true"><use href="#i-view"/></svg><span id="view-label">View</span></button>
+  <button class="primary" id="save" aria-label="Export PNG" title="Export PNG"><svg aria-hidden="true"><use href="#i-export"/></svg>Export</button>
+ </div>
+ <div class="view-picker glass" id="view-picker" hidden><h2>Lens</h2><div id="lenses" role="group" aria-label="Lens presets"></div><small id="lens-note"></small><h2 class="frame-heading">Framing</h2><div id="views" role="group" aria-label="Camera framing"></div></div>
+</header>
+<main aria-label="3D workspace">
+ <canvas aria-label="3D study canvas"></canvas><img id="reference" alt="" hidden>
+ <svg id="beam" hidden aria-hidden="true"></svg><button hidden class="lamp" id="lamp" aria-label="Drag light" title="Drag to aim light"></button>
+ <svg id="bones" aria-hidden="true"></svg><div id="pins"></div>
+ <div id="muscle-readout" class="readout muscle-readout" role="status" aria-live="polite" hidden></div>
+ <div id="bearing" class="readout" hidden></div><span id="hint" class="readout" hidden></span>
+ <div id="status" role="status">Preparing studio…</div>
+</main>
+<nav id="tabs" class="dock glass" aria-label="Workspace tools">
+ <button data-tool="Pose" aria-controls="inspector" aria-expanded="false"><svg aria-hidden="true"><use href="#i-pose"/></svg>Pose</button>
+ <button data-tool="Lights" aria-controls="inspector" aria-expanded="false"><svg aria-hidden="true"><use href="#i-light"/></svg>Lights</button>
+ <button data-tool="Studio" aria-controls="inspector" aria-expanded="false"><svg aria-hidden="true"><use href="#i-studio"/></svg>Studio</button>
+ <button data-tool="Cloth" aria-controls="inspector" aria-expanded="false"><svg aria-hidden="true"><use href="#i-cloth"/></svg>Cloth</button>
+</nav>
+<aside id="inspector" class="glass" aria-labelledby="tool-title" hidden>
+ <div class="inspector-head"><h2 id="tool-title">Pose</h2><button id="reset" title="Reset pose to rest">Reset pose</button><button class="icon-button" id="dismiss" title="Close panel" aria-label="Close panel"><svg aria-hidden="true"><use href="#i-close"/></svg></button></div>
+ <div id="panel"></div>
+</aside>
+<dialog id="export" aria-labelledby="export-title"><div class="dialog-head"><h2 id="export-title">Export PNG</h2><button class="icon-button" id="close" aria-label="Close export" title="Close export"><svg aria-hidden="true"><use href="#i-close"/></svg></button></div><img id="out" alt="Rendered reference"><div class="row"><a id="dl">Download PNG</a><button id="share">Share</button></div><small>On mobile, you can also press and hold the image to save it.</small></dialog>
+<script type="module" src="./app.js?v=59-female-pose"></script>
+</body></html>

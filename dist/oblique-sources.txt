@@ -1,0 +1,11 @@
+Model Helper Luma — right external oblique (Male preview only)
+One separately modeled muscle of the right outer abdominal wall, between lower ribs, front abdominal fascia and the pelvic rim. This is not a complete torso, separately reconstructed fascia, diagnostic tool, or individualized anatomy.
+
+BodyParts3D, © The Database Center for Life Science licensed under CC Attribution 4.0 International.
+https://dbarchive.biosciencedbc.jp/data/bodyparts3d/LATEST/README_e.html
+https://creativecommons.org/licenses/by/4.0/
+BodyParts3D 4.0 adult-male model, official right external oblique FMA13336 / elemental mesh FJ1452, PART-OF high-resolution OBJ archive. The mapping uses the separately supplied source skin FJ2810, as well as lower-rib and right pelvis landmark ranges for orientation. No female data are inferred or reused.
+
+Adaptation: retain the donor’s dominant closed component and preserve its topology while simplifying. Fit that three-dimensional donor surface to the Luma neutral right flank using rib, waist and pelvic bands and corresponding skin positions. Adapt the result to Luma torso and pelvis motion with bounded depth and the existing skin correspondence. This is an artist’s pose approximation; no independent fascia or tendons have been added.
+
+Functional reference: Texas Tech University Health Sciences Center El Paso anatomical tables, abdominal wall (https://anatomy.ttuhscep.edu/schemes/abdo_wall_tables.html). CT morphology and landmarks: Quantitative Anatomical Labeling of the Anterior Abdominal Wall (https://pmc.ncbi.nlm.nih.gov/articles/PMC3903294/).

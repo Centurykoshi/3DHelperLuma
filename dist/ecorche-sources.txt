@@ -1,0 +1,49 @@
+Model Helper Luma — 3D Muscle Study prototype: right anterior thigh
+This is not the full-body feature and not a clinical or individualized model.
+The four visible muscle surfaces and separate patella are not painted skin.
+Each Luma figure uses a different actual individual from the Visible Human
+Project; the Female study does not reuse the Male source.
+
+Geometry:
+  Thor E. Andreassen, Donald R. Hume, Landon D. Hamilton, Karen E. Walker,
+  Sean E. Higinbotham, Kevin B. Shelburne.
+  University of Denver Center for Orthopaedic Biomechanics.
+  Three Dimensional Lower Extremity Musculoskeletal Geometry of the Visible
+  Human Female and Male (Scientific Data 10, 34; 2023).
+  Publication: https://doi.org/10.1038/s41597-022-01905-2
+  Female geometry: https://digitalcommons.du.edu/visiblehuman/1/
+  Male geometry: https://digitalcommons.du.edu/visiblehuman/2/
+  License: https://creativecommons.org/licenses/by/4.0/
+  Source adaptations: welded and indexed the original STL meshes, converted
+  donor-specific bone alignment and units to the Luma reference pose, and
+  approximated thigh/patellar travel with Luma's pose transforms.
+  The four actual source muscles are rectus femoris, vastus lateralis,
+  vastus medialis and the deeper vastus intermedius. The patella and femur
+  are neutral separate source bone.
+  The source does not provide a separate quadriceps or patellar tendon in this
+  prototype; no synthetic strip has been added. Source donor positions,
+  file identifiers and transform provenance are available in female-thigh.json
+  and male-thigh.json.
+
+The owner reference image was used for visual direction, is not included in
+this candidate, and is not a geometry or texture source.
+
+Patella movement in this experiment is a bounded artist's approximation
+tracking the matching source femur. It is not a clinical kinematics model.
+
+The Male distal vastus medialis has a localized bend-dependent collision
+correction; its source topology, rest shape and the entire Female mesh are
+unchanged. No tendon geometry was inferred from this contact adjustment.
+
+Right anterior shin (private fitting trial): tibialis anterior. Female and Male each use the matching right-leg final STL from the study credited above. This is a separately modeled anatomical volume, not painted skin. Adaptations: landmark calibration, one common and smoothly varying transverse registration for seven donor structures against the Luma neutral shin, topology-preserving simplification, and local quantization. The muscle belly follows the shank. No foot tendon or physiological contraction is reconstructed. The posterior and lateral lower-leg muscles are not enabled. See female-right-shin.json / male-right-shin.json for source IDs, per-figure alignment and mesh accuracy.
+
+
+Left anterior shin (author-verified geometry trial): separately segmented true
+Female and Male left tibialis anterior, not mirrored. The source and CC BY 4.0
+credit above apply; dataset DOI https://doi.org/10.56902/COB.vh.2022.0. Both
+donors were aligned from their own left tibia, fibula and talus to the Luma
+left skin, and this educational approximation follows the left shank. Left
+thigh and posterior calf are not modeled by this add-on. See
+female-left-shin.json or male-left-shin.json for provenance and changes.
+
+Female Rest left quadriceps IDs 22/121/122: original anatomical left female donor volumes from the University of Denver Computational Biomechanics Lab Lower Limb Model dataset, CC BY 4.0, shared neutral fitting. No redistribution of original donor files.

@@ -1,0 +1,108 @@
+{
+  "figure": "Female",
+  "donorSide": "right",
+  "targetSide": "right",
+  "academySource": "https://digitalcommons.du.edu/visiblehuman/1/",
+  "publication": "https://doi.org/10.1038/s41597-022-01905-2",
+  "license": "https://creativecommons.org/licenses/by/4.0/",
+  "attribution": "Andreassen, Hume, Hamilton, Walker, Higinbotham & Shelburne, University of Denver Center for Orthopaedic Biomechanics.",
+  "input": {
+    "archive": "https://digitalcommons.du.edu/cgi/viewcontent.cgi?article=1001&context=visiblehuman&filename=3&type=additional",
+    "entries": {
+      "Femur": {
+        "name": "Final 3D STL Models-stl/Right/VHF_Right_Bone_Femur_smooth.stl",
+        "sha256": "012b293cbaa2cd467ea423b96bb257c8f558ff639c8342e37972af7c6febbd25",
+        "size": 4473384
+      },
+      "Tibia": {
+        "name": "Final 3D STL Models-stl/Right/VHF_Right_Bone_Tibia_smooth.stl",
+        "sha256": "589b64fe38d602eb95a0dad900bcd1059043d3d8451d3d74c7231fccc62ffae1",
+        "size": 3018184
+      },
+      "Patella": {
+        "name": "Final 3D STL Models-stl/Right/VHF_Right_Bone_Patella_smooth.stl",
+        "sha256": "bca69eb33e240c0ec6ea3fafb4f782edbc8ca714203860d972c74aabc6202613",
+        "size": 329484
+      },
+      "RectusFemoris": {
+        "name": "Final 3D STL Models-stl/Right/VHF_Right_Muscle_RectusFemoris_smooth.stl",
+        "sha256": "e40b0f8b15dc53974cbdf8cd2b64a347759f95721698b94669a4e70866fcc42e",
+        "size": 764884
+      },
+      "VastusLateralis": {
+        "name": "Final 3D STL Models-stl/Right/VHF_Right_Muscle_VastusLateralis_smooth.stl",
+        "sha256": "857cc80dd71f99150d802c53b54f1b7c0a35a2d2c3369985ea78e806ef46a5e8",
+        "size": 2036784
+      },
+      "VastusMedialis": {
+        "name": "Final 3D STL Models-stl/Right/VHF_Right_Muscle_VastusMedialis_smooth.stl",
+        "sha256": "4d26e341ff41cb02cd3e5a1128e2ab8d10c3896dbdde681d9a49419780baa0b5",
+        "size": 1217984
+      },
+      "VastusIntermedius": {
+        "name": "Final 3D STL Models-stl/Right/VHF_Right_Muscle_VastusIntermedius_smooth.stl",
+        "sha256": "ac839eb106a27d3f605403509e9b506bb955b5a3b1db170f1b0212da37fe3848",
+        "size": 1783584
+      }
+    }
+  },
+  "sourceHip": [
+    642.1780395507812,
+    445.54620361328125,
+    893.3954467773438
+  ],
+  "sourceKnee": [
+    615.6214599609375,
+    429.4375762939453,
+    486.1030578613281
+  ],
+  "sourceAxes": [
+    [
+      -0.06501396475332567,
+      -0.03943601717309588,
+      -0.9971048013807658
+    ],
+    [
+      0.41097715369550497,
+      0.9094822925686017,
+      -0.06276733740172209
+    ],
+    [
+      -0.9093244544866231,
+      0.4138680466690847,
+      0.0429217476219429
+    ]
+  ],
+  "rigHip": [
+    -0.057,
+    0.502,
+    0.002
+  ],
+  "rigKnee": [
+    -0.067,
+    0.269,
+    -0.008
+  ],
+  "rigAxes": [
+    [
+      -0.0428396171700984,
+      -0.9981630800632924,
+      -0.04283961717009839
+    ],
+    [
+      -0.0018369191604987443,
+      -0.04280021643962073,
+      0.9990819622036619
+    ],
+    [
+      0.9990802735159559,
+      -0.04287898169596378,
+      0.0
+    ]
+  ],
+  "scaleBodyHeightPerMM": 0.0005714640725477712,
+  "sourceToTargetChanges": "Converted to Luma geometry coordinates; STL vertices welded, triangle topology retained, approximated rigid femoral and partial distal knee deformation. No skin replacement.",
+  "region": "Right thigh only; four true quadriceps meshes plus separate femur and patella. No synthetic tendon.",
+  "packedBytes": 4242488,
+  "packedSHA256": "70745fb7fd385ef2cc754fc638c5c99095b6856a38c1d0111af5b10bec78087b"
+}

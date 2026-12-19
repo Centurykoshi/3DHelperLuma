@@ -1,0 +1,109 @@
+{
+  "label": "Left tibialis anterior",
+  "reservedId": 21,
+  "figure": "Female",
+  "donorSide": "left",
+  "targetSide": "left",
+  "mirror": false,
+  "status": "Independent geometry test candidate; do not interpret as clinical, exhaustive, or published.",
+  "sourcePublication": "https://doi.org/10.1038/s41597-022-01905-2",
+  "dataset": "https://doi.org/10.56902/COB.vh.2022.0",
+  "datasetLanding": "https://digitalcommons.du.edu/visiblehuman/1/",
+  "license": "https://creativecommons.org/licenses/by/4.0/",
+  "authorCredit": "Thor E. Andreassen, Donald R. Hume, Landon D. Hamilton, Karen E. Walker, Sean E. Higinbotham and Kevin B. Shelburne, University of Denver Center for Orthopaedic Biomechanics",
+  "archivalCopyCommit": "16b27795d6b8d1db06f7523f9d9eedea959935ae",
+  "archivalCopy": "https://github.com/ingvilddevold/muscle-growth",
+  "sourceRawFile": "VHF_Left_Muscle_TibialisAnterior_smooth.stl",
+  "sourceRawSHA256": "69071e5eee3bf9cf937a03cc2406a6d098814e9372eb9663c39984c2a5fa33ab",
+  "matchingKnownOriginalRightFile": "VHF_Right_Muscle_TibialisAnterior_smooth.stl",
+  "knownRightSourceSHA256": "7aa382247eda888d8958ae74c256a2e236c4347bb06180c66fa99d65d194dd06",
+  "rawInputFaces": 12420,
+  "verifiedBoneSurfaces": [
+    {
+      "key": "Bone_Tibia",
+      "file": "VHF_Left_Bone_Tibia_smooth.stl",
+      "sha256": "148107a0157932b94cab2b382b805af7c3c178400be76349ed20cea0bb56c3eb",
+      "bytes": 2972884
+    },
+    {
+      "key": "Bone_Fibula",
+      "file": "VHF_Left_Bone_Fibula_smooth.stl",
+      "sha256": "3f5573f86c10eac6b25ed63604ea15ada1d389b54e0ceaecc48e5c5d33a62549",
+      "bytes": 945984
+    },
+    {
+      "key": "Bone_Talus",
+      "file": "VHF_Left_Bone_Talus_smooth.stl",
+      "sha256": "1f905e13b8a9bf3d7b30964a6f151cc8df2f07891614364e4d46c856e50b9fbd",
+      "bytes": 553784
+    },
+    {
+      "key": "Bone_Femur",
+      "file": "VHF_Left_Bone_Femur_smooth.stl",
+      "sha256": "964b27ab140b4e72a2e7c4ae3f1ae24212554cc1a8f0552b632dafce8d66b242",
+      "bytes": 4594384
+    }
+  ],
+  "coordinates": "Luma left rest model; +x is the subject\u2019s left, +y up, +z front.",
+  "registration": "Independent left tibial plateau, left talar dome, and left fibula-to-tibia direction; shared smooth lower-leg alignment. Decimation preserves indexed volume; applied actual Luma left hip and knee, no ankle warp of the segmented belly.",
+  "tune": "shift",
+  "registrationAnchors": {
+    "sourceKnee": [
+      478.0065600739808,
+      444.89699019744614,
+      486.70604835317914
+    ],
+    "sourceAnkle": [
+      512.1923074808207,
+      421.52553929509344,
+      164.552716229413
+    ],
+    "rigKnee": [
+      0.067,
+      0.269,
+      -0.008
+    ],
+    "rigAnkle": [
+      0.087,
+      0.048,
+      -0.012
+    ],
+    "sourceLateralAnteriorMarginMM": [
+      15.314064182487883,
+      -0.7848739353692225,
+      16.811675963985255
+    ],
+    "mapFromSource": [
+      [
+        -0.0003629095918908634,
+        -9.472814808504696e-05,
+        -0.0005711607126918559
+      ],
+      [
+        -0.000575968426562126,
+        -9.39954595443437e-06,
+        0.00036752329693243076
+      ],
+      [
+        -5.880776620345469e-05,
+        0.000676638441226119,
+        -7.485599600520938e-05
+      ]
+    ]
+  },
+  "shape": {
+    "vertices": 1430,
+    "faces": 2856,
+    "volumeScaleFromAnatomicalSimilarity": 0.9999902485539728,
+    "areaP01/P99": [
+      0.9434778357588746,
+      1.1101523389201453
+    ]
+  },
+  "package": {
+    "file": "female-left-shin.bin",
+    "size": 34312,
+    "sha256": "f0351722cdc09e70c49f09c3bd6aad2957f9d2caffef9389dc0b55c61aa98d0d"
+  },
+  "limits": "Educational artist-reference shape; no clinical or simulated contraction claim. No thigh, posterior calf, tendon reconstruction, or full body. Male left shank is withheld above 90 degrees because independent same-side bone checks found a collision at deeper knee bends."
+}

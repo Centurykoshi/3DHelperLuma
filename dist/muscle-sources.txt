@@ -1,0 +1,67 @@
+Model Helper Luma — Muscle Study sources
+
+BodyParts3D, © The Database Center for Life Science licensed under CC Attribution 4.0 International.
+License: https://creativecommons.org/licenses/by/4.0/
+Database attribution/license: https://dbarchive.biosciencedbc.jp/en/bodyparts3d/lic.html
+Current license clarification: https://dbarchive.biosciencedbc.jp/update_histories/180
+Published archive and coordinate source: https://dbarchive.biosciencedbc.jp/en/bodyparts3d/download.html
+Archive used: isa_BP3D_4.0_obj_99.zip, polygon-reduced IS-A 4.0 meshes
+Database DOI: https://doi.org/10.18908/lsdba.nbdc00837-000
+Research article describing the source: https://doi.org/10.1093/nar/gkn613
+
+Derived labels, not redistributions of the original atlas meshes.
+Modifications: projected the outer envelope of the official source triangle surfaces into the
+long/forward/lateral axes of each of Luma's posed figures, from their own rest-space bind
+pivots and topology. Cutoffs and soft borders leave ambiguous surface landmarks unlabeled.
+The colors are independent annotations on the existing mesh, not replacement anatomy.
+BodyParts3D is an adult male reference atlas. The two adapted maps follow the differently
+proportioned stylized figures and are intended as a drawing aid, not a scan of either
+figure, a diagnosis, or a full representation of all muscle attachments.
+
+IS-A mesh IDs: left/right clavicular, acromial and spinal parts of deltoid
+FMA34680–FMA34685 → FJ1468, FJ1467, FJ1513 and their M mirrored versions;
+left/right short and long heads of biceps FMA37684–FMA37687 → FJ1512, FJ1478 and M;
+left/right lateral and long heads of triceps FMA37697–FMA37700 → FJ1477, FJ1479 and M.
+Humeral registration axis checked on right FMA23130/FJ3368 and left FMA23131/FJ3262.
+
+Supporting anatomy references (not shipped as app art):
+https://openstax.org/books/anatomy-and-physiology-2e/pages/11-5-muscles-of-the-pectoral-girdle-and-upper-limbs
+https://anatomie.lf2.cuni.cz/sites/anatomie/files/page/files/2016/muscles_of_upper_limb_1.pdf
+https://faculty.ksu.edu.sa/sites/default/files/anatomy_lecture-10-ul.pdf
+
+The underlying Luma figure assets retain their existing Blender Studio & community CC0 provenance.
+
+Expanded surface annotations are based on the same BodyParts3D IS-A 4.0 archive:
+quad group FJ1433/FJ1442/FJ1443; upper posterior hamstring group FJ1395/FJ1436;
+superficial calf heads FJ1394/FJ1397; tibialis anterior FJ1439;
+trapezius FJ1520/FJ1554/FJ1521; external oblique FJ1452; gluteus maximus FJ1418;
+pectoralis major FJ1447/FJ1464/FJ1446 and the corresponding left M versions.
+Limb maps omit patella, lower tendons and other ambiguous insertions; torso projections
+omit deep structures, and map only the clear upper pectoral region of the female figure.
+Unmapped parts may be identified by anatomical body region, not by invented muscle labels.
+Additional orientation references (no textbook visuals packaged):
+https://openstax.org/books/anatomy-and-physiology-2e/pages/11-4-axial-muscles-of-the-abdominal-wall-and-thorax
+https://openstax.org/books/anatomy-and-physiology-2e/pages/11-6-appendicular-muscles-of-the-pelvic-girdle-and-lower-limbs
+
+Additional neck and forearm references from BodyParts3D IS-A 4.0:
+sternocleidomastoid: FMA13408/FJ1595 (right), FMA13409/FJ1573 (left);
+brachioradialis: FMA38486/FJ1487 and FMA38487/FJ1487M;
+flexor carpi radialis: FMA38460/FJ1496 and FMA38461/FJ1496M;
+extensor digitorum: FMA38501/FJ1492 and FMA38502/FJ1492M.
+https://openstax.org/books/anatomy-and-physiology-2e/pages/11-3-axial-muscles-of-the-head-neck-and-back
+
+Supplementary meshes: Z-Anatomy – The libre 3D atlas of anatomy – CC BY-SA 4.0.
+Credits: Gauthier Kervyn, Marcin Zielinski and Lluis Vinent.
+https://github.com/Z-Anatomy/Models-of-human-anatomy/blob/master/License.txt
+https://creativecommons.org/licenses/by-sa/4.0/
+Retrieved via Johan Bellander's BodyExplorer at commit 7d04bf3c4de2bd9cb234dd51d7e6857c099afafd:
+https://github.com/JohanBellander/BodyExplorer/tree/7d04bf3c4de2bd9cb234dd51d7e6857c099afafd
+Files anatomy.glb (nodes 401–404, original source marked 'z-anatomy' in mesh_mapping.json):
+left/right latissimus dorsi, left/right rectus abdominis. No other BodyExplorer
+or Z-Anatomy assets or code are included. The four meshes were used to project
+registered surface footprints and were not copied into the app.
+
+The combined per-vertex anatomy masks muscles-female.bin and muscles-male.bin
+are licensed CC BY-SA 4.0; the original licenses of the separate upstream data
+sets are retained. This data attribution is limited to the derived anatomy
+masks and does not change neighboring Luma application or base figure licenses.

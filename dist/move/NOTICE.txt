@@ -1,0 +1,1 @@
+TensorFlow.js 4.22.0 and MoveNet SinglePose Lightning 4 by Google · Apache 2.0 · https://tfhub.dev/google/tfjs-model/movenet/singlepose/lightning/4

@@ -1,0 +1,2705 @@
+import {bindFemale} from './female-bind.js'
+import {loadAtlas} from './female-atlas.js?v=2'
+import * as T from './three.js'
+import {OrbitControls} from './orbit.js'
+import {studyTap} from './muscle-study.js?v=4'
+import {variantInfo as thighInfo,readEcorche,buildEcorche,disposeEcorche} from './ecorche-preview.js?v=5'
+import {extraInfo as shinInfo,readShin} from './shin-study.js?v=3'
+import {leftShinInfo,readLeftShinAddon,leftShinHold} from './left-shin-study.js?v=1'
+import {alignLateralQuadriceps} from './lateral-quadriceps-fit.js?v=1'
+import {obliqueId,obliqueInfo,readOblique,obliquePose,flankPoseSupported,flankShapeSupported} from './oblique-study.js?v=3-compound-fit'
+import {cheraSpecs,readCheRaPart} from './female-chera-study.js?v=1'
+import {staticRestSpecs as staticFaceSpecs,canShowStaticRest as canShowStaticFace,readStaticRestPart} from './female-static-rest-regions.js?v=5-face-tendons'
+import {cheraPoseFit,placeCheRaForPose} from './chera-pose-pilot.js?v=3'
+import {leftElbowLiveFit,writeLiveLeftForearm,isLiveLeftForearm,currentCheRaFitKey} from './chera-live-elbow.js?v=2'
+import {neutralCheRaBounds} from './chera-rest-bounds.js?v=1'
+import {restGuardRegions,quickUnchangedMask} from './chera-rest-guard.js?v=1'
+import {restCompatibleWithMoving,cheraMotionBox} from './chera-rest-compat.js?v=1'
+const muscleInfo=[...thighInfo,...shinInfo]
+for(const spec of cheraSpecs)muscleInfo[spec.id]=spec
+const staticFaceIds=new Set(staticFaceSpecs.map(spec=>spec.id))
+for(const spec of staticFaceSpecs)muscleInfo[spec.id]=spec
+muscleInfo[obliqueId]=obliqueInfo
+const leftShinId=leftShinInfo.id
+muscleInfo[leftShinId]=leftShinInfo
+let rightFlankReady=null
+const addonCache=new Map()
+import {samplePatellarGuide} from './motion-guide.js?v=1'
+import {sampleMedialGlide,medialGlideAxis} from './medial-contact.js?v=1'
+const $=s=>document.querySelector(s),canvas=$('canvas'),msg=$('#status'),panel=$('#panel'),rad=Math.PI/180
+let tab='Pose',subject='Female',mode='Clay',frame='Full',clay='#e6d5bc',skin='#b97d5b',suit='#28333e',bg='#736864',bounce=55,rough=65,metal=0,exposure=110,selected=0,lights,model,base,request=0,dirty=true,detector,photo='',note='',angles={},cache={}
+const human=()=>['Female','Male'].includes(subject)
+let study=null,studyPending=null,studyError='',detecting=0
+const studyCache=new Map(),studyGesture=studyTap()
+// Study lifecycle still owns subject/Photo Match and loading cancellation.
+const poseLocked=()=>!!(study||studyPending)
+// Only loading blocks native pose edits. Active studies use current-frame
+// geometry from the live-study integration.
+const poseEditBlocked=()=>!!studyPending
+const scene=new T.Scene(),perspCam=new T.PerspectiveCamera(31,1,.005,80),orthoCam=new T.OrthographicCamera(-1,1,1,-1,.005,80)
+const lenses={Standard:{fov:31,scale:1,help:'Natural perspective and framing'},Wide:{fov:52,scale:1.32,help:'Zooms out to show more of the scene'},Dramatic:{fov:74,scale:.83,help:'Moves closer for exaggerated depth'},Orthographic:{fov:null,scale:1,help:'Parallel lines with no perspective taper'}}
+const lensScale=name=>lenses[name]?.scale??1
+let cam=perspCam,lens='Standard',stageAspect=1,orthoHeight=1
+const spanFor=(distance,fov)=>2*distance*Math.tan(fov*rad/2)
+const distanceFor=(span,fov)=>span/(2*Math.tan(fov*rad/2))
+function setOrthoHeight(h){
+ orthoHeight=Math.max(.016,h);orthoCam.zoom=1;projectCamera()
+}
+function projectCamera(){
+ perspCam.aspect=stageAspect
+ orthoCam.left=-orthoHeight*stageAspect/2;orthoCam.right=-orthoCam.left
+ orthoCam.top=orthoHeight/2;orthoCam.bottom=-orthoCam.top
+ perspCam.updateProjectionMatrix();orthoCam.updateProjectionMatrix()
+}
+let r
+try{r=new T.WebGLRenderer({canvas,antialias:true,preserveDrawingBuffer:true})}catch(e){msg.textContent='Enable WebGL in your browser to use the studio.';throw e}
+r.toneMapping=T.ACESFilmicToneMapping;r.shadowMap.enabled=true;r.shadowMap.autoUpdate=false;r.shadowMap.type=T.PCFSoftShadowMap
+const ctrl=new OrbitControls(cam,canvas);ctrl.minDistance=.06;ctrl.maxDistance=8;ctrl.minZoom=.2;ctrl.maxZoom=12;ctrl.addEventListener('change',()=>dirty=true)
+const hemi=new T.HemisphereLight(),mat=new T.MeshStandardMaterial(),fabric=new T.MeshStandardMaterial({roughness:.82}),floor=new T.Mesh(new T.PlaneGeometry(80,80),new T.ShadowMaterial({opacity:.42}))
+floor.rotation.x=-Math.PI/2;floor.position.y=-.004;floor.receiveShadow=true;scene.add(floor,hemi)
+// Study colors are labels. Keep a neutral form light on them even with all
+// scene lamps off, and cap the scene's contribution so bright colored lamps
+// and exposure cannot make different anatomical labels look alike.
+const studyGhost=new T.MeshBasicMaterial({color:'#929092',transparent:true,opacity:.19,
+ depthWrite:false,toneMapped:false});
+const sphere=new T.Mesh(new T.SphereGeometry(35,48,32),new T.ShaderMaterial({side:T.BackSide,depthWrite:false,uniforms:{col:{value:new T.Color()}},vertexShader:'varying vec3 v;void main(){v=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',fragmentShader:`uniform vec3 col;varying vec3 v;void main(){vec3 d=normalize(v);gl_FragColor=vec4(col*(1.0+.68*d.y-.38*d.x),1.);
+#include <colorspace_fragment>
+}`}))
+scene.add(sphere)
+function resize(){let {clientWidth:w,clientHeight:h}=canvas.parentNode;r.setPixelRatio(Math.min(1.4,devicePixelRatio));r.setSize(w,h,false);stageAspect=w/Math.max(1,h);projectCamera();if(frame=='Match')matchCamera();dirty=true}
+new ResizeObserver(resize).observe(canvas.parentNode);resize()
+function loop(){requestAnimationFrame(loop);if(dirty){cam.updateMatrixWorld();markers();lightHandle();r.render(scene,cam);dirty=false}}requestAnimationFrame(loop)
+function light(type,color,power,az,el){return {type,color,power,az,el,angle:25,on:true}}
+let lightingPreset='Studio'
+const extraLighting={
+ Overcast:{backdrop:'#81909d',ambient:.90,shadowRadius:9,shadowSize:512,floorShadow:.21,
+  caption:'Soft blue-gray sky from several directions. Low contrast with a soft ground shadow.',
+  build:()=>[light('Direct','#d7e8ff',74,-25,66),light('Direct','#e6efff',58,-72,38),light('Direct','#dbeaff',61,64,37),light('Direct','#d9e5f6',44,164,39)]},
+ 'Hard Window':{backdrop:'#596b7b',ambient:.33,shadowRadius:.8,floorShadow:.44,
+  caption:'Hard sunlight from the side and a little cool fill. Use it to study sharp cast shadows.',
+  build:()=>[light('Sun','#fff1d3',405,-61,41),light('Direct','#adccf4',29,42,23)]},
+ 'Rim Light':{backdrop:'#414751',ambient:.20,shadowRadius:1.7,floorShadow:.28,
+  caption:'Bright rear-side light with very little front fill. Look for the bright edge against a dark face.',
+  build:()=>[light('Direct','#eef1ff',575,144,30),light('Direct','#adc6e8',16,-12,16)]},
+ 'Warm Lamp':{backdrop:'#493b35',ambient:.26,shadowRadius:2.4,floorShadow:.30,
+  caption:'Close amber spotlight. Its light falls off quickly as you move away from the lamp.',
+  build:()=>[Object.assign(light('Spot','#ffcb8d',103,47,33),{angle:42,mount:.82,penumbra:.60})]}
+}
+function preset(n){
+ const setup=extraLighting[n]
+ lightingPreset=n
+ lights=setup?setup.build():n=='Neon'?[light('Direct','#ff448f',340,-70,12),light('Direct','#36dbff',390,72,25)]:n=='Dusk'?[light('Sun','#ff934a',430,-75,8),light('Direct','#859fff',185,60,35)]:[light('Sun','#ffe4bf',340,-42,38),light('Direct','#b6d8ff',125,53,15),light('Direct','#ffe3bf',390,152,32)]
+ bg=setup?.backdrop??{Neon:'#28243d',Dusk:'#694e52',Studio:'#736864'}[n];selected=0;relight()
+}
+// The preset recipes retain their authored directional lights. Explicit manual
+// Direct is a nearby broad studio key; manual Sun remains an infinite key.
+const directMount=1.36,directCone=55,directSoftness=.60
+const manualDirect=d=>d.type==='Direct'&&d.manualKind==='Direct'
+const manualSun=d=>d.type==='Sun'&&d.manualKind==='Sun'
+function lightIntensity(l,d){
+ const unit=manualDirect(d)?directMount*directMount:l.isDirectionalLight?1:2
+ return d.on?d.power/100*unit:0
+}
+function aimLight(l,d){
+ if(!l.isSpotLight)return
+ l.angle=(manualDirect(d)?directCone:d.angle)*rad
+ l.penumbra=manualDirect(d)?directSoftness:d.penumbra??.45
+}
+function setLightType(d,type){
+ d.type=type
+ if(type==='Sun'||type==='Direct')d.manualKind=type
+ else delete d.manualKind
+ relight()
+}
+function positionLight(l,d){
+ const a=d.az*rad,e=d.el*rad,y=human()?.67:.32
+ const distance=manualDirect(d)?directMount:l.isSpotLight?(d.mount??1.5):1.5
+ l.position.set(distance*Math.sin(a)*Math.cos(e),y+distance*Math.sin(e),distance*Math.cos(a)*Math.cos(e))
+}
+let sources=[]
+function relight(){
+ const setup=extraLighting[lightingPreset]
+ // In Three r160 the radius parameter is sampled in PCF, not PCFSoft.
+ // Keep the existing presets on their original filtering path.
+ const first=lights[0],explicit=manualSun(first)||manualDirect(first)
+ const filter=(setup||explicit)?T.PCFShadowMap:T.PCFSoftShadowMap
+ if(r.shadowMap.type!==filter){
+  r.shadowMap.type=filter
+  scene.traverse(o=>{
+   if(Array.isArray(o.material))for(let m of o.material)m.needsUpdate=true
+   else if(o.material)o.material.needsUpdate=true
+  })
+ }
+ floor.material.opacity=setup?.floorShadow??.42
+ for(let l of sources){scene.remove(l,l.target);l.shadow?.dispose()}sources=[]
+ for(let [i,d] of lights.entries()){
+ let l=(d.type==='Spot'||manualDirect(d))?new T.SpotLight():d.type==='Point'?new T.PointLight():new T.DirectionalLight()
+ l.color.set(d.color);l.intensity=lightIntensity(l,d)
+ positionLight(l,d)
+ if(l.target){l.target.position.y=human()?.67:.32;scene.add(l.target)}
+ aimLight(l,d)
+ if(i==0&&!l.isPointLight){l.castShadow=true;const size=setup?.shadowSize??1024;l.shadow.mapSize.set(size,size);Object.assign(l.shadow.camera,{near:.04,far:5,left:-.85,right:.85,top:.85,bottom:-.85});l.shadow.camera.updateProjectionMatrix();l.shadow.normalBias=.001;l.shadow.bias=-.00015;l.shadow.radius=manualSun(d)?.72:manualDirect(d)?4.4:setup?.shadowRadius??(d.type=='Sun'?1:4)}
+ sources.push(l);scene.add(l)
+ }r.shadowMap.needsUpdate=true;shade()
+}
+// The backdrop contributes diffuse fill. The photographed environment supplies
+// the specular reflections, prefiltered by Three.js for material roughness.
+let studioMap=null,loadingStudio=false,studioReady
+const reflectedFill={value:new T.Color()}
+mat.onBeforeCompile=shader=>{
+ shader.uniforms.reflectedFill=reflectedFill
+ const env=T.ShaderChunk.envmap_physical_pars_fragment.replace('return envMapColor.rgb * envMapIntensity;',`
+  float groundWeight=1.0-smoothstep(-0.8,0.32,reflectVec.y);
+  vec3 fill=reflectedFill*(0.08+0.58*groundWeight);
+  return (envMapColor.rgb+fill/(1.0+envMapColor.rgb))*envMapIntensity;`)
+ shader.fragmentShader='uniform vec3 reflectedFill;\n'+shader.fragmentShader.replace('#include <envmap_physical_pars_fragment>',env)
+}
+const finishes=[['Chrome','#c8cacc',100,6],['Silver','#faf8f1',100,23],['Gold','#ffd276',100,15],['Plaster','#e6d5bc',0,78]]
+function syncStudio(){
+ mat.envMapIntensity=metal/100*1.05
+ if(metal===0||studioMap||loadingStudio)return
+ loadingStudio=true
+ studioReady=import('./RGBELoader.js').then(({RGBELoader})=>new RGBELoader().loadAsync('./studio.hdr')).then(texture=>{
+  texture.mapping=T.EquirectangularReflectionMapping
+  studioMap=texture;mat.envMap=texture;mat.needsUpdate=true;dirty=true
+ }).catch(e=>{console.error(e);loadingStudio=false;msg.textContent='Studio reflections could not load. Try the material again.';setTimeout(()=>msg.textContent='',3200)})
+}
+function shade(){
+ syncStudio()
+ let c=new T.Color(bg);reflectedFill.value.copy(c).multiplyScalar(bounce/55);sphere.material.uniforms.col.value.copy(c)
+ hemi.color.set('#e7ecff').multiplyScalar(.36).add(c.clone().multiplyScalar(bounce/28))
+ hemi.groundColor.copy(c).multiplyScalar(bounce/10);hemi.intensity=extraLighting[lightingPreset]?.ambient??1
+ mat.color.set(mode=='Clay'?clay:skin);fabric.color.set(suit);mat.roughness=rough/100;mat.metalness=metal/100;r.toneMappingExposure=exposure/100
+ if(model)model.material=study?studyGhost:mat
+ const showCloth=!study
+ if(textile.visible!==showCloth||lowerMaterial.visible!==showCloth){
+  textile.visible=lowerMaterial.visible=showCloth;r.shadowMap.needsUpdate=true
+ }
+ $('#badge').textContent=subject.toUpperCase()+'  /  '+(metal>0?(mode=='Clay'&&metal==100?(finishes.find(f=>f[1]==clay)?.[0].toUpperCase()||'METAL'):'METAL'):mode.toUpperCase());dirty=true
+}
+function resetMatchLens(){
+ perspCam.clearViewOffset();perspCam.fov=31;projectCamera()
+}
+function selectLens(name,customFov){
+ const opt=lenses[name]
+ if(!opt&&name!=='Custom')return
+ if(frame==='Match'){frame='Full';perspCam.clearViewOffset()}
+ const target=ctrl.target,delta=cam.position.clone().sub(target)
+ const distance=Math.max(.06,delta.length())
+ const currentSpan=cam.isOrthographicCamera?orthoHeight/cam.zoom:spanFor(distance,perspCam.fov)
+ const span=currentSpan/lensScale(lens)*lensScale(name)
+ const next=name==='Orthographic'?orthoCam:perspCam
+ if(next!==cam){next.position.copy(cam.position);next.up.copy(cam.up);cam=next;ctrl.object=next}
+ lens=name
+ if(cam.isOrthographicCamera)setOrthoHeight(span)
+ else{
+  cam.fov=customFov??opt.fov;projectCamera()
+  if(customFov==null)cam.position.copy(target).add(delta.setLength(Math.min(8,Math.max(.06,distanceFor(span,cam.fov)))))
+ }
+ ctrl.update();overlay();renderCameraMenu();dirty=true
+}
+function view(v){
+ if(v=='Match'&&!angles.matched)v='Full'
+ if(frame=='Match'&&v!='Match'){resetMatchLens();lens='Standard'}
+ if(v==='Match'&&cam!==perspCam){cam=perspCam;ctrl.object=perspCam}
+ if(v==='Match')lens='Standard'
+ frame=v
+ if(v=='Match')matchCamera()
+ else{
+ let [y,d]=human()?({Portrait:[.845,.69],Face:[.93,.33],Full:[.5,2.05],Back:[.5,2.05]}[v]):[.31,1.45]
+ if(human()&&(v=='Full'||v=='Back')&&ready==subject){
+ let top=Math.max(1,...Object.values(positions()).map(p=>p.y-bodyOffset().y+.113));y=top/2;d*=top
+ }
+ const baseline=d*Math.max(1,.75/stageAspect)*(v=='Full'||v=='Back'?1.17:1)
+ const span=spanFor(baseline,31)*lensScale(lens)
+ if(cam.isOrthographicCamera)setOrthoHeight(span)
+ const distance=cam.isOrthographicCamera?baseline:distanceFor(span,cam.fov)
+ ctrl.target.set(0,y,0);cam.position.set(v=='Portrait'?.36:0,.045,v=='Back'?-1:1).normalize().multiplyScalar(distance).add(ctrl.target);ctrl.update();dirty=true
+ }
+ overlay();renderCameraMenu()
+}
+function renderCameraMenu(){
+ const frames=$('#views'),modes=$('#lenses')
+ const label=frame==='Match'?'Match':lens==='Orthographic'?'Ortho':lens==='Standard'?'View':lens
+ $('#view-label').textContent=label
+ $('#camera').setAttribute('aria-label','View options. Current lens: '+(frame==='Match'?'Photo Match':lens))
+ $('#camera').title=frame==='Match'?'Photo Match':lens+' lens'
+ frames.replaceChildren();modes.replaceChildren()
+ for(let f of human()?(angles.matched?['Match','Full','Face','Back']:['Portrait','Face','Full','Back']):['Full','Back'])btn(frames,f,()=>view(f),frame===f).setAttribute('aria-pressed',String(frame===f))
+ btn(frames,'Recenter',()=>view(frame),false,'Recenter current view')
+ for(const [name,opt] of Object.entries(lenses)){
+  const active=frame!=='Match'&&lens===name
+  btn(modes,name,()=>{selectLens(name);if(tab==='Studio')ui()},active,opt.help).setAttribute('aria-pressed',String(active))
+ }
+ $('#lens-note').textContent=frame==='Match'?'Photo Match uses the photo’s perspective. Choosing a lens exits Match.':
+ lens==='Custom'?'Custom lens · '+Math.round(cam.fov)+'°':lenses[lens].help
+}
+async function load(){
+ let id=++request,s=subject
+ msg.textContent='Loading '+s.toLowerCase()+'…'
+ try{
+ let g
+ if(human()){
+ let [,data]=await Promise.all([liftData(s),cache[s]??=fetch('./'+s.toLowerCase()+'.body').then(x=>x.arrayBuffer()),loadLegs(s)]);if(id!=request)return
+ let n=new Uint32Array(data,0,1)[0];base=new Float32Array(data,4,n*5)
+ let faces=new Uint32Array(data,4+n*20),idx=new Uint32Array(faces.length),a=0,b=idx.length
+ for(let i=0;i<faces.length;i+=3){let f=faces[i],h=faces[i+1],j=faces[i+2],cl=base[5*f+4]+base[5*h+4]+base[5*j+4]>1,k=cl?(b-=3):a;if(!cl)a+=3;idx[k]=f;idx[k+1]=h;idx[k+2]=j}
+ g=new T.BufferGeometry();g.setAttribute('position',new T.BufferAttribute(new Float32Array(n*3),3));g.setIndex(new T.BufferAttribute(idx,1));g.addGroup(0,a,0);g.addGroup(a,idx.length-a,1)
+ }else if(part()){
+ const [raw,meta]=await Promise.all([fetch('./'+s+'.bin').then(x=>x.arrayBuffer()),fetch('./'+s+'.json').then(x=>x.json())]);if(id!=request)return
+ digits=meta;let n=new Uint32Array(raw,0,1)[0];base=new Float32Array(raw,4,n*8)
+ g=new T.BufferGeometry();g.setAttribute('position',new T.BufferAttribute(new Float32Array(n*3),3));g.setIndex(new T.BufferAttribute(new Uint32Array(raw,4+n*32),1))
+ }else{
+ g=s=='Cube'?new T.BoxGeometry(.53,.53,.53):s=='Ring'?new T.TorusGeometry(.23,.081,64,144):s=='Cylinder'?new T.CylinderGeometry(.25,.25,.6,128):new T.SphereGeometry(.3,128,96)
+ g.translate(0,s=='Cube'?.265:s=='Ring'?.311:.3,0)
+ }
+ if(model){clearCloth();scene.remove(model);full?.dispose();lite?.dispose()}
+ full=g;lite=null;subset=null
+ if(human()||part())fetch('./'+(human()?s.toLowerCase():s)+'.fast').then(x=>x.arrayBuffer()).then(bytes=>{
+ if(full!=g)return
+ let count=new Uint32Array(bytes,0,1)[0];subset=new Uint32Array(bytes,4,count)
+ lite=new T.BufferGeometry();lite.setAttribute('position',new T.BufferAttribute(new Float32Array(count*3),3));lite.setIndex(new T.BufferAttribute(new Uint32Array(bytes,4+count*4),1))
+ }).catch(()=>lite=null)
+ model=new T.Mesh(g,mat);model.castShadow=model.receiveShadow=true;scene.add(model);ready=s;pose();relight();view(human()?frame:'Full');msg.textContent='';ui()
+ }catch(e){msg.textContent='Could not load model. Reload to retry.';console.error(e)}
+}
+const clamp=(x,l=0,h=1)=>Math.max(l,Math.min(h,x)),smooth=x=>{x=clamp(x);return x*x*(3-2*x)}
+async function estimate(file,restored=false){
+ if(!file||poseLocked())return;latestFile=file;if(!restored)try{sessionStorage.removeItem(sessionKey)}catch{};const ticket=++task;detecting=ticket;msg.textContent='Detecting pose on this device…'
+ lastPose=null;compareAmount=0;overlay();if(photo)URL.revokeObjectURL(photo);photo=URL.createObjectURL(file);note='Reading pose on this device…';ui()
+ try{
+ let img=new Image();img.src=photo;await img.decode()
+ if(ticket!==task)return
+ let retained=restored||keep(img)
+ const {detect,detectHands,detectFace}=await import('./detect.js?v=11');let p=await detect(img,(name,n)=>{if(ticket===task)msg.textContent='Matching '+name+' · Pass '+n+(name=='3D'?' / 6':' / 3')})
+ if(ticket!=task||!human())return
+ msg.textContent='Matching head angle…'
+ await detectFace(img,p)
+ if(ticket!==task||!human())return
+ msg.textContent='Checking hand direction…'
+ await detectHands(img,p)
+ if(ticket!==task||!human())return
+ p.aspect=img.width/img.height;facing='Auto';cropMode='Auto';fitPhoto(p,!!p.flatPose)
+ note=(retained?'':'Refresh unavailable in this browser. ')+(p.flatPose?'Pose matched on device in 2D. Adjust depth if needed.':'Pose matched on device in 3D.')
+ }catch(e){if(ticket!=task)return;note=e.message.startsWith('No pose')?e.message:'Detection unavailable. Try a smaller JPEG or PNG in Chrome.';console.error(e)}
+ finally{if(detecting===ticket)detecting=0;if(ticket===task){msg.textContent='';ui()}}
+}
+function el(parent,tag,text='',cls=''){let n=document.createElement(tag);n.textContent=text;n.className=cls;parent.append(n);return n}
+function btn(p,t,f,active=false,title=''){let n=el(p,'button',t,active?'active':'');n.onclick=f;n.title=title||t;return n}
+let box
+function refreshMuscleReadout(){
+ const node=$('#muscle-readout')
+ node.hidden=!study
+ if(study){
+  const info=muscleInfo[study.selected]
+  const text=info?info.name+' · '+info.cue:'Muscle Study · Tap a visible 3D structure to name it.'
+  if(node.textContent!==text)node.textContent=text
+ }
+ dirty=true
+}
+function selectMuscle(id,bodyPart=''){
+ if(!study||(study.selected===id&&study.bodyPart===bodyPart))return
+ if(id&&!studyFrameCurrent(study))return
+ study.selected=id;study.bodyPart=bodyPart
+ refreshMuscleReadout()
+ for(const button of panel.querySelectorAll('[data-muscle]')){
+  const selected=Number(button.dataset.muscle)===id
+  button.setAttribute('aria-pressed',String(selected));button.classList.toggle('active',selected)
+ }
+}
+function focusStudy(){
+ if(tab==='Pose'&&!inspector.hidden)$('#study-toggle')?.focus({preventScroll:true})
+}
+// Explicit phone close-up. This is a camera affordance, never a pose edit or anatomically enlarged hit target.
+function restoreShinView(state){
+ const snap=state?.shinView
+ if(!snap)return false
+ state.shinView=null
+ // A deliberate lens/frame switch wins over an old close-up.
+ if(snap.camera!==cam||snap.frame!==frame||snap.lens!==lens)return false
+ ctrl.target.copy(snap.target);cam.position.copy(snap.position)
+ if(cam.isOrthographicCamera){setOrthoHeight(snap.height);cam.zoom=snap.zoom;cam.updateProjectionMatrix()}
+ ctrl.update();dirty=true;return true
+}
+function zoomToShin(){
+ if(!study?.includeShin||frame==='Match')return
+ if(study.shinView){restoreShinView(study);ui();return}
+ const parts=study.volume.items.filter(m=>m.userData.id===7)
+ if(!parts.length)return
+ const bounds=new T.Box3().setFromObject(parts[0])
+ for(const m of parts.slice(1))bounds.expandByObject(m)
+ const sphere=bounds.getBoundingSphere(new T.Sphere())
+ if(!Number.isFinite(sphere.radius)||sphere.radius<=0)return
+ const region=bind('R'),sample=(p)=>{const y=p.y;leg(p,region,'R',1,1,0);shiftTrunk(p,y);return model.localToWorld(pelvic(p))}
+ const zero=point(-.078,.16,-.010),sight=sample(zero.clone().add(point(-.0082,.0007,.0057))).sub(sample(zero.clone())).normalize()
+ study.shinView={camera:cam,frame,lens,target:ctrl.target.clone(),position:cam.position.clone(),height:orthoHeight,zoom:cam.zoom}
+ // Close the drawer on explicit zoom so the narrow shin muscle is not hidden by the UI.
+ showInspector(false,true);resize()
+ const aspect=Math.max(.15,stageAspect),size=2.48*sphere.radius/Math.min(1,aspect)
+ let dist
+ if(cam.isOrthographicCamera){setOrthoHeight(size);dist=Math.max(.3,sphere.radius*4)}
+ else dist=distanceFor(size,cam.getEffectiveFOV())+sphere.radius*.34
+ ctrl.target.copy(sphere.center);cam.position.copy(sphere.center).addScaledVector(sight,Math.max(ctrl.minDistance,dist))
+ ctrl.update();dirty=true;ui()
+}
+function releaseStudySource(){
+ if(!study)return
+ study.cancelRestCheck?.()
+ for(const request of study.addonRequests.values())request.abort()
+ study.addonRequests.clear()
+ study.flankRequest?.abort();study.flankRequest=null
+ restoreShinView(study)
+ disposeEcorche(study.volume.root)
+ study.model.castShadow=study.originalCastShadow;r.shadowMap.needsUpdate=true
+}
+const studyGraphicsError='The 3D anatomy preview could not render. Switched back to the regular view.'
+const studyContextError='Graphics connection was lost. Your pose is preserved. Wait for it to reconnect, or reload.'
+const studyMapError='The 3D anatomy asset could not load. Normal view is unchanged. Try again.'
+function clearStudyStatus(){
+ if(msg.textContent===studyGraphicsError||msg.textContent===studyContextError||msg.textContent===studyMapError)msg.textContent=''
+}
+function endMuscleStudy(){
+ if(!poseLocked())return
+ releaseStudySource();study=null;studyPending=null;studyError='';clearStudyStatus()
+ studyGesture.cancel();shade();overlay();refreshMuscleReadout();ui();focusStudy()
+}
+function confirmStudyRendering(state){
+ const context=r.getContext(),debug=r.debug,oldHandler=debug.onShaderError,oldCheck=debug.checkShaderErrors
+ let failed=false
+ debug.checkShaderErrors=true
+ debug.onShaderError=(...args)=>{
+  failed=true
+  if(typeof oldHandler==='function')oldHandler(...args)
+  else console.error('Anatomy preview shader failed',args[0].getProgramInfoLog(args[1]))
+ }
+ try{
+  if(context.isContextLost())throw Error('WebGL context lost')
+  cam.updateMatrixWorld();state.model.updateMatrixWorld(true);r.render(scene,cam)
+  if(failed||context.isContextLost())throw Error('WebGL could not draw 3D anatomy')
+ }finally{
+  debug.onShaderError=oldHandler;debug.checkShaderErrors=oldCheck
+ }
+}
+function failMuscleStudy(message){
+ releaseStudySource();study=null;studyPending=null;studyError=message
+ studyGesture.cancel();shade();overlay();refreshMuscleReadout();msg.textContent=message
+ ui();focusStudy();dirty=true
+}
+canvas.addEventListener('webglcontextlost',()=>{
+ if(poseLocked())failMuscleStudy(studyContextError)
+})
+canvas.addEventListener('webglcontextrestored',()=>{
+ if(studyError!==studyContextError)return
+ studyError='';clearStudyStatus();shade();refreshMuscleReadout();ui();dirty=true
+})
+const flankDeadlineMs=8000
+// Bound both headers and body; racing the signal also guards a fetch backend
+// that ignores cancellation. Canceled/in-flight results never enter the cache.
+async function readFlankWithin(request){
+ const signal=request.signal
+ let rejectCanceled
+ const canceled=new Promise((resolve,reject)=>{
+  rejectCanceled=()=>reject(new DOMException('Flank request canceled','AbortError'))
+  if(signal.aborted)rejectCanceled()
+  else signal.addEventListener('abort',rejectCanceled,{once:true})
+ })
+ const timeout=setTimeout(()=>request.abort(),flankDeadlineMs)
+ try{
+  const stored=rightFlankReady
+  if(stored&&!signal.aborted)return stored
+  return await Promise.race([canceled,(async()=>{
+   if(signal.aborted)throw new DOMException('Flank request canceled','AbortError')
+   const response=await fetch('./male-right-oblique.bin?v=1',{signal})
+   if(signal.aborted)throw new DOMException('Flank request canceled','AbortError')
+   if(!response.ok)throw Error('Right flank asset unavailable')
+   const bytes=await response.arrayBuffer()
+   if(signal.aborted)throw new DOMException('Flank request canceled','AbortError')
+   return readOblique(bytes)
+  })()])
+ }finally{
+  clearTimeout(timeout);signal.removeEventListener('abort',rejectCanceled)
+ }
+}
+async function attachRightFlank(state){
+ if(state!==study||state.model!==model||state.subject!==subject||state.geometry!==full||
+    !state.canLoadOblique||state.includeOblique||state.flankRequest)return
+ const request=new AbortController();state.flankRequest=request;state.flankStatus='loading'
+ refreshFlankControls(state)
+ const active=()=>study===state&&model===state.model&&subject===state.subject&&full===state.geometry&&state.flankRequest===request
+ let extra
+ try{
+  const asset=await readFlankWithin(request)
+  while(active()&&!request.signal.aborted&&!studyFrameCurrent(state))await afterStudyNativePose(request.signal)
+  if(!active()||request.signal.aborted)return
+  if(studyPoseKey()!==state.flankPoseKey||studyDragSurface()){state.flankStatus='edited';return}
+  const place=obliquePose(T,asset,state.geometry.attributes.position.array,(p,y)=>{
+   if(y>.51)torso(p,smooth((y-.51)/.225))
+   shiftTrunk(p,y);return pelvic(p)
+  },angles)
+  extra=buildEcorche(T,[asset],place,muscleInfo)
+  if(!flankShapeSupported(extra.items[0].geometry.attributes.position.array,asset)){
+   state.flankStatus='shape';return
+  }
+  // Temporarily a sibling, so loss of the core context cannot dispose this
+  // candidate twice. Both local groups share the same identity transform.
+  state.model.add(extra.root)
+  confirmStudyRendering(state)
+  if(!active())return
+  if(studyPoseKey()!==state.flankPoseKey||studyDragSurface()){state.flankStatus='edited';return}
+  state.volume.root.add(extra.root);state.volume.items.push(...extra.items)
+  rightFlankReady=asset
+  state.includeOblique=true;state.flankStatus='';extra=undefined
+ }catch{
+  if(active()){
+   if(r.getContext().isContextLost()){
+    // Shared loss really invalidates all regions; the ordinary recovery path
+    // remains the same, unlike a failure local to this optional shader.
+    if(extra){disposeEcorche(extra.root);extra=undefined}
+    failMuscleStudy(studyContextError)
+   }else state.flankStatus='unavailable'
+  }
+ }finally{
+  if(extra)disposeEcorche(extra.root)
+  if(active()){
+   state.flankRequest=null;r.shadowMap.needsUpdate=true;dirty=true
+   refreshFlankControls(state)
+  }
+ }
+}
+function studyPoseKey(){
+ return JSON.stringify(Object.entries(angles).filter(([k,v])=>!k.startsWith('body ')&&v!==0&&v!==false&&v!=null).sort(([a],[b])=>a.localeCompare(b)))+(frame==='Match'?'|match':'')
+}
+const rightLegPoseControls=['R hip','R knee','R ankle','R turnout','R open','Pelvic tilt','Pelvic pitch','Waist side','Waist depth','Hip lead','Hip side','Rib side','Rib depth','Rib lift','Rib shift']
+function rightLegStudyKey(){return rightLegPoseControls.map(val).join('|')}
+// Mirror the control labels, not the actual separately sourced geometry.
+const leftShinPoseControls=rightLegPoseControls.map(k=>k.startsWith('R ')?'L '+k.slice(2):k).filter(k=>k!=='L ankle')
+function leftShinStudyKey(){return leftShinPoseControls.map(val).join('|')}
+function currentLeftShinHold(){return leftShinHold(subject,angles,frame==='Match'||!!angles.matched)}
+function studyDragSurface(){return !!lite&&model?.geometry===lite}
+function studyRenderKey(poseKey=studyPoseKey(),reduced=studyDragSurface()){
+ return poseKey+(reduced?'|lite':'|full')
+}
+// The live key was committed by the last completed native pose. A changed
+// input can queue that pose while an optional model fetch completes now.
+function studyFrameCurrent(state){
+ return !queued&&state.livePoseKey===studyRenderKey()&&state.legKey===rightLegStudyKey()
+}
+const studyPoseWaiters=new Set()
+function afterStudyNativePose(signal){
+ return new Promise(resolve=>{
+  const done=()=>{
+   studyPoseWaiters.delete(done);signal.removeEventListener('abort',done);resolve()
+  }
+  if(signal.aborted){done();return}
+  studyPoseWaiters.add(done);signal.addEventListener('abort',done,{once:true})
+  // Share the natural pose frame; never render a second partial pose here.
+  if(!queued)queuePose()
+ })
+}
+function cheraStudyFit(id,expectFull=false){
+ if(subject!=='Female')return null
+ const match=frame==='Match'||!!angles.matched
+ const live=id===52?leftElbowLiveFit(angles,match):null
+ // Only the authored left forearm has a separate certified drag-surface fit.
+ if(!expectFull&&studyDragSurface())return live
+ const fixed=cheraPoseFit(id,angles,match)
+ return live&&(live.angle>0||!fixed)?live:fixed
+}
+function unchangedCheRaAnchors(){
+ const same=(ps,fn)=>ps.every(p=>fn(p.clone()).distanceToSquared(p)<=1e-16)
+ let mask=0
+ for(const [side,s]of ['L','R'].entries()){
+  const b=bind(s),a=b.a
+  const upper=[b.shoulder,b.elbow,point(a*.127,.718,-.038)]
+  const fore=[b.elbow,b.wrist,point(a*.185,.576,-.018)]
+  const girdle=[point(a*.024,.788,.012),point(a*.062,.805,-.019),point(a*.081,.773,.023)]
+  const collar=[point(a*.016,.807,.02),point(a*.029,.815,.029),point(a*.012,.818,.036)]
+  const skull=[point(a*.023,.905,.041),point(a*.013,.918,.005),point(a*.010,.927,.031)]
+  const armAt=(p,below)=>{
+   const y=p.y,w=below?1:0
+   arm(p,b,s,1,w,w,w);clavicle(p,b,s,1);torso(p);shiftTrunk(p,y,1);return pelvic(p)
+  }
+  const up=same(upper,p=>armAt(p,false))
+  const shoulder=up&&same(girdle,p=>{const y=p.y;clavicle(p,b,s,1);torso(p);shiftTrunk(p,y,1);return pelvic(p)})
+  const lower=same(fore,p=>armAt(p,true))
+  const neck=same(collar,p=>{const y=p.y;torso(p);shiftTrunk(p,y,0);return pelvic(p)})
+   &&same(skull,p=>{head(p,1);const o=manualHeadOffset();if(o)p.add(o);return pelvic(torso(p))})
+  if(up)mask|=1<<side
+  if(shoulder)mask|=1<<(side+2)
+  if(lower)mask|=1<<(side+4)
+  if(neck)mask|=1<<(side+6)
+ }
+ return mask
+}
+const restGuardSupport=restGuardRegions(neutralCheRaBounds)
+const allCheRa=(1<<cheraSpecs.length)-1
+// Actual V13 neutral lite evidence a745b35e…: both upper arms and both
+// forearms clear the existing fit tolerance. Don't assume the same for
+// the shoulder or neck on the coarse mesh.
+const liteRestMask=(1<<0)|(1<<1)|(1<<4)|(1<<5)
+const restFit=Object.freeze({kind:'rest',angle:0})
+// A verified pure elbow may coexist with unrelated changes only when actual
+// source-bone anchors and the current skin near the whole forearm still match
+// the analytically certified pure-elbow host. This is not a preset whitelist.
+const elbowReferenceCache=new WeakMap()
+function independentLeftElbowFit(reduced){
+ const angle=angles['L bend']??0
+ if(!Number.isFinite(angle)||angle<=0||angle>45)return null
+ const B=bind('L'),probes=[B.elbow,B.wrist,point(.185,.576,-.018)]
+ for(const p of probes){
+  const expected=turn(p.clone(),B.elbow,X,-angle),q=p.clone(),y=q.y
+  arm(q,B,'L',1,1,1,1);clavicle(q,B,'L',1);torso(q);shiftTrunk(q,y,1);pelvic(q)
+  if(q.distanceToSquared(expected)>1e-16)return null
+ }
+ const geometry=model.geometry,n=geometry.attributes.position.count
+ const sub=reduced?subset:null
+ if(!(base instanceof Float32Array)||base.length!==169362*5||n!==(reduced?29309:169362)||
+    (reduced&&(!(sub instanceof Uint32Array)||sub.length!==n)))return null
+ let kernel=elbowReferenceCache.get(geometry)
+ if(!kernel||kernel.base!==base||kernel.subset!==sub){
+  const native=new Float32Array(3*n),weights=new Float64Array(n),mixes=new Float64Array(n),moving=[]
+  const limb=B.elbow.clone().sub(B.wrist).normalize()
+  for(let k=0,j=0;k<n;k++,j+=3){
+   const i=(sub?sub[k]:k)*5,x=base[i],y=base[i+1],z=base[i+2],w=x>0?base[i+3]:0
+   native[j]=x;native[j+1]=y;native[j+2]=z
+   if(!w)continue
+   const axial=(x-B.elbow.x)*limb.x+(y-B.elbow.y)*limb.y+(z-B.elbow.z)*limb.z
+   const el=w*smooth((.035-axial)/.07)
+   if(!el)continue
+   weights[k]=el;moving.push(k)
+   if(w<.45&&y>.58&&y<.81){
+    const side=smooth((Math.abs(x)-.073)/.035)
+    mixes[k]=(1-smooth(w/.45))*(1-side)*(1-smooth((y-.735)/.068))*smooth((y-.58)/.056)
+   }
+  }
+  kernel={base,subset:sub,native,weights,mixes,moving,reference:native.slice(),angle:null}
+  elbowReferenceCache.set(geometry,kernel)
+ }
+ if(kernel.angle!==angle){
+  const {native,weights,mixes,reference,moving}=kernel
+  for(const k of moving){
+   const j=3*k,t=-angle*rad*weights[k],s=Math.sin(t),c=Math.cos(t),m=mixes[k]
+   const y=native[j+1],z=native[j+2],dy=y-.635,dz=z+.015
+   const py=.635+c*dy-s*dz,pz=-.015+s*dy+c*dz
+   reference[j+1]=py+(y-py)*m;reference[j+2]=pz+(z-pz)*m
+  }
+  kernel.angle=angle
+ }
+ const fit={kind:'elbow-left',angle},box=cheraMotionBox(52,fit)
+ if(!box)return null
+ const focus=restGuardRegions([{id:52,min:box.min,max:box.max}])
+ // Projection roundoff is padded by a small fraction of the existing
+ // certified minimum gap, never treated as a changed joint allowance.
+ const immediate=!!quickUnchangedMask(base,geometry.attributes.position.array,focus,1,sub,kernel.reference)
+ return {fit,box,reference:kernel.reference,immediate}
+}
+function resolveStudyCheRaPlan(){
+ const fits=new Map()
+ if(subject!=='Female'||frame==='Match'||angles.matched)return {fits,unresolved:0}
+ for(const spec of cheraSpecs){
+  const fit=cheraStudyFit(spec.id)
+  if(fit)fits.set(spec.id,fit)
+ }
+ if(fits.size===cheraSpecs.length)return {fits,unresolved:0}
+ const reduced=studyDragSurface(),geometry=model.geometry
+ if(geometry!==full&&!reduced)return {fits,unresolved:0}
+ let forearm=null
+ if(!fits.has(52)&&[...fits.values()].every(fit=>fit.kind==='rest')){
+  const independent=independentLeftElbowFit(reduced)
+  if(independent?.immediate)fits.set(52,independent.fit)
+  else if(!reduced&&independent)forearm=independent
+ }
+ const moving=[]
+ for(const [id,fit] of fits)if(fit.kind!=='rest')moving.push({id,fit})
+ let candidateMask=(reduced?liteRestMask:allCheRa)&unchangedCheRaAnchors()
+ for(let i=0;i<cheraSpecs.length;i++){
+  const {id}=cheraSpecs[i]
+  if(fits.has(id)||!restCompatibleWithMoving(id,moving))candidateMask&=~(1<<i)
+ }
+ if(!candidateMask)return {fits,unresolved:0,forearm}
+ const safe=quickUnchangedMask(base,geometry.attributes.position.array,restGuardSupport,candidateMask,reduced?subset:null)
+ for(let i=0;i<cheraSpecs.length;i++)if(safe&(1<<i))fits.set(cheraSpecs[i].id,restFit)
+ return {fits,unresolved:reduced?0:candidateMask&~safe,forearm}
+}
+function installStudyCheRaPlan(state){
+ state.cancelRestCheck?.()
+ const {fits,unresolved,forearm}=resolveStudyCheRaPlan()
+ state.cheraFits=fits;state.restCandidate=unresolved;state.forearmCheck=forearm;state.cheraEligible=fits.size
+}
+function requestUnchangedCheRa(state){
+ const candidate=state.restCandidate,forearm=state.forearmCheck
+ if((!candidate&&!forearm)||study!==state||state.cancelRestCheck||studyDragSurface())return
+ const key=state.livePoseKey
+ let worker,timer,finished=false
+ const finish=(result)=>{
+  if(finished)return
+  finished=true;clearTimeout(timer);worker?.terminate()
+  if(state.cancelRestCheck===cancel)state.cancelRestCheck=null
+  const mask=Number.isInteger(result)?result:result?.mask||0
+  const elbow=!!(forearm&&result?.forearm===true&&[...state.cheraFits.values()].every(fit=>fit.kind==='rest'))
+  if((!mask&&!elbow)||study!==state||model!==state.model||full!==state.geometry||
+     key!==state.livePoseKey||!studyFrameCurrent(state)||studyDragSurface())return
+  state.restCandidate=0;state.forearmCheck=null
+  for(let i=0;i<cheraSpecs.length;i++)if(mask&candidate&(1<<i))state.cheraFits.set(cheraSpecs[i].id,restFit)
+  if(elbow){
+   const moving=[{id:52,fit:forearm.fit}]
+   for(const [id,fit] of state.cheraFits)if(fit.kind==='rest'&&!restCompatibleWithMoving(id,moving))state.cheraFits.delete(id)
+   state.cheraFits.set(52,forearm.fit)
+  }
+  updateStudyCheRaMeshes(state)
+  if(!state.atlasActive&&state.selected&&!state.volume.items.some(m=>m.userData.id===state.selected&&m.visible!==false))selectMuscle(0)
+  r.shadowMap.needsUpdate=true;dirty=true
+  refreshStudyAddonControls(state)
+ }
+ const cancel=()=>finish(0)
+ try{
+  worker=new Worker(new URL('./chera-rest-worker.js?v=1',import.meta.url),{type:'module'})
+  state.cancelRestCheck=cancel
+  timer=setTimeout(cancel,1800);worker.onmessage=e=>finish(e.data);worker.onerror=cancel
+  const rest=base.slice(),current=state.geometry.attributes.position.array.slice(),triangles=state.geometry.index.array.slice()
+  const probe=forearm?{reference:forearm.reference.slice(),...forearm.box}:null
+  const transfer=[rest.buffer,current.buffer,triangles.buffer]
+  if(probe)transfer.push(probe.reference.buffer)
+  worker.postMessage({rest,current,triangles,anchorMask:candidate,forearm:probe},transfer)
+ }catch{cancel()}
+}
+
+const cheraAddon=spec=>({id:spec.id,url:'./'+spec.asset+'?study=1',decode:b=>readCheRaPart(b,spec)})
+function makeLegStudyPlace(){
+ const region=bind('R')
+ const deg=val('R knee'),slide=samplePatellarGuide(subject,deg)
+ return (v,k,id)=>{
+  alignLateralQuadriceps(v,subject,id)
+  const y=v.y
+  if(id===7){leg(v,region,'R',1,1,0);shiftTrunk(v,y);return pelvic(v)}
+  const gap=subject==='Male'&&id===3?sampleMedialGlide(v.x,y,v.z,deg):0
+  const w=id===4?1:id===6?0:.76*smooth((k-.15)/.24)
+  if(k&&deg)turn(v,region.knee,X,k*deg)
+  v.y+=slide[0]*w;v.z+=slide[1]*w
+  if(gap){v.x+=gap*medialGlideAxis[0];v.y+=gap*medialGlideAxis[1];v.z+=gap*medialGlideAxis[2]}
+  leg(v,region,'R',1,0,0);shiftTrunk(v,y);return pelvic(v)
+ }
+}
+function makeLeftShinStudyPlace(){
+ const region=bind('L')
+ return v=>{const y=v.y;leg(v,region,'L',1,1,0);shiftTrunk(v,y);return pelvic(v)}
+}
+function currentStaticFaceEligible(){
+ return canShowStaticFace(subject,angles,model.geometry===full&&!drag&&!settle&&!queued,frame==='Match')
+}
+const staticFaceAddons=staticFaceSpecs.map(spec=>({id:spec.id,url:'./'+spec.asset+'?study=1',decode:b=>readStaticRestPart(b,spec)}))
+const leftShinAddon=figure=>({id:leftShinId,url:'./'+figure.toLowerCase()+'-left-shin.bin?v=1',decode:readLeftShinAddon})
+async function femaleStudy(){
+ const [parts,binding]=await Promise.all([loadAtlas(muscleInfo),fetch('./female-bind.bin').then(r=>{
+  if(!r.ok)throw Error('Missing female binding')
+  return r.arrayBuffer()
+ })])
+ return {parts,binding}
+}
+async function beginMuscleStudy(){
+ if(poseLocked()||!human()||ready!==subject||!model||detecting)return
+ const requestedFlank=subject==='Male',matching=frame==='Match'||!!angles.matched
+ const canLoadOblique=requestedFlank&&!matching&&flankPoseSupported(angles)
+ const addons=[{id:7,url:'./'+subject.toLowerCase()+'-right-shin.bin?v=3',decode:readShin}]
+ const leftShin=leftShinAddon(subject),leftHold=currentLeftShinHold()
+ if(!leftHold)addons.push(leftShin)
+ const stage={subject,model,geometry:full,includeShin:false,includeOblique:false,canLoadOblique,cheraEligible:0,addons,leftShin,leftHold,
+  addonRequests:new Map(),addonStates:new Map([[7,'loading'],[leftShinId,leftHold?'pose':'loading']]),liveParts:new Map(),
+  cheraFits:new Map(),restCandidate:0,cancelRestCheck:null,staticFaceEligible:false,
+  flankPoseKey:studyPoseKey(),livePoseKey:studyPoseKey()+'|full',legKey:rightLegStudyKey(),
+  flankOriginalStatus:requestedFlank?(matching?'match':canLoadOblique?'loading':'pose'):'',
+  flankStatus:requestedFlank?(matching?'match':canLoadOblique?'loading':'pose'):''}
+ studyPending=stage;studyError='';clearStudyStatus()
+ const activeDrag=drag;drag=null;ctrl.enabled=true
+ if(activeDrag&&main.hasPointerCapture(activeDrag.id))main.releasePointerCapture(activeDrag.id)
+ clearTimeout(settle);settle=null
+ // Settle the same angles on the full mesh. Do not reset the camera or add history.
+ pose()
+ if(subject==='Female'){
+  try{
+   const {parts,binding}=await femaleStudy()
+   if(studyPending!==stage||subject!==stage.subject||model!==stage.model||full!==stage.geometry)return
+   const volume=buildEcorche(T,parts,v=>v,muscleInfo)
+   try{
+    stage.deform=bindFemale(binding,base,volume.items)
+    stage.deform(model.geometry.attributes.position.array,studyDragSurface())
+   }catch(error){disposeEcorche(volume.root);throw error}
+   stage.atlasActive=true
+   stage.livePoseKey=studyRenderKey()
+   stage.legKey=rightLegStudyKey()
+   stage.addonStates.clear()
+   stage.volume=volume
+  }catch(error){
+   if(studyPending!==stage)return
+   console.error(error);stage.atlasError=true
+  }
+ }
+ if(!stage.atlasActive){
+ stage.staticFaceEligible=currentStaticFaceEligible()
+ if(stage.staticFaceEligible)for(const addon of staticFaceAddons){
+  addons.push(addon);stage.addonStates.set(addon.id,'loading')
+ }
+ installStudyCheRaPlan(stage)
+ for(const spec of cheraSpecs)if(stage.cheraFits.has(spec.id)){
+  addons.push(cheraAddon(spec));stage.addonStates.set(spec.id,'loading')
+ }
+ }
+ ui();focusStudy()
+ try{
+  if(!stage.atlasActive){
+  let waiting=studyCache.get(subject)
+  if(!waiting){
+   waiting=fetch('./'+subject.toLowerCase()+'-thigh.bin?v=4').then(response=>{
+    if(!response.ok)throw Error('Anatomy asset unavailable')
+    return response.arrayBuffer()
+   }).then(readEcorche)
+   studyCache.set(subject,waiting)
+   waiting.catch(()=>{if(studyCache.get(stage.subject)===waiting)studyCache.delete(stage.subject)})
+  }
+  const parts=await waiting
+  if(studyPending!==stage||subject!==stage.subject||model!==stage.model||full!==stage.geometry)return
+  const volume=buildEcorche(T,parts,makeLegStudyPlace(),muscleInfo)
+  for(let i=0;i<parts.length;i++)stage.liveParts.set(parts[i].id,{part:parts[i],mesh:volume.items[i],fitKey:''})
+  stage.volume=volume
+  }
+  const volume=stage.volume
+  const originalCastShadow=model.castShadow
+  model.add(volume.root);model.castShadow=false;r.shadowMap.needsUpdate=true
+  study={...stage,volume,originalCastShadow,selected:0}
+  shade()
+  try{confirmStudyRendering(study)}
+  catch(error){
+   failMuscleStudy(r.getContext().isContextLost()?studyContextError:studyGraphicsError)
+   console.error(error);return
+  }
+  if(studyPending!==stage)return
+  studyPending=null
+  overlay();refreshMuscleReadout();ui();focusStudy()
+  // The thigh is mounted and rendered first. Optional parts are independent.
+  const state=study
+  if(state.atlasActive)return
+  for(const addon of state.addons)void attachStudyAddon(state,addon)
+  if(canLoadOblique)void attachRightFlank(state)
+  requestUnchangedCheRa(state)
+ }catch(e){
+  if(studyPending!==stage)return
+  failMuscleStudy(studyMapError);console.error(e)
+ }
+}
+// On cancellation (including the request deadline), do not depend on the
+// transport honoring the AbortSignal. A failed optional mesh never owns the leg.
+async function fetchStudyAddon(addon,request){
+ const signal=request.signal
+ let cancel
+ const canceled=new Promise((_,reject)=>{
+  cancel=()=>reject(new DOMException('Anatomy load canceled','AbortError'))
+  if(signal.aborted)cancel()
+  else signal.addEventListener('abort',cancel,{once:true})
+ })
+ const timer=setTimeout(()=>request.abort(),6500)
+ try{
+  const existing=addonCache.get(addon.url)
+  if(existing&&!signal.aborted)return existing
+  return await Promise.race([canceled,(async()=>{
+   if(signal.aborted)throw new DOMException('Anatomy load canceled','AbortError')
+   const response=await fetch(addon.url,{signal})
+   if(!response.ok)throw Error('Anatomy region unavailable')
+   const bytes=await response.arrayBuffer()
+   if(signal.aborted)throw new DOMException('Anatomy load canceled','AbortError')
+   return addon.decode(bytes)
+  })()])
+ }finally{clearTimeout(timer);signal.removeEventListener('abort',cancel)}
+}
+async function attachStudyAddon(state,addon){
+ if(study!==state||model!==state.model||subject!==state.subject||full!==state.geometry||state.addonRequests.has(addon.id))return
+ const request=new AbortController()
+ state.addonRequests.set(addon.id,request)
+ const active=()=>study===state&&model===state.model&&subject===state.subject&&full===state.geometry&&state.addonRequests.get(addon.id)===request
+ let extra
+ try{
+  const parts=await fetchStudyAddon(addon,request)
+  // Recheck after every wake, including when input changes again before
+  // the fetch continuation. Canceling Study also releases this wait.
+  while(active()&&!request.signal.aborted&&!studyFrameCurrent(state))await afterStudyNativePose(request.signal)
+  if(!active()||request.signal.aborted)return
+  let fit
+  if(parts.length!==1||parts[0].id!==addon.id)throw Error('Wrong optional anatomy mesh')
+  if(addon.id===leftShinId){
+   state.leftHold=currentLeftShinHold()
+   if(state.leftHold){
+    addonCache.set(addon.url,parts);state.addonStates.set(addon.id,'pose');return
+   }
+  }else if(staticFaceIds.has(addon.id)){
+   if(!currentStaticFaceEligible()){
+    addonCache.set(addon.url,parts);state.addonStates.set(addon.id,'pose');return
+   }
+  }else if(addon.id!==7){
+   fit=state.cheraFits.get(addon.id)
+   if(!fit){
+    addonCache.set(addon.url,parts)
+    state.addonStates.set(addon.id,'pose');return
+   }
+  }
+  const place=addon.id===7?makeLegStudyPlace():addon.id===leftShinId?makeLeftShinStudyPlace():staticFaceIds.has(addon.id)?v=>v:v=>placeCheRaForPose(v,fit)
+  extra=buildEcorche(T,parts,place,muscleInfo)
+  // A failed optional draw rolls back only this group; siblings stay mounted.
+  state.model.add(extra.root)
+  confirmStudyRendering(state)
+  if(!active())return
+  state.volume.root.add(extra.root);state.volume.items.push(...extra.items)
+  state.liveParts.set(addon.id,{part:parts[0],mesh:extra.items[0],fitKey:addon.id===leftShinId?leftShinStudyKey():currentCheRaFitKey(fit)})
+  if(addon.id===7)state.includeShin=true
+  state.addonStates.set(addon.id,'ready');addonCache.set(addon.url,parts);extra=null
+ }catch{
+  if(active()){
+   if(r.getContext().isContextLost()){
+    if(extra){disposeEcorche(extra.root);extra=null}
+    failMuscleStudy(studyContextError)
+   }else state.addonStates.set(addon.id,'unavailable')
+  }
+ }finally{
+  if(extra)disposeEcorche(extra.root)
+  if(active()){
+   state.addonRequests.delete(addon.id)
+   r.shadowMap.needsUpdate=true;dirty=true
+   refreshStudyAddonControls(state)
+  }
+ }
+}
+function rewriteStudyMesh(record,place,liveForearm=null){
+ const g=record.mesh.geometry,p=g.attributes.position,out=p.array,rest=record.part.rest
+ if(liveForearm)writeLiveLeftForearm(rest,out,liveForearm)
+ else{
+  const v=point()
+  for(let i=0,j=0;i<rest.length;i+=4,j+=3)place(v.fromArray(rest,i),rest[i+3],record.part.id).toArray(out,j)
+ }
+ p.needsUpdate=true;g.computeVertexNormals();g.computeBoundingSphere()
+}
+function updateStudyLeftShin(state){
+ const hold=currentLeftShinHold(),q=state.liveParts.get(leftShinId)
+ state.leftHold=hold
+ if(q){
+  if(!hold){
+   const key=leftShinStudyKey()
+   if(q.fitKey!==key){rewriteStudyMesh(q,makeLeftShinStudyPlace());q.fitKey=key}
+  }
+  q.mesh.visible=!hold
+  state.addonStates.set(leftShinId,hold?'pose':'ready')
+ }else if(hold){
+  if(state.addonStates.get(leftShinId)!=='unavailable')state.addonStates.set(leftShinId,'pose')
+ }else if(!state.addonRequests.has(leftShinId)&&state.addonStates.get(leftShinId)!=='unavailable'){
+  state.addonStates.set(leftShinId,'loading');void attachStudyAddon(state,state.leftShin)
+ }
+}
+function updateStudyStaticFace(state,eligible){
+ for(const addon of staticFaceAddons){
+  const {id}=addon,q=state.liveParts.get(id)
+  if(q){
+   q.mesh.visible=eligible
+   state.addonStates.set(id,eligible?'ready':'pose')
+  }else if(eligible&&!state.addonRequests.has(id)&&state.addonStates.get(id)!=='unavailable'){
+   state.addonStates.set(id,'loading');void attachStudyAddon(state,addon)
+  }else if(!eligible&&state.addonStates.get(id)==='loading')state.addonStates.set(id,'pose')
+ }
+}
+// Runs after the native figure pose. All visible anatomy is now either
+// updated to this very pose or hidden; never keep a stale placed mesh pickable.
+function updateLiveCheRaAfterPose(){
+ const state=study
+ if(!state||state.model!==model||state.subject!==subject||state.geometry!==full)return
+ const poseKey=studyPoseKey(),reduced=studyDragSurface(),key=studyRenderKey(poseKey,reduced),legKey=rightLegStudyKey()
+ if(state.atlasActive){
+  state.livePoseKey=key;state.legKey=legKey
+  state.deform(model.geometry.attributes.position.array,reduced)
+  r.shadowMap.needsUpdate=true;dirty=true
+  return
+ }
+ const staticFaceEligible=currentStaticFaceEligible()
+ if(key===state.livePoseKey&&legKey===state.legKey&&staticFaceEligible===state.staticFaceEligible)return
+ state.livePoseKey=key
+ state.staticFaceEligible=staticFaceEligible
+ if(legKey!==state.legKey){
+  const place=makeLegStudyPlace()
+  for(const [id,q] of state.liveParts)if(id>=1&&id<=7)rewriteStudyMesh(q,place)
+  state.legKey=legKey
+ }
+ updateStudyLeftShin(state)
+ updateStudyStaticFace(state,staticFaceEligible)
+ installStudyCheRaPlan(state)
+ updateStudyCheRaMeshes(state)
+ requestUnchangedCheRa(state)
+ if(subject==='Male'){
+  const current=!reduced&&poseKey===state.flankPoseKey
+  for(const m of state.volume.items)if(m.userData.id===obliqueId)m.visible=current
+  if(!current)state.flankStatus='edited'
+  else if(state.flankStatus==='edited'){
+   state.flankStatus=state.includeOblique?'':state.flankOriginalStatus
+   if(state.canLoadOblique&&!state.includeOblique&&!state.flankRequest)void attachRightFlank(state)
+  }
+ }
+ if(!state.atlasActive&&state.selected&&!state.volume.items.some(m=>m.userData.id===state.selected&&m.visible!==false))selectMuscle(0)
+ r.shadowMap.needsUpdate=true;dirty=true
+ if(subject==='Male')refreshFlankControls(state)
+ else refreshStudyAddonControls(state)
+}
+function updateStudyCheRaMeshes(state){
+ state.cheraEligible=state.cheraFits.size
+ if(state.subject==='Female')for(const spec of cheraSpecs){
+  const fit=state.cheraFits.get(spec.id),q=state.liveParts.get(spec.id)
+  if(q){
+   q.mesh.visible=!!fit
+   if(fit){
+    const newKey=currentCheRaFitKey(fit)
+    if(q.fitKey!==newKey){
+     rewriteStudyMesh(q,v=>placeCheRaForPose(v,fit),spec.id===52&&isLiveLeftForearm(fit)?fit:null)
+     q.fitKey=newKey
+    }
+   }
+  }else if(fit&&!state.addonRequests.has(spec.id)&&state.addonStates.get(spec.id)!=='unavailable'){
+   state.addonStates.set(spec.id,'loading')
+   void attachStudyAddon(state,cheraAddon(spec))
+  }else if(!fit&&state.addonStates.get(spec.id)==='loading'){
+   state.addonStates.set(spec.id,'pose')
+  }
+ }
+}
+function appendStudyChoice(choices,id,state){
+ const info=muscleInfo[id],button=btn(choices,info.name,()=>selectMuscle(id),state.selected===id)
+ button.dataset.muscle=id;button.setAttribute('aria-pressed',String(state.selected===id))
+ button.style.setProperty('--study-mark',info.color)
+ const after=Array.from(choices.children).find(n=>Number(n.dataset.muscle)>id)
+ if(after)choices.insertBefore(button,after)
+}
+function refreshStudyAddonControls(state){
+ if(state!==study||tab!=='Pose')return
+ const note=$('#study-addon-status'),credit=$('#study-chera-credit'),zoom=$('#study-shin-zoom')
+ const choices=$('#study-structures')?.querySelector('.muscle-choices')
+ if(!note||!choices)return
+ if(state.atlasActive){
+  note.hidden=false;note.textContent='Female pose study · 116 muscle pieces per side plus tendons. Right side mirrored. Labels are approximate.'
+  if(credit)credit.hidden=false
+  if(zoom)zoom.hidden=true
+  if(!choices.children.length)for(const m of state.volume.items)appendStudyChoice(choices,m.userData.id,state)
+  return
+ }
+ const scroll=readPoseDrawerScroll(),rows=Array.from(state.addonStates)
+ const loading=rows.some(([,s])=>s==='loading'),missing=rows.some(([,s])=>s==='unavailable')
+ const cheReady=state.volume.items.filter(m=>m.userData.id>=40&&!staticFaceIds.has(m.userData.id)&&m.visible!==false).length
+ const withheld=state.subject==='Female'&&(state.cheraEligible<cheraSpecs.length||rows.some(([id,s])=>id>=40&&!staticFaceIds.has(id)&&s==='pose'))
+ const notes=[]
+ if(state.atlasError)notes.push('Full pose study unavailable. Showing individual regions.')
+ if(state.leftHold)notes.push(state.leftHold)
+ if(loading)notes.push('Loading additional structures…')
+ else if(missing)notes.push('Some structures couldn’t load. Available ones stay visible.')
+ if(withheld)notes.push(state.cheraEligible?'Other CheRa muscles are not yet verified for this pose.':
+  'No CheRa fit is verified for this pose.')
+ if(withheld)notes.push('You can edit in Muscle Study. Reset pose shows the verified Rest shapes.')
+ else if(cheReady&&!loading&&!missing)notes.push('CheRa at Rest: authored left shapes and separately labeled right mirrors.')
+ const text=notes.join(' ')
+ if(note.textContent!==text)note.textContent=text
+ note.hidden=!text
+ if(credit)credit.hidden=!cheReady&&!staticFaceAddons.some(({id})=>state.liveParts.get(id)?.mesh.visible)
+ if(zoom)zoom.hidden=!state.includeShin||frame==='Match'
+ for(const item of state.volume.items){
+  const id=item.userData.id,visible=item.visible!==false
+  const existing=choices.querySelector('[data-muscle="'+id+'"]')
+  if(existing){existing.hidden=!visible;existing.disabled=!visible}
+  else if(visible)appendStudyChoice(choices,id,state)
+ }
+ restorePoseDrawerScroll(scroll)
+}
+function refreshFlankControls(state){
+ if(state!==study||tab!=='Pose')return
+ const note=$('#study-flank-status'),credit=$('#study-flank-credit')
+ if(!note||!credit)return
+ const scroll=readPoseDrawerScroll()
+ const text=state.flankStatus==='edited'?'Right flank is hidden in the changed pose until its live fit is checked.':
+  state.includeOblique?'Right flank: external oblique.':
+  ({pose:'Right flank isn’t supported at this torso or hip angle.',
+    match:'Right flank isn’t supported in Photo Match.',
+    shape:'Right flank isn’t shown in this pose.',
+    loading:'Loading right flank…',
+    unavailable:'Right flank couldn’t load. Available structures stay visible.'})[state.flankStatus]||''
+ if(note.textContent!==text)note.textContent=text
+ note.hidden=!text;credit.hidden=!state.includeOblique||state.flankStatus==='edited'
+ refreshStudyAddonControls(state)
+ restorePoseDrawerScroll(scroll)
+}
+function studyUI(){
+ section('Anatomy')
+ const pending=!!studyPending
+ const toggle=btn(box,pending?'Cancel loading':'Muscles',poseLocked()?endMuscleStudy:beginMuscleStudy,!!study)
+ toggle.id='study-toggle';toggle.setAttribute('aria-pressed',String(!!study))
+ if(detecting)toggle.disabled=true
+ if(pending){el(box,'small','Loading the 3D anatomy…');return}
+ if(!study){
+  el(box,'small',studyError||(detecting?'Finish Photo Match before starting Muscle Study.':
+   subject==='Female'?'Muscles follow the female figure as you pose it.':
+   'See the structures supported in this pose.'))
+  return
+ }
+ el(box,'small','Tap a colored structure to name it. Use the sliders or drag a joint handle to pose. Drag the canvas to orbit.')
+ if(study.subject==='Female'&&!study.atlasActive){
+  el(box,'small','Left forearm: select the left elbow and use Bend (0°–45°) under Joint angles, or choose Rotate and drag the elbow sideways. Move repositions the arm.').id='study-left-elbow-tip'
+  el(box,'small','With other joints at Rest, add Reach (±15°) to Bend, or use Left hand → Twist (±8°) with Bend at 24°–36°. Reach and Palm twist together aren’t supported yet.')
+ }
+ if(photo&&compareAmount)el(box,'small','The photo overlay is hidden until Muscle Study is off.')
+ const note=el(box,'small');note.id='study-addon-status';note.setAttribute('role','status')
+ const zoom=btn(box,study.shinView?'Restore previous view':'Zoom to right shin',zoomToShin,!!study.shinView)
+ zoom.id='study-shin-zoom';zoom.hidden=true
+ const names=el(box,'details');names.id='study-structures';el(names,'summary','Choose a structure by name')
+ const choices=el(names,'div','','muscle-choices')
+ for(const {visible,userData:{id}} of study.volume.items)if(visible!==false)appendStudyChoice(choices,id,study)
+ const source=el(box,'small')
+ const link=el(source,'a','University of Denver source & license','muscle-source')
+ link.href='./ecorche-sources.txt';link.target='_blank';link.rel='noopener'
+ if(study.subject==='Female'){
+  const credit=el(box,'small');credit.id='study-chera-credit';credit.hidden=true
+  const ref=el(credit,'a','CheRa source, license & mirror notice','muscle-source')
+  ref.href='./female-chera-sources.txt';ref.target='_blank';ref.rel='noopener'
+ }
+ if(study.flankStatus||study.includeOblique){
+  const f=el(box,'small');f.id='study-flank-status';f.setAttribute('role','status')
+  const credit=el(box,'small');credit.id='study-flank-credit'
+  const ref=el(credit,'a','Right flank source & license','muscle-source')
+  ref.href='./oblique-sources.txt';ref.target='_blank';ref.rel='noopener'
+  refreshFlankControls(study)
+ }else refreshStudyAddonControls(study)
+}
+function section(t){box=el(panel,'section');el(box,'h3',t)}
+function row(){return el(box,'div','','row')}
+function options(list,val,cb){let p=row();for(let n of list)btn(p,n,()=>{cb(n);ui()},n==val)}
+function slider(t,v,min,max,set){let l=el(box,'label');el(l,'span',t);let n=el(l,'input'),o=el(l,'output',Math.round(v)),poseInput=tab==='Pose';Object.assign(n,{type:'range',min,max,value:v});n.oninput=()=>{if(poseInput&&poseEditBlocked())return;o.value=n.value;set(+n.value)}}
+function color(t,v,set){let l=el(box,'label');el(l,'span',t);el(l,'i');let c=el(l,'code',v.toUpperCase()),n=el(l,'input');n.type='color';n.value=v;n.oninput=()=>{c.textContent=n.value.toUpperCase();set(n.value);shade()}}
+// Fitted garments use the same posed triangles as the figure. Cache cut edges
+// for both drag and final resolution so a bend never moves the cuff up the arm.
+const clothing={fit:'Relaxed',cut:'Off',fabric:'Cotton',fold:'Drape',amount:60,color:'#eee9de'}
+const textiles={
+ Cotton:['#eee9de',.83,.22,1,1],Silk:['#c89c92',.31,.95,1.35,.78],
+ Linen:['#c8b694',.94,.13,.84,1.16],Denim:['#425777',.75,.28,.67,1.36]
+}
+const textile=new T.MeshPhysicalMaterial({side:T.DoubleSide,sheen:1})
+const patterns=new Map()
+const pants={...clothing,fabric:'Denim',color:textiles.Denim[0]},lowerMaterial=textile.clone(),lowerPatterns=new Map()
+let wardrobe='Tops'
+// Material-space measurements stay fixed to the pattern during posing.
+function stitch(material,lower){
+ const weave={value:0}
+ material.userData.weave=weave
+ material.customProgramCacheKey=()=>lower?'trouser-v1':'jersey-v1'
+ material.onBeforeCompile=s=>{
+  s.uniforms.weave=weave
+  s.vertexShader='attribute vec4 patternPt; varying vec4 cutPt;\n'+s.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\ncutPt=patternPt;')
+  s.fragmentShader=`varying vec4 cutPt;
+uniform float weave;
+float threadLine(float d,float width){
+ float aa=max(.00008,fwidth(d)*.65);
+ return 1.-smoothstep(width-aa,width+aa,abs(d));
+}
+`+s.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
+ vec3 clothP=cutPt.xyz;
+ float ax=abs(clothP.x),cy=clothP.y,cz=clothP.z,edgeD=cutPt.w;
+ float frontPanel=smoothstep(.008,.03,cz);
+ float seam=threadLine(edgeD-.007,.00095);
+ float along=clothP.x+cz*.71;
+ float trim=1.-smoothstep(.007,.008,edgeD);
+ float piping=0.;
+ ${lower?`
+ float sideLine=threadLine(cz+.012,.0014)*smoothstep(.028,.048,ax);
+ float pocket=threadLine(cy-.548+.59*(ax-.046),.0016)*smoothstep(.038,.049,ax)*frontPanel;
+ float fly=threadLine(clothP.x-.008,.0011)*frontPanel*smoothstep(.464,.481,cy);
+ float belt=threadLine(cy-.535,.0018);
+ float loop=threadLine(ax-.048,.004)*smoothstep(.53,.535,cy)*smoothstep(.025,.043,abs(cz));
+ trim=max(trim,smoothstep(.532,.536,cy));
+ piping=max(max(sideLine,pocket),max(fly,belt));
+ seam=max(seam,max(threadLine(cy-.539,.0007),threadLine(cy-.557,.0007)));
+ diffuseColor.rgb*=1.+.18*loop-.21*threadLine(abs(ax-.048)-.004,.0008)*loop;
+ float buttonD=length(vec2(clothP.x,cy-.548));
+ diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.58,.39,.18),threadLine(buttonD,.0044)*frontPanel);
+ `:`
+ float sideLine=threadLine(cz-.006,.00125)*smoothstep(.058,.079,ax)*(1.-smoothstep(.71,.75,cy));
+ piping=max(sideLine,threadLine(ax-.108,.00115)*smoothstep(.746,.774,cy));
+ `}
+ float dash=.5+.5*sin(along*1450.);
+ float aa=length(fwidth(clothP));
+ float ribbing=sin(along*2020.)*(1.-smoothstep(.0006,.0025,aa));
+ float diagonal=sin((along+cy*.68)*2790.);
+ float grain=sin(cy*2350.)*sin(along*2650.);
+ float thread=mix(grain,diagonal,step(2.5,weave))*(1.-smoothstep(.0005,.002,aa));
+ diffuseColor.rgb*=1.-.16*trim-.34*piping-.28*seam+.11*ribbing*trim+.095*thread;
+ diffuseColor.rgb+=vec3(.10,.075,.045)*seam*dash;
+ `)
+ }
+}
+stitch(textile,false);stitch(lowerMaterial,true)
+
+// Collect the newly cut edges and fold their allowance back into the garment.
+function finishPattern(geo,links,faces,cut,legs,hem,cuff){
+ const n=links.length/7,pt=[],boundary=[],back=new Map(),rim=[]
+ for(let i=0;i<links.length;i+=7){
+  let [x,y,z,w]=links.slice(i+3,i+7)
+  const d=legs?Math.min(.561-y,y-({Pants:.059,Shorts:.345,Capris:.19}[cut])):
+   cut.endsWith('sleeve')?Math.min(y-.532,.762-y):Math.min(neckline(x,z)-y,y-hem-(cuff-hem)*smooth(w))
+  pt.push(x,y,z,Math.max(0,d))
+ }
+ function inside(i){
+  if(back.has(i))return back.get(i)
+  let id=n+boundary.length;boundary.push(i);back.set(i,id)
+  pt.push(...pt.slice(i*4,i*4+4));return id
+ }
+ for(let i=0;i<faces.length;i+=3)for(let j=0;j<3;j++){
+  let a=faces[i+j],b=faces[i+(j+1)%3]
+  if(links[7*a]===links[7*a+1]||links[7*b]===links[7*b+1])continue
+  let c=inside(a),d=inside(b);rim.push(b,a,c,b,c,d)
+ }
+ geo.setAttribute('patternPt',new T.Float32BufferAttribute(pt,4))
+ geo.setIndex(faces.concat(rim));geo.setAttribute('position',new T.BufferAttribute(new Float32Array(pt.length/4*3),3))
+ return boundary
+}
+function neckline(x,z){
+ return .844-(.021+.024*smooth((z+.009)/.045))*smooth((.068-Math.abs(x))/.041)
+}
+// Rotate radial ease with the underlying segment, independent of surface
+// curvature so the cloth can bridge the waist, calf and inside of the elbow.
+function garmentFrames(legs){
+ return ['R','L'].map(s=>{
+  const b=bind(s),frames=[]
+  for(let i=0;i<=64;i++){
+   let y=i/64
+   const fn=v=>{
+    if(legs)leg(v,b,s,smooth((.56-y)/.11),smooth((.317-y)/.1))
+    else{
+     arm(v,b,s,1,smooth((.67-y)/.07))
+     clavicle(v,b,s,1);torso(v)
+    }
+    return pelvic(v)
+   }
+   let o=fn(point()),a=fn(point(1,0,0)).sub(o),c=fn(point(0,0,1)).sub(o)
+   frames.push([a,c])
+  }
+  return frames
+ })
+}
+
+function clearCloth(){
+ clearLayer(patterns);clearLayer(lowerPatterns)
+}
+function clearLayer(patterns){
+ for(let {mesh} of patterns.values()){mesh.removeFromParent();mesh.geometry.dispose()}
+ patterns.clear()
+}
+// Tension across neighbouring panels softens the anatomical hollows.
+function panelGraph(faces,count){
+ const offsets=new Uint32Array(count+1)
+ for(const i of faces)offsets[i+1]+=2
+ for(let i=1;i<=count;i++)offsets[i]+=offsets[i-1]
+ const at=offsets.slice(),adj=new Uint32Array(faces.length*2)
+ for(let i=0;i<faces.length;i+=3)for(let j=0;j<3;j++){
+  const a=faces[i+j];adj[at[a]++]=3*faces[i+(j+1)%3];adj[at[a]++]=3*faces[i+(j+2)%3]
+ }
+ return {offsets,adj,tmp:new Float32Array(count*3)}
+}
+function tension(graph,p,edge,legs,preview){
+ const {offsets,adj,tmp}=graph
+ for(let step=0;step<(preview?2:legs?5:12);step++){
+  for(let i=0;i<offsets.length-1;i++){
+   let a=offsets[i],b=offsets[i+1],j=i*3,x=0,y=0,z=0
+   for(let k=a;k<b;k++){let n=adj[k];x+=p[n];y+=p[n+1];z+=p[n+2]}
+   const f=edge[i*4+3]<.004?.09:.56
+   tmp[j]=p[j]*(1-f)+x*f/(b-a)
+   tmp[j+1]=p[j+1]*(1-f)+y*f/(b-a)
+   tmp[j+2]=p[j+2]*(1-f)+z*f/(b-a)
+  }
+  p.set(tmp)
+ }
+}
+
+function tailor(g,clothing,textile,legs){
+ const ids=g.index.array,n=g.attributes.position.count,edges=new Map(),links=[],faces=[],dist=new Float32Array(n)
+ const cut=clothing.cut,single=cut.endsWith('sleeve'),hem=cut=='Crop'?.601:.505,cuff=cut=='Long'?.532:.682
+ const at=i=>(g===lite?subset[i]:i)*5
+ for(let i=0;i<n;i++){
+  let k=at(i),x=base[k],y=base[k+1],w=base[k+3]
+  dist[i]=legs?Math.min(.561-y,y-({Pants:.059,Shorts:.345,Capris:.19}[cut]),.045-w):single?Math.min((cut=='L sleeve'?x:-x)-.075,y-.532,.762-y,(w-.5)*.1):
+   Math.min(neckline(x,base[k+2])-y,y-hem-(cuff-hem)*smooth(w))
+ }
+ function edge(a,b){
+  if(a>b)[a,b]=[b,a]
+  let key=a*n+b
+  if(edges.has(key))return edges.get(key)
+  let t=a==b?0:dist[a]/(dist[a]-dist[b]),i=links.length/7
+  edges.set(key,i);links.push(a*3,b*3,t)
+  for(let j=0;j<4;j++)links.push(base[at(a)+j]*(1-t)+base[at(b)+j]*t)
+  return i
+ }
+ for(let i=0;i<ids.length;i+=3){
+  if(dist[ids[i]]<=0&&dist[ids[i+1]]<=0&&dist[ids[i+2]]<=0)continue
+  let poly=[]
+  for(let j=0;j<3;j++){
+   let a=ids[i+j],b=ids[i+(j+1)%3]
+   if(dist[a]>0)poly.push(edge(a,a))
+   if((dist[a]>0)!=(dist[b]>0))poly.push(edge(a,b))
+  }
+  for(let j=2;j<poly.length;j++)faces.push(poly[0],poly[j-1],poly[j])
+ }
+ const geo=new T.BufferGeometry(),mesh=new T.Mesh(geo,textile)
+ const boundary=finishPattern(geo,links,faces,cut,legs,hem,cuff)
+ mesh.receiveShadow=mesh.castShadow=true;model.add(mesh)
+ return {mesh,graph:panelGraph(faces,links.length/7),boundary,links:new Float32Array(links)}
+}
+function updateCloth(){
+ updateLayer(clothing,textile,patterns,false)
+ updateLayer(pants,lowerMaterial,lowerPatterns,true)
+}
+function updateLayer(clothing,textile,patterns,legs){
+ dirty=true;r.shadowMap.needsUpdate=true
+ if(!human()||subject!=ready||!model||clothing.cut=='Off')return
+ const g=model.geometry
+ if(!patterns.has(g))patterns.set(g,tailor(g,clothing,textile,legs))
+ for(let [src,v] of patterns)v.mesh.visible=src===g
+ const {mesh,links,boundary,graph}=patterns.get(g),geo=mesh.geometry,out=geo.attributes.position
+ const P=g.attributes.position.array,N=g.attributes.normal.array
+ let [,rough,sheen,freq,amp]=textiles[clothing.fabric]
+ textile.color.set(clothing.color);textile.sheenColor.copy(textile.color).lerp(new T.Color(1,1,1),.3)
+ textile.roughness=rough;textile.sheen=sheen;textile.sheenRoughness=Math.max(.25,rough*.88)
+ textile.userData.weave.value=Object.keys(textiles).indexOf(clothing.fabric)
+ const ease=({Slim:.16,Regular:.63,Relaxed:1.12})[clothing.fit||'Relaxed']*(clothing.fabric=='Silk'?.84:1)
+ const frames=garmentFrames(legs),delta=point(),temp=point(),center=point()
+ const stems=legs?null:frames[0].map((_,i)=>{
+  const fn=v=>pelvic(torso(v,smooth((i/64-.51)/.225))),o=fn(point())
+  return [fn(point(1,0,0)).sub(o),fn(point(0,0,1)).sub(o)]
+ })
+ const wave=Math.sin,amount=clothing.amount*.00009*amp,curve=val('Waist depth')*.00033,lean=val('Lean')*.006
+ const bendL=val('L bend')/145,bendR=val('R bend')/145
+ for(let i=0,j=0;i<links.length;i+=7){
+  const a=links[i],b=links[i+1],t=links[i+2],x=links[i+3],y=links[i+4],z=links[i+5],w=links[i+6]
+  let u=x-w*Math.sign(x)*(.154-(y-.635)*.44),h=y-.635
+  let bend=w*(x>0?bendL:bendR),pinch=Math.exp(-h*h*600)
+  if(legs){
+   h=y-.269;u=x-Math.sign(x)*(.078-.02*smooth((y-.27)/.22))
+   bend=val((x>0?'L':'R')+' knee')/130
+   pinch=.24+.7*Math.exp(-h*h*680)+.65*Math.exp(-((y-.093)**2)*900)+.5*Math.exp(-((y-.44)**2)*600)
+  }
+  let v=h+curve*pinch*(1-w)+u*lean*(1-w)+bend*z*.44
+  let q=wave(u*39+z*25+v*15),phase
+  switch(clothing.fold){
+   case 'Stacked':phase=245*v+1.1*q;break
+   case 'Diagonal':phase=167*(v+.68*u-.3*z)+q;break
+   case 'Gathered':phase=220*u+119*z+2.7*wave(v*30+u*22);break
+   default:phase=138*(v-3.2*u*u)+1.6*q+z*37
+  }
+  const ridge=.5+.5*wave(phase*freq+.44*wave(u*64-h*83))
+  const edgeD=geo.attributes.patternPt.array[i/7*4+3]
+  const trim=1-smooth((edgeD-.004)/.006),side=x<0?-1:1
+  let ex=0,ez=0
+  const pleat=wave(116*u+42*z+3*q+11*y)+.42*wave(207*u-77*z+19*h)
+  if(legs){
+   const tube=1-smooth((y-.34)/.099)
+   const cx=.074-.009*smooth((y-.08)/.2)-.005*smooth((y-.3)/.1)
+   const cz=-.023+.018*smooth((y-.16)/.1)+.015*smooth((y-.31)/.1)
+   let a=x-side*cx,b=z-cz,radius=Math.max(.009,Math.hypot(a,b))
+   const room=Math.max(.004,.05+.009*smooth((y-.24)/.2)-radius)*(.97-.45*smooth((y-.25)/.148)*smooth(-side*a/.034))
+   ex=tube*a/radius*room;ez=tube*b/radius*room
+
+  }else{
+   const radius=Math.max(.01,Math.hypot(u,z+.008))
+   let opening=.011+.012*(1-smooth(edgeD/.085))
+   ex=w*opening*u/radius;ez=w*opening*(z+.008)/radius
+   const fall=smooth((.756-y)/.136)
+   const drop=(1-w)*smooth((.796-y)/.058)
+   ex+=drop*x*fall*(.49-.32*smooth((.608-y)/.087))
+   ez+=drop*(z>.01?smooth((z-.01)/.044)*Math.max(0,.106-z-.022*(Math.abs(x)/.09)**2):-smooth((.01-z)/.04)*Math.max(0,.064+z))
+   if(z>.02&&subject==='Female'){
+    const tuck=smooth((z-.02)/.032)*smooth((y-.603)/.076)*smooth((.73-y)/.046)
+    ez+=.009*tuck*(1-w)
+   }
+  }
+  const compression=legs?pinch:.38+.64*pinch+.6*bend*pinch
+  const gather=amount*compression*(.45*pleat+1.23*ridge*ridge+.14*q)
+  const band=legs?smooth((y-.529)/.007):0
+  const d=.0055+.003*trim+.003*band+(1-trim*.85)*(1-band)*(.004*ease+(1-legs)*.004*(1-w)*smooth((.59-y)/.04)+gather)
+  const f=frames[x>0?1:0],idx=y*64|0,m=y*64-idx
+  const ax=f[idx][0],az=f[idx][1],bx=f[idx+1][0],bz=f[idx+1][1]
+  delta.copy(ax).lerp(bx,m).multiplyScalar(ex).addScaledVector(temp.copy(az).lerp(bz,m),ez)
+  if(!legs&&w<1){
+   const trans=stems[idx],next=stems[idx+1]
+   center.copy(trans[0]).lerp(next[0],m).multiplyScalar(ex).addScaledVector(temp.copy(trans[1]).lerp(next[1],m),ez)
+   delta.lerp(center,1-smooth(w))
+  }
+  delta.multiplyScalar((legs?ease:Math.min(ease,.89))*(1-.85*band))
+  for(let k=0;k<3;k++)out.array[j++]=(P[a+k]+N[a+k]*d)*(1-t)+(P[b+k]+N[b+k]*d)*t+delta.getComponent(k)
+ }
+ tension(graph,out.array,geo.attributes.patternPt.array,legs,g===lite)
+ // Keep the relaxed panel outside its supporting surface after smoothing.
+ // Project along the interpolated normal, preserving tangential drape.
+ const pos=out.array
+ for(let i=0,j=0;i<links.length;i+=7,j+=3){
+  const a=links[i],b=links[i+1],t=links[i+2],s=1-t
+  const nx=N[a]*s+N[b]*t,ny=N[a+1]*s+N[b+1]*t,nz=N[a+2]*s+N[b+2]*t
+  const gap=nx*(pos[j]-P[a]*s-P[b]*t)+ny*(pos[j+1]-P[a+1]*s-P[b+1]*t)+nz*(pos[j+2]-P[a+2]*s-P[b+2]*t)
+  if(gap<.0018){
+   const push=(.0018-gap)/Math.max(.12,nx*nx+ny*ny+nz*nz)
+   pos[j]+=nx*push;pos[j+1]+=ny*push;pos[j+2]+=nz*push
+  }
+ }
+ // Turn the cut edge inward so openings have a visible fabric thickness.
+ for(let j=0;j<boundary.length;j++){
+  let src=boundary[j],a=links[src*7],b=links[src*7+1],t=links[src*7+2]
+  for(let k=0;k<3;k++){
+   let val=out.array[src*3+k],skin=P[a+k]*(1-t)+P[b+k]*t
+   out.array[(links.length/7+j)*3+k]=val+.31*(skin-val)
+  }
+ }
+ out.needsUpdate=true;geo.computeVertexNormals();geo.computeBoundingSphere()
+}
+function clothUI(){
+ section('Clothing')
+ if(!human()){el(box,'small','Choose a figure to fit clothing.');options(['Female','Male'],subject,switchTo);return}
+ if(ready!=subject)return
+ options(['Tops','Bottoms'],wardrobe,n=>wardrobe=n)
+ if(wardrobe=='Bottoms')layerUI(pants,lowerMaterial,lowerPatterns,true)
+ else layerUI(clothing,textile,patterns,false)
+}
+function layerUI(clothing,textile,patterns,legs){
+ const cut=n=>{clearLayer(patterns);clothing.cut=n;updateCloth()}
+ if(legs)options(['Off','Pants','Shorts','Capris'],clothing.cut,cut)
+ else{
+ options(['Off','Crop','Tee','Long'],clothing.cut,cut)
+ options(['L sleeve','R sleeve'],clothing.cut,cut)}
+ if(clothing.cut=='Off'){el(box,'small',legs?'Choose a length. Your top stays on.':'Choose a top or a single sleeve to study folds on the posed figure.');return}
+ section('Fit')
+ options(['Slim','Regular','Relaxed'],clothing.fit||'Relaxed',n=>{clothing.fit=n;updateCloth()})
+ section('Fabric')
+ options(Object.keys(textiles),clothing.fabric,n=>{clothing.fabric=n;clothing.color=textiles[n][0];updateCloth()})
+ color('Colour',clothing.color,n=>{clothing.color=n;textile.color.set(n);textile.sheenColor.copy(textile.color).lerp(new T.Color(1,1,1),.3);dirty=true})
+ section('Folds')
+ for(let pair of [['Drape','Diagonal'],['Stacked','Gathered']])options(pair,clothing.fold,n=>{clothing.fold=n;updateCloth()})
+ slider('Depth',clothing.amount,0,100,n=>{clothing.amount=n;updateCloth()})
+ el(box,'small',legs?'Folds follow the hips and knees.':'Folds follow the waist and elbows. Use Pose to adjust the figure.')
+}
+
+// Presentation only: closing the inspector never exits a tool or resets a pose.
+const inspector=$('#inspector'),toolButtons=[...$('#tabs').querySelectorAll('[data-tool]')]
+const viewPicker=$('#view-picker'),cameraButton=$('#camera')
+function readPoseDrawerScroll(button){
+ if(tab!=='Pose'||inspector.hidden)return null
+ const quick=$('#quick'),r=inspector.getBoundingClientRect(),q=quick?.getBoundingClientRect()
+ // Anchor a visible Quick poses section so status messages changing height
+ // above it don't move the controls. Outside that section preserve pixels.
+ const anchor=button||(q&&q.top<r.bottom&&q.bottom>r.top?quick:null)
+ return {top:inspector.scrollTop,key:button?.dataset.quickPose,
+  refocus:button&&document.activeElement===button,section:anchor===quick&&!!quick,
+  y:anchor?anchor.getBoundingClientRect().top:undefined}
+}
+function restorePoseDrawerScroll(scroll){
+ if(!scroll||tab!=='Pose'||inspector.hidden)return
+ const target=scroll.key===undefined?null:
+  Array.from(panel.querySelectorAll('[data-quick-pose]')).find(node=>node.dataset.quickPose===scroll.key)
+ const anchor=target||(scroll.section?$('#quick'):null)
+ if(scroll.refocus)target?.focus({preventScroll:true})
+ // Always restore in the same synchronous mutation; never queue an old offset
+ // that could override a subsequent wheel, touch scroll or drawer switch.
+ inspector.scrollTop=anchor?inspector.scrollTop+anchor.getBoundingClientRect().top-scroll.y:scroll.top
+}
+function syncDock(){
+ for(const b of toolButtons){
+  const current=b.dataset.tool===tab
+  b.dataset.current=String(current);b.setAttribute('aria-expanded',String(current&&!inspector.hidden))
+  if(current)b.setAttribute('aria-current','true');else b.removeAttribute('aria-current')
+ }
+ $('#tool-title').textContent=tab;$('#reset').hidden=tab!=='Pose'||poseEditBlocked();$('#undo').disabled=poseEditBlocked()
+}
+function showInspector(open,returnFocus=false){
+ inspector.hidden=!open;document.body.classList.toggle('panel-open',open);syncDock()
+ if(returnFocus)toolButtons.find(b=>b.dataset.tool===tab)?.focus({preventScroll:true})
+}
+function cameraMenu(open,returnFocus=false){
+ viewPicker.hidden=!open;cameraButton.setAttribute('aria-expanded',String(open))
+ if(returnFocus)cameraButton.focus({preventScroll:true})
+}
+for(const b of toolButtons)b.addEventListener('click',()=>{
+ const next=b.dataset.tool,open=inspector.hidden||tab!==next
+ cameraMenu(false);tab=next;showInspector(open);inspector.scrollTop=0;ui()
+ if(open)$('#dismiss').focus({preventScroll:true})
+})
+$('#dismiss').onclick=()=>showInspector(false,true)
+cameraButton.onclick=()=>{const open=viewPicker.hidden;cameraMenu(open);if(open)($('#lenses .active')||$('#views .active'))?.focus({preventScroll:true})}
+viewPicker.addEventListener('click',e=>{if(e.target.closest('button'))cameraMenu(false,true)})
+document.addEventListener('pointerdown',e=>{if(!viewPicker.hidden&&!viewPicker.contains(e.target)&&!cameraButton.contains(e.target))cameraMenu(false)})
+document.addEventListener('keydown',e=>{
+ if(e.key!=='Escape'||$('dialog[open]'))return
+ if(!viewPicker.hidden){cameraMenu(false,true);e.preventDefault()}
+ else if(!inspector.hidden){showInspector(false,true);e.preventDefault()}
+})
+function ui(){
+ panel.replaceChildren();dirty=true;syncDock()
+ if(tab=='Studio'){
+ section('Subject')
+ if(poseLocked())el(box,'small','Turn off Muscle Study to switch the figure.')
+ else{
+  const choose=n=>{if(n==subject)return;switchTo(n)}
+  options(['Female','Male','Hand','Foot'],subject,choose);options(['Sphere','Cube','Ring','Cylinder'],subject,choose)
+ }
+ section('Surface');options(['Clay','Skin'],mode,n=>{mode=n;if(n=='Skin'){metal=0;rough=58}shade()})
+ if(mode=='Clay')color('Base colour',clay,x=>clay=x)
+ else{color('Skin tone',skin,x=>skin=x)}
+ slider('Roughness',rough,0,100,x=>{rough=x;shade()});slider('Metallic',metal,0,100,x=>{metal=x;shade()})
+
+ let finish=row()
+ for(let [name,c,m,r] of finishes){
+  if(name=='Gold')finish=row()
+  btn(finish,name,()=>{mode='Clay';clay=c;metal=m;rough=r;shade();ui()})
+ }
+ el(box,'small','Roughness softens the reflected studio. Metallic controls the surface finish.')
+ section('Environment');color('Backdrop',bg,x=>bg=x)
+ let palette=row();for(let c of ['#25262b','#736864','#bcb6aa','#637766','#445f87','#a44849','#923d79']){let b=btn(palette,'',()=>{bg=c;shade();ui()},false,c);b.className='swatch';b.style.background=c;b.setAttribute('aria-label',c)}
+ slider('Bounce',bounce,0,100,x=>{bounce=x;shade()});slider('Exposure',exposure,10,250,x=>{exposure=x;shade()})
+ section('Camera')
+ if(cam.isOrthographicCamera)el(box,'small','Orthographic · Pinch or scroll to adjust scale. Switch lenses from View.')
+ else if(frame==='Match')el(box,'small','Photo Match uses the reference lens. Choose a lens from View to exit Match.')
+ else slider('Lens °',cam.fov,12,80,x=>selectLens('Custom',x))
+ el(box,'small','Drag to orbit · Pinch or scroll to zoom · Two fingers or right drag to pan. Bounce uses approximate coloured fill.')
+ el(box,'small','Figures by Blender Studio & community · CC0')
+ }else if(tab=='Lights'){
+ el(panel,'small','Drag any numbered light. Each handle matches its source below. Flip moves it to the opposite side.','lightTip');section('Lighting presets')
+ const applied=lights.some(l=>manualSun(l)||manualDirect(l))?'':lightingPreset
+ options(['Studio','Dusk','Neon'],applied,preset)
+ options(['Overcast','Hard Window'],applied,preset);options(['Rim Light','Warm Lamp'],applied,preset)
+ if(extraLighting[applied])el(box,'small',extraLighting[applied].caption)
+ section('Light sources')
+ lights.forEach((l,i)=>btn(box,(i+1)+'   /   '+l.type+(l.on?'':'   ·   Off'),()=>{selected=i;ui()},i==selected))
+ if(lights.length<6)btn(box,'＋ Add light',()=>{selected=lights.length;lights.push(light('Spot','#ffffff',180,0,25));relight();ui()})
+ let d=lights[selected];section('Source '+(selected+1));options(['Sun','Direct','Spot','Point'],d.type,t=>setLightType(d,t))
+ color('Colour',d.color,x=>{d.color=x;adjustLight(d)})
+ for(let [k,t,l,h] of [['power','Intensity',0,800],['az','Azimuth °',-180,180],['el','Elevation °',-90,90],['angle','Cone °',5,80]])if(k!='angle'||d.type=='Spot'){slider(t,d[k],l,h,x=>{d[k]=x;adjustLight(d)});box.lastChild.querySelector('input').dataset.light=k}
+ let p=row();btn(p,'Flip',()=>{
+ let v=sources[selected].position.clone().sub(point(0,human()?.67:.32,0)).normalize().reflect(cam.getWorldDirection(point()))
+ d.az=Math.atan2(v.x,v.z)/rad;d.el=Math.asin(clamp(v.y,-1,1))/rad;adjustLight(d);ui()
+ });btn(p,d.on?'Turn off':'Turn on',()=>{d.on=!d.on;relight();ui()});if(lights.length>1)btn(p,'Remove',()=>{lights.splice(selected,1);selected=0;relight();ui()})
+ el(box,'small',manualDirect(d)?'Direct is a nearby studio key with a wide beam and distance falloff. Choose Spot for an adjustable cone.':manualSun(d)?'Sun casts parallel rays from far away, so brightness doesn’t drop with distance.':d.type==='Direct'?'This preset uses its original directional key. Choose Direct for a nearby studio key.':'Source 1 casts shadows in Sun, Direct and Spot modes.')
+ }else if(tab=='Cloth'){clothUI()}else{
+ poseUI()
+ }
+}
+const part=()=>subject==='Hand'||subject==='Foot',hand=()=>subject==='Hand'
+let ready='',digits,joint='Chest',handles=true,undo=[],saved=[],modeTool='Move'
+const V=T.Vector3,point=(...a)=>new V(...a),val=k=>angles[k]||0,turn=(v,p,axis,t)=>v.sub(p).applyAxisAngle(axis,t*rad).add(p),X=point(1,0,0),Y=point(0,1,0),Z=point(0,0,1)
+const chest=point(0,.58,0),neck=point(0,.85,0)
+let corrections={}
+async function liftData(s){
+ if(corrections[s])return
+ let bytes=await fetch('./'+s.toLowerCase()+'.arm').then(r=>r.arrayBuffer())
+ let n=new Uint32Array(bytes,0,1)[0],index=new Uint32Array(bytes,4,n),delta=new Float32Array(bytes,4+n*4)
+ let offsets=new Uint32Array(180000)
+ for(let i=0;i<n;i++)offsets[index[i]]=i+1
+ corrections[s]={offsets,delta,n:n*3}
+}
+function correct(v,idx,side,x,y){
+ const d=corrections[subject],k=d.offsets[idx]-1,l=val(side+' lift')
+ if(k<0||l<=0)return
+ let i=l>=145?6:Math.floor(l/25),t=clamp((l-(i==6?145:i*25))/(i==6?19:i==5?20:25)),a=k*3+i*d.n,b=a-d.n
+ let f=1-.65*clamp(Math.abs(val(side+' reach'))/90)
+ v.x+=f*(t*d.delta[a]+(i?(1-t)*d.delta[b]:0))
+ let dy=f*(t*d.delta[a+1]+(i?(1-t)*d.delta[b+1]:0))
+ // Keep the baked deltoid volume and beneath-arm support. Limit only the
+ // extra positive lift at the small acromion cap in low/middle arm raises.
+ if(dy>0&&!angles.matched){
+  const strength=smooth((l-11)/21)*(1-smooth((l-77)/27))
+  if(strength&&y>.782&&y<.853){
+   const cap=smooth((y-.782)/.024)*(1-smooth((y-.833)/.020)),
+    flank=1-smooth((Math.abs(Math.abs(x)-(subject==='Male'?.124:.113))-.024)/.028);
+   dy*=1-.94*strength*cap*flank
+  }
+ }
+ v.y+=dy
+ v.z+=f*(t*d.delta[a+2]+(i?(1-t)*d.delta[b+2]:0))
+}
+
+function bind(s){
+ let m=subject==='Male',a=s=='L'?1:-1
+ return {a,clavicle:point(a*.018,.783,.006),shoulder:point(a*(m?.115:.103),.786,-.006),elbow:point(a*(m?.177:.153),.635,m?.004:-.015),wrist:point(a*(m?.227:.211),.51,m?.04:.02),hip:point(a*.057,.502,.002),knee:point(a*(m?.081:.067),.269,-.008),ankle:point(a*.087,.048,-.012)}
+}
+// Rest-space pivots, child to parent. Mesh and joint frames use the same transforms.
+const pelvis=point(0,.502,.002),lumbar=point(0,.565,0),rib=point(0,.687,0),cervical=point(0,.825,0)
+function pelvic(v){
+ if(val('Pelvic tilt'))turn(v,pelvis,Z,val('Pelvic tilt'))
+ if(val('Pelvic pitch'))turn(v,pelvis,X,val('Pelvic pitch'))
+ return v
+}
+function torso(v,t=1){
+ const u=smooth((t-.5)*2),l=smooth(t*1.55)
+ if(u){
+  if(val('Twist'))turn(v,rib,Y,.6*u*val('Twist'))
+  if(val('Curve'))turn(v,rib,Z,u*val('Curve'))
+  if(val('Arch'))turn(v,rib,X,u*val('Arch'))
+ }
+ if(val('Twist'))turn(v,lumbar,Y,.4*l*val('Twist'))
+ if(val('Lean'))turn(v,lumbar,Z,l*val('Lean'))
+ if(val('Bow'))turn(v,lumbar,X,l*val('Bow'))
+ return v
+}
+function clavicle(v,B,s,w){
+ const t=val(s+' shrug')
+ if(t&&w)turn(v,B.clavicle,Z,B.a*w*t)
+ return v
+}
+function arm(v,B,s,w=1,el=1,wr=0,tw=0){
+ let k=s+' ',a=B.a
+ if(wr&&val(k+'wrist'))turn(v,B.wrist,X,-wr*val(k+'wrist'))
+ if(wr&&val(k+'side'))turn(v,B.wrist,Z,a*wr*val(k+'side'))
+ if(tw&&val(k+'palm')){
+  if(!B.axis)B.axis=B.elbow.clone().sub(B.wrist).normalize()
+  turn(v,B.wrist,B.axis,a*tw*val(k+'palm'))
+ }
+ if(el&&val(k+'cross'))turn(v,B.elbow,Z,-a*el*val(k+'cross'))
+ if(el&&val(k+'bend'))turn(v,B.elbow,X,-el*val(k+'bend'))
+ if(val(k+'roll')){
+  if(!B.upper)B.upper=B.shoulder.clone().sub(B.elbow).normalize()
+  const along=(B.shoulder.x-v.x)*B.upper.x+(B.shoulder.y-v.y)*B.upper.y+(B.shoulder.z-v.z)*B.upper.z
+  turn(v,B.shoulder,B.upper,a*w*val(k+'roll')*Math.max(el,smooth((along+.018)/.125)))
+ }
+ if(val(k+'reach'))turn(v,B.shoulder,X,-w*val(k+'reach'))
+ if(val(k+'lift'))turn(v,B.shoulder,Z,a*w*val(k+'lift'))
+ v.y+=w*.027*clamp(val(k+'lift')/110)
+ return v
+}
+const legData={}
+async function loadLegs(s){
+ if(legData[s])return
+ const bytes=await fetch('./'+s.toLowerCase()+'.legs').then(x=>x.arrayBuffer())
+ const n=new Uint32Array(await cache[s],0,1)[0]
+ let pos=n*4
+ function region(samples){
+ const count=new DataView(bytes).getUint32(pos,true);pos+=4
+ const offsets=new Int32Array(n).fill(-1),view=new DataView(bytes)
+ for(let i=0;i<count;i++)offsets[view.getUint32(pos+4*i,true)]=3*i
+ pos+=4*count
+ let delta=new Int16Array(bytes,pos,count*3*samples);pos+=delta.byteLength
+ return {offsets,delta,size:3*count}
+ }
+ legData[s]={weight:new Float32Array(bytes,0,n),hip:region(4),knee:region(3)}
+}
+function adjustLeg(v,region,i,deg,knee){
+ let o=region.offsets[i];if(o<0||!deg)return
+ let {size,delta}=region,start,stop,t
+ if(deg<0){start=-1;stop=0;t=-deg/40}
+ else{
+ let level=deg<=45?0:deg<=90?1:2
+ start=level?level-(knee?1:0):-1;stop=level+(knee?0:1)
+ t=(deg-level*45)/(!knee&&level==2?20:45)
+ }
+ let a=start*size+o,b=stop*size+o,f=clamp(t)/500000,g=start<0?0:(1-clamp(t))/500000
+ v.x+=delta[b]*f+(g?delta[a]*g:0);v.y+=delta[b+1]*f+(g?delta[a+1]*g:0);v.z+=delta[b+2]*f+(g?delta[a+2]*g:0)
+}
+
+function leg(v,B,s,w=1,k=1,f=0,index=-1){
+ if(f&&val(s+' ankle'))turn(v,B.ankle,X,f*val(s+' ankle'))
+ if(k&&val(s+' knee'))turn(v,B.knee,X,k*val(s+' knee'))
+ if(index>=0&&val(s+' knee'))adjustLeg(v,legData[subject].knee,index,val(s+' knee'),true)
+ if(val(s+' turnout')){
+  if(!B.femur)B.femur=B.hip.clone().sub(B.knee).normalize()
+  turn(v,B.hip,B.femur,B.a*w*val(s+' turnout'))
+ }
+ if(val(s+' hip'))turn(v,B.hip,X,-w*val(s+' hip'))
+ if(index>=0&&val(s+' hip'))adjustLeg(v,legData[subject].hip,index,val(s+' hip'),false)
+ if(val(s+' open'))turn(v,B.hip,Z,B.a*w*val(s+' open'))
+ return v
+}
+function head(v,t=1){
+ if(val('Forward'))v.z+=t*val('Forward')*.001
+ if(val('Neck'))turn(v,cervical,X,t*val('Neck'));turn(v,neck,Y,t*val('Turn'));turn(v,neck,X,t*val('Nod'));return turn(v,neck,Z,t*val('Tilt'))}
+// Share rotation down the central neck instead of packing the whole turn into
+// a short waist-like crease. Keep the same head transform and a rigid skull.
+// Move a manually posed skull through the upper-neck anchor, not around the
+// lower skin pivot. Keep the exact solved skull orientation of the controls.
+function manualHeadOffset(t=1){
+ if(angles.matched||!['Forward','Neck','Turn','Nod','Tilt'].some(val))return null
+ const c=point(0,.902,.024),m=turn(c.clone(),cervical,X,t*val('Neck'))
+ m.z+=t*val('Forward')*.001
+ return m.sub(head(c,t))
+}
+function neckTravel(headOffset){
+ if(!headOffset)return null
+ const amount=smooth((val('Nod')+.55*val('Neck')-28)/25)
+  *smooth((Math.abs(val('Turn'))-33)/34)*smooth((Math.abs(val('Tilt'))-17)/22)
+ if(!amount)return null
+ // Under an unusually strong compound turn, follow the upper hinge along
+ // the intervening cervical positions instead of dragging the collar with
+ // a straight interpolation towards the final displaced head.
+ const samples=[]
+ for(let i=0;i<=32;i++){
+  const t=i/32
+  samples.push(manualHeadOffset(t).lerp(headOffset.clone().multiplyScalar(t),1-amount))
+ }
+ return samples
+}
+function neckSurfaceWeight(x,y,armWeight){
+ if(y>=.881)return 1
+ const u=clamp((y-.792)/.089),old=smooth((y-.821)/.06)
+ // A near-linear interior with eased ends limits the strain between rings.
+ const weight=(u<.11?u*u/.22:u>.89?.89-(1-u)*(1-u)/.22:u-.055)/.89
+ const collar=(1-smooth((Math.abs(x)-.048)/.057))*(1-armWeight)
+ return old+(weight-old)*collar
+}
+const names=()=>hand()?['Thumb','Index','Middle','Ring','Pinky']:['Big toe','Second','Third','Fourth','Little']
+function digit(v,i,w){
+ const p=pivs[i],q=tips[i],n=dn[i],t=clamp((v.y-p.y)/(q.y-p.y)),f=hand()?1:-1
+ if(val(n+' tip'))turn(v,mids[i],X,w*f*val(n+' tip')*smooth((t-.35)/.26))
+ turn(v,p,Z,w*val(n+' spread'));return turn(v,p,X,w*f*val(n+' curl'))
+}
+let pivs,tips,mids,dn
+function bodyOffset(){return point(val('body x'),val('body y'),val('body z')).multiplyScalar(.01)}
+let full,lite,subset,queued=false,settle
+function queuePose(){
+ if(queued)return;queued=true;requestAnimationFrame(()=>{queued=false;pose(!!drag||!!settle)})
+}
+function slidePose(){clearTimeout(settle);settle=setTimeout(()=>{settle=null;pose()},130);queuePose()}
+const trunkKeys=['Waist side','Waist depth','Hip lead','Hip side','Rib side','Rib depth','Rib lift','Rib shift']
+let waistTool='Depth'
+function shiftTrunk(v,y,armWeight=0,settings=angles){
+ if(armWeight>=1||y>.849)return v
+ let front=1-armWeight,waist=smooth((y-.46)/.14)*(1-smooth((y-.60)/.116))*front,
+ lower=(1-smooth((y-.487)/.18))*front,
+ upper=smooth((y-.6)/.108)*(1-smooth((y-.71)/.135))*front
+ v.x+=.001*((settings['Waist side']||0)*waist+(settings['Hip side']||0)*lower+(settings['Rib side']||0)*upper)
+ v.z+=.001*((settings['Waist depth']||0)*waist+(settings['Hip lead']||0)*lower+(settings['Rib depth']||0)*upper)
+ v.z+=.001*(settings["Rib lift"]||0)*upper*clamp((y-.70)/.026,-1,1)*smooth((v.z+.06)/.1)
+ // A direct waist shift asks the pelvis to follow softly, not the feet.
+ // Rest-space height keeps the falloff above the knee in every pose.
+ if((settings['Waist side']||settings['Waist depth'])&&y>.315&&y<.596){
+  const dx=.2*(settings['Waist side']||0),dz=.2*(settings['Waist depth']||0)
+  const follow=smooth((y-.315)/.18)*(1-smooth((y-.518)/.078))*front
+  const limit=Math.min(1,10/Math.hypot(dx,dz))*.001*follow
+  v.x+=dx*limit;v.z+=dz*limit
+ }
+ const middle=upper*Math.exp(-(((y-.677)/.035)**2))
+ v.x+=.001*(settings['Rib shift']||0)*middle
+ v.y+=.001*(settings['Rib lift']||0)*upper*smooth((v.z+.045)/.11)
+ return v
+}
+function trunkControls(){
+ section(joint=='Waist'?'Waist & hips':'Ribcage')
+ if(angles.contourFit)el(box,'small','Fitted to the visible outline. Use Overlay to fine-tune the pose.')
+ if(joint=='Waist'){
+  options(['Depth','Side bend'],waistTool,t=>waistTool=t)
+  el(box,'small',waistTool=='Depth'?'Drag the waist up to push it forward, down to pull it back. Drag sideways to shift it.':'Drag sideways to lean and vertically to bend the torso.')
+ }
+ for(let [key,min,max] of controls(joint).filter(([k])=>trunkKeys.includes(k))){
+  slider(key,val(key),min,max,x=>{angles[key]=x;slidePose()})
+  let input=box.lastChild.querySelector('input');input.dataset.angle=key;input.onpointerdown=remember
+ }
+ btn(box,'Reset shape',()=>{remember();for(let k of trunkKeys)delete angles[k];refresh()})
+}
+function alignTrunk(p){
+ if(!angles.partial||!p.contour||!human())return
+ const {Yaw,Camera,D,scale,dx,dy}=angles,projection=model.geometry.attributes.position.array
+ const pts=[],tmp=point(),h=p.contour.length,aspect=p.aspect,vertical=Math.min(1,1/aspect)
+ // Fit the visible waist and rib edges, leaving the head and limb solution fixed.
+ for(let i=0;i<base.length;i+=15){
+  const y=base[i+1],w=base[i+3]
+  if(y<.445||y>.793||w>.23)continue
+  let v=tmp.fromArray(projection,i*3/5)
+  turn(v,pelvis,X,-val('Pelvic pitch'));turn(v,pelvis,Z,-val('Pelvic tilt'))
+  pts.push([v.clone(),y,w])
+ }
+ const sample=(v,y,w,a)=>{
+  tmp.copy(v);shiftTrunk(tmp,y,w,a);pelvic(tmp);tmp.y-=.5
+  tmp.applyAxisAngle(Y,-Yaw*rad).applyAxisAngle(X,Camera*rad)
+  const f=scale*D/(D-tmp.z)
+  return [tmp.x*f+dx,-tmp.y*f+dy]
+ }
+ const right=p.image[12],left=p.image[11],top=(left.y+right.y)/2,bottom=Math.min(vertical*.48,(p.image[23].y+p.image[24].y)/2)
+ if(bottom-top<.12)return
+ const rows=[]
+ for(let i=0;i<24;i++){
+  let y=top+(bottom-top)*(.23+i*.029)
+  let edge=p.contour[Math.round((y/vertical+.5)*h)]
+  if(!edge)continue
+  let lo=Infinity,hi=-Infinity,l,r
+  for(let t of pts){
+   let [x,z]=sample(...t,{})
+   if(Math.abs(z-y)>.009)continue
+   if(x<lo){lo=x;l=t}
+   if(x>hi){hi=x;r=t}
+  }
+  if(!l||hi-lo<.08)continue
+  for(let j of [0,1]){
+   const t=j?r:l,start=j?hi:lo,target=edge[j]
+   if(Math.abs(start-target)>.115||Math.abs(target)>.485*Math.min(1,aspect))continue
+   let covered=false
+   for(let side of [0,1])for(let a of [11,13]){
+    let u=p.image[a+side],v=p.image[a+2+side]
+    if(Math.min(u.visibility,v.visibility)<.28)continue
+    let b=v.x-u.x,c=v.y-u.y,f=clamp(((target-u.x)*b+(y-u.y)*c)/(b*b+c*c+.00001))
+    if(Math.hypot(target-u.x-b*f,y-u.y-c*f)<.064)covered=true
+   }
+   if(covered)continue
+   let slope=(edgeAt(y+.018,j)-edgeAt(y-.018,j))/.036
+   function edgeAt(y,j){return p.contour[Math.round((y/vertical+.5)*h)]?.[j]??target}
+   if(Math.abs(slope)>1.3)continue
+   let [x0,y0]=sample(...t,{})
+   let coeff=trunkKeys.map(k=>{let [x1,y1]=sample(...t,{[k]:10});return ((x1-x0)-slope*(y1-y0))/10})
+   rows.push({coeff,err:target-start,y:t[1]})
+  }
+ }
+ if(rows.length<6)return
+ let b=trunkKeys.map(()=>0),limits=[21,36,49,32,18,25,19,16]
+ function cost(){
+  let sum=0
+  for(let r of rows){
+   let d=r.err
+   for(let i=0;i<b.length;i++)d-=b[i]*r.coeff[i]
+   sum+=Math.hypot(d,.016)-.016
+  }
+  for(let i=0;i<b.length;i++)sum+=.009*(b[i]/limits[i])**2
+  return sum
+ }
+ const old=cost()
+ for(let step of [20,12,8,5,3,2,1,1])for(let i of [2,1,5,6,0,3,4,7]){
+  let best=cost(),prev=b[i],pick=prev
+  for(let d of [-1,1]){
+   b[i]=clamp(prev+step*d,-limits[i],limits[i]);let next=cost()
+   if(next<best){best=next;pick=b[i]}
+  }
+  b[i]=pick
+ }
+ if(cost()<.88*old){
+  trunkKeys.forEach((k,i)=>angles[k]=b[i])
+  angles.contourFit=true;variants[0]={...angles};pose()
+ }
+}
+
+// Keep each proximal thigh section following a coherent pivot. Instead of
+// sliding the inner skin upward in world space, spread the hip rotation
+// through the medial attachment and leave the pelvis and distal limb alone.
+function thighWeight(x,y,z,w,b){
+ if(!b.thighStrain||y<=.365||y>=.511)return w
+ const near=Math.abs(x),axis=b.thighAxis
+ const along=(x-b.hip.x)*axis.x+(y-b.hip.y)*axis.y+(z-b.hip.z)*axis.z
+ const ring=smooth((along-.012)/.038)*(1-smooth((along-.092)/.039))
+ const bond=smooth((near-.004)/.034)*smooth((w-.15)/.30)*(1-smooth((w-.88)/.12))
+ const target=.43+.57*smooth((along+.005)/.087)
+ return w+.72*b.thighStrain*ring*bond*clamp(target-w,-.08,.34)
+}
+// Guard the stretched inner contour in the thigh's own cross-section,
+// not in world Y. Work only on the radius that has bulged beyond its rest
+// envelope so the narrow side of the leg is not compressed to remove a lump.
+function shapeThighSection(v,x,y,z,w,b){
+ if(!b.thighStrain||y<=.358||y>=.518||w<.13)return
+ const near=Math.abs(x)
+ if(near>=.111)return
+ const part=smooth((y-.358)/.067)*(1-smooth((y-.458)/.060))*smooth((near-.001)/.024)*(1-smooth((near-.047)/.064))*smooth((w-.13)/.30)
+ if(!part)return
+ const axis=b.thighAxis,posed=b.posedThighAxis
+ let px=x-b.hip.x,py=y-b.hip.y,pz=z-b.hip.z
+ const along=px*axis.x+py*axis.y+pz*axis.z
+ const rest=Math.hypot(px-along*axis.x,py-along*axis.y,pz-along*axis.z)
+ px=v.x-b.hip.x;py=v.y-b.hip.y;pz=v.z-b.hip.z
+ const at=px*posed.x+py*posed.y+pz*posed.z
+ const dx=px-at*posed.x,dy=py-at*posed.y,dz=pz-at*posed.z
+ const radius=Math.hypot(dx,dy,dz),excess=radius-(rest*1.09+.006)
+ if(excess<=0)return
+ const delta=Math.min(.037,excess*.82)*part*b.thighStrain*smooth(excess/.009)/radius
+ v.x-=dx*delta;v.y-=dy*delta;v.z-=dz*delta
+}
+// Relax the strained shoulder patch while locking the chest and distal arm.
+const patches=new WeakMap()
+function easeShoulders(g,p){
+ const power=['R','L'].map(s=>smooth((Math.max(val(s+' lift'),Math.abs(val(s+' reach')),Math.abs(val(s+' roll')))-22)/65))
+ if(!power[0]&&!power[1])return
+ if(!patches.has(g)){
+  const rows=new Map(),idx=g.index.array
+  for(let i=0;i<p.length/3;i++){
+   let k=(g===lite?subset[i]:i)*5,x=base[k],y=base[k+1],w=base[k+3]
+   const t=smooth((y-.669)/.082)*smooth((.83-y)/.04)*smooth((Math.abs(x)-.058)/.046)*smooth((w+.035)/.26)
+   if(t>0)rows.set(i,[3*i,x>0?1:0,t,[]])
+  }
+  for(let i=0;i<idx.length;i+=3)for(let j=0;j<3;j++)rows.get(idx[i+j])?.[3].push(idx[i+(j+1)%3]*3,idx[i+(j+2)%3]*3)
+  patches.set(g,[[...rows.values()],new Float32Array(rows.size*3)])
+ }
+ let [rows,tmp]=patches.get(g)
+ for(let pass=0;pass<(g===lite?3:10);pass++){
+  let j=0
+  for(let [i,side,t,adj] of rows)for(let c=0;c<3;c++){
+   let sum=0;for(let n of adj)sum+=p[n+c]
+   tmp[j++]=p[i+c]+.58*t*power[side]*(sum/(adj.length||1)-p[i+c])
+  }
+  j=0;for(let row of rows){let i=row[0];p[i]=tmp[j++];p[i+1]=tmp[j++];p[i+2]=tmp[j++]}
+ }
+}
+function pose(preview=false){
+ if(ready!=subject||!model)return
+ dirty=true;model.position.copy(human()?bodyOffset():point());model.updateMatrixWorld();if(!human()&&!part()){floor.position.y=-.004;return}
+ let reduced=!!(preview&&lite),g=model.geometry=reduced?lite:full,p=g.attributes.position.array,v=point(),A=bind('L'),B=bind('R')
+ if(part()){
+ dn=names();pivs=digits.piv.map(a=>point(...a));tips=digits.tip.map(a=>point(...a));mids=pivs.map((p,i)=>p.clone().lerp(tips[i],.52))
+ }
+ if(human())for(const [b,s] of [[A,'L'],[B,'R']]){
+  const flex=val(s+' hip'),open=val(s+' open'),twist=val(s+' turnout')
+  b.thighStrain=smooth((Math.hypot(.61*flex,Math.max(0,open),.51*twist)-27)/40)
+  if(b.thighStrain){
+   b.thighAxis=b.knee.clone().sub(b.hip).normalize()
+   b.posedThighAxis=leg(b.knee.clone(),b,s,1,0).sub(b.hip).normalize()
+  }
+ }
+ let isDetail=part(),headMoving=['Forward','Neck','Turn','Nod','Tilt'].some(val),headOffset=isDetail?null:manualHeadOffset();
+ const extension=headOffset?smooth((-val('Nod')-.36*val('Neck')-8)/34)
+  *(1-smooth((Math.hypot(.75*val('Turn'),val('Tilt'))-16)/31)):0,travel=neckTravel(headOffset)
+for(let j=0;j<p.length;){let k=(reduced?subset[j/3]:j/3)*(isDetail?8:5)
+ v.fromArray(base,k);let {x,y,z}=v
+ if(isDetail){
+ for(let i=0;i<5;i++){let w=base[k+3+i]*smooth((y-pivs[i].y+.028)/.05);if(w>.0001)digit(v,i,w)}
+ }else{
+ let s=x>0?'L':'R',b=x>0?A:B,w=base[k+3]
+ if(w>0){
+ // Use distances along each limb rather than world height for articulated joints.
+ if(!b.axis)b.axis=b.elbow.clone().sub(b.wrist).normalize()
+ const axial=(x-b.elbow.x)*b.axis.x+(y-b.elbow.y)*b.axis.y+(z-b.elbow.z)*b.axis.z
+ const wrist=(x-b.wrist.x)*b.axis.x+(y-b.wrist.y)*b.axis.y+(z-b.wrist.z)*b.axis.z
+ arm(v,b,s,w,w*smooth((.035-axial)/.07),w*smooth((.022-wrist)/.044),w*smooth((.118-wrist)/.124))
+ }
+ correct(v,k/5,s,x,y)
+ // Keep the ribcage attached to the spine, blending into the deltoid near the armpit.
+ if(w<.45&&y>.58&&y<.81){
+ let side=smooth((Math.abs(x)-(subject=='Female'?.073:.08))/.035)
+ let trunk=(1-smooth(w/.45))*(1-side)*(1-smooth((y-.735)/.068))*smooth((y-.58)/.056)
+ if(trunk>0){v.x+=(x-v.x)*trunk;v.y+=(y-v.y)*trunk;v.z+=(z-v.z)*trunk}
+ }
+ if(w>0)clavicle(v,b,s,w)
+ if(headMoving&&y>.792){
+  const amount=neckSurfaceWeight(x,y,w)
+  head(v,amount)
+  if(travel&&amount<1){
+   const t=32*amount,i=Math.floor(t),f=t-i
+   v.addScaledVector(travel[i],1-f).addScaledVector(travel[i+1],f)
+  }else if(headOffset)v.addScaledVector(headOffset,amount)
+  if(extension&&y<.902){
+   // Bending backward compresses the nape into a broad curve against the
+   // upper back, rather than drawing it forward into an S-shaped notch.
+   // Lock the shoulders, upper skull and unchanged matched poses.
+   const lower=smooth((y-.793)/.045)*smooth((.902-y)/.045),
+    central=(1-w)*(1-smooth((Math.abs(x)-.023)/.047)),
+    back=1-smooth((z+.026)/.047),front=smooth((z-.021)/.034);
+   v.z-=extension*central*lower*(.022*back+.008*front)
+   v.y-=extension*central*lower*.004*front
+  }
+ }
+ if(y<.599&&w<.99){
+  const h=legData[subject].weight[k/5],weight=thighWeight(x,y,z,h,b)
+  leg(v,b,s,weight,smooth((.317-y)/.1),smooth((.073-y)/.04),k/5)
+  shapeThighSection(v,x,y,z,h,b)
+ }
+ if(y>.51||w)torso(v,Math.max(w,smooth((y-.51)/.225)))
+ shiftTrunk(v,y,w);pelvic(v)
+ }
+ v.toArray(p,j);j+=3
+ }
+ if(human())easeShoulders(g,p)
+ g.attributes.position.needsUpdate=true;g.computeVertexNormals();g.computeBoundingSphere();updateCloth()
+ if(!preview){g.computeBoundingBox();floor.position.y=angles.matched&&human()?g.boundingBox.min.y-.002:-.004}
+ updateLiveCheRaAfterPose()
+ for(const done of studyPoseWaiters)done()
+}
+function positions(){
+ if(ready!=subject)return {}
+ if(part())return Object.fromEntries(dn.map((n,i)=>[n,digit(tips[i].clone(),i,1)]))
+ if(!human())return {}
+ let obj={Pelvis:point(0,.515,0),Waist:torso(point(0,.598,.066),smooth((.598-.51)/.225)),Chest:torso(point(0,.719,.065),smooth((.719-.51)/.225)),Head:torso(head(point(0,.932,.044)))}
+ for(let s of ['L','R']){
+ let b=bind(s),k=s+' '
+ obj[k+'shoulder']=arm(b.shoulder.clone(),b,s,1,0)
+ obj[k+'elbow']=arm(b.elbow.clone(),b,s,1,0)
+ obj[k+'hand']=arm(b.wrist.clone(),b,s)
+ for(let name of ['shoulder','elbow','hand'])obj[k+name]=torso(clavicle(obj[k+name],b,s,1))
+ obj[k+'hip']=b.hip;obj[k+'knee']=leg(b.knee.clone(),b,s,1,0);obj[k+'foot']=leg(b.ankle.clone(),b,s)
+ }
+ for(let [name,v] of Object.entries(obj)){
+  if(name=='Chest'||name=='Waist')shiftTrunk(v,name=='Chest'?.719:.598)
+  else if(/hip|knee|foot|Pelvis/.test(name))shiftTrunk(v,name=='Pelvis'?.515:name.endsWith('hip')?.502:.27)
+  pelvic(v).add(bodyOffset())
+ }
+ return obj
+}
+function viewportPositions(){
+ const p=positions(),offset=p.Head&&manualHeadOffset()
+ if(offset)p.Head=pelvic(torso(head(point(0,.932,.044)).add(offset))).add(bodyOffset())
+ return p
+}
+function controls(j){
+ if(part())return [[j+' curl',-45,hand()?90:55],[j+' tip',-20,85],[j+' spread',-24,24]]
+ if(j=='Pelvis')return [['body x',-55,55],['body y',-55,55],['body z',-55,55],['Pelvic tilt',-35,35],['Pelvic pitch',-30,30]]
+ if(j=='Head')return [['Turn',-75,75],['Nod',-42,42],['Tilt',-48,48],['Neck',-24,24],['Forward',-15,35]]
+ if(j=='Waist')return [['Waist side',-40,40],['Waist depth',-50,50],['Hip lead',-60,60],['Hip side',-45,45]]
+ if(j=='Chest')return [['Twist',-55,55],['Lean',-38,38],['Bow',-38,60],['Curve',-30,30],['Arch',-26,26],['Rib side',-30,30],['Rib depth',-35,35],['Rib lift',-22,22],['Rib shift',-18,18]]
+ let s=j[0]+' ',a=[['lift',-18,164],['reach',-55,110],['roll',-75,75]],l=[['hip',-40,120],['open',-28,82]]
+ if(j.endsWith('hand'))a.push(['bend',0,135],['wrist',-65,65],['palm',-135,135],['side',-48,48],['cross',0,122])
+ if(j.endsWith('elbow'))a.unshift(['bend',0,135])
+ if(j.endsWith('foot'))l.push(['knee',0,135],['ankle',-40,55])
+ if(j.endsWith('knee'))l.unshift(['knee',0,135])
+ l.push(['turnout',-47,85]);a.push(['shrug',-10,22]);return (/hip|knee|foot/.test(j)?l:a).map(([k,...r])=>[s+k,...r])
+}
+const layer=$('#pins'),main=$('main'),ray=new T.Raycaster()
+let dots={},drag=null
+const bones=$('#bones')
+function screen(v){let p=v.clone().project(cam);return {x:(1+p.x)*canvas.clientWidth/2,y:(1-p.y)*canvas.clientHeight/2}}
+function markers(){
+ const active=tab=='Pose'&&handles&&!poseEditBlocked(),ps=active?viewportPositions():{}
+ if(active&&ps.Chest){
+ let pairs=[['Head','Chest'],['Chest','Waist'],['Waist','Pelvis']]
+ for(let side of ['L ','R '])for(let line of [['Chest',side+'shoulder',side+'elbow',side+'hand'],['Pelvis',side+'hip',side+'knee',side+'foot']])for(let i=1;i<line.length;i++)pairs.push([line[i-1],line[i]])
+ bones.innerHTML=pairs.map(([a,b])=>{let u=screen(ps[a]),v=screen(ps[b]);return '<line x1="'+u.x+'" y1="'+u.y+'" x2="'+v.x+'" y2="'+v.y+'"/>'}).join('')
+ }else bones.innerHTML=''
+ for(let k in dots)if(!ps[k]){dots[k].remove();delete dots[k]}
+ for(let [k,v] of Object.entries(ps)){
+ let b=dots[k]
+ if(!b){b=dots[k]=el(layer,'button');b.title=k;b.setAttribute('aria-label',k);b.dataset.j=k}
+ let p=screen(v);b.style.left=p.x+'px';b.style.top=p.y+'px';b.className='pin'+(joint==k?' picked':'')
+ }
+ $('#hint').hidden=!active||!Object.keys(ps).length
+ $('#hint').textContent=study&&subject==='Female'&&joint==='L elbow'
+  ?'Left elbow · Bend slider or Rotate + drag sideways'
+  :joint+' · '+(study?'Drag the joint handle':modeTool=='Move'?'Drag the body':'Drag to rotate')
+}
+function remember(){if(poseEditBlocked())return;let v=JSON.stringify(angles);if(undo.at(-1)!=v)undo.push(v);if(undo.length>40)undo.shift()}
+// Reflect the articulation in the figure's own sagittal plane, not the view
+// or scene. Local arm/leg axes already incorporate bind(side).a; their slider
+// values (including front/back placement and its neutral backup) simply swap.
+const mirrorOdd=new Set(['Pelvic tilt','Twist','Lean','Curve','Turn','Tilt','Waist side','Hip side','Rib side','Rib shift'])
+function mirroredAngles(source){
+ return Object.fromEntries(Object.entries(source).map(([k,v])=>{
+  if(/^[LR] /.test(k))return [(k[0]==='L'?'R':'L')+k.slice(1),v]
+  return [k,mirrorOdd.has(k)?-v:v]
+ }))
+}
+function drawMirroredPose(){pose();overlay();ui()}
+function mirrorPose(){
+ if(poseEditBlocked()||!human()||ready!==subject)return
+ const button=$('#mirror-pose'),refocus=button&&document.activeElement===button
+ const before=JSON.stringify(angles),next=mirroredAngles(angles)
+ if(!Object.keys(next).some(k=>next[k]!==angles[k])&&!compareAmount)return
+ // Only this action temporarily hides the comparison. Its undo can restore
+ // that opacity, but must never apply it to a subsequently imported photo.
+ undo.push({mirrorPose:before,photo,compareAmount});if(undo.length>40)undo.shift()
+ angles=next;compareAmount=0;drawMirroredPose()
+ if(refocus)$('#mirror-pose')?.focus({preventScroll:true})
+}
+function undoPose(){
+ if(poseEditBlocked())return
+ if(!undo.length){msg.textContent='No earlier pose';setTimeout(()=>msg.textContent='',1200);return}
+ const previous=undo.pop()
+ if(typeof previous==='string'){angles=JSON.parse(previous);refresh();return}
+ angles=JSON.parse(previous.mirrorPose)
+ if(photo===previous.photo)compareAmount=previous.compareAmount
+ drawMirroredPose()
+}
+function refresh(){pose();ui();if(!study&&frame=='Match')view(angles.matched?'Match':'Full')}
+function switchTo(n){if(poseLocked()||n==subject)return;let keepMatch=angles.matched&&['Male','Female'].includes(n);compareAmount=0;overlay();if(frame=='Match'){resetMatchLens();lens='Standard'}task++;msg.textContent='';subject=n;joint=part()?names()[1]:'Chest';undo=[];frame=keepMatch?'Match':'Full';load()}
+function pick(e,x,y){
+ if(e.target.dataset.j)return e.target.dataset.j
+ if(!model||e.target!==canvas||(!human()&&!part()))return
+ ray.setFromCamera({x:2*x/canvas.clientWidth-1,y:1-2*y/canvas.clientHeight},cam)
+ let h=ray.intersectObject(model,false)[0];if(!h)return
+ if(human()){
+ let i=(model.geometry===lite?subset[h.face.a]:h.face.a)*5,side=base[i]>0?'L ':'R ',height=base[i+1]
+ if(base[i+3]>.48)return side+(height<.578?'hand':height<.737?'elbow':'shoulder')
+ if(height<.47)return side+(height<.16?'foot':height<.39?'knee':'hip')
+ if(height<.535)return 'Pelvis'
+ if(height<.658)return 'Waist'
+ return height>.855?'Head':'Chest'
+ }
+ let list=Object.entries(positions()).sort((a,b)=>a[1].distanceTo(h.point)-b[1].distanceTo(h.point))
+ if(!list.length)return
+ if(human()&&Math.abs(h.point.x)<.07&&h.point.y>.57&&h.point.y<.81)return 'Chest'
+ return list[0][0]
+}
+main.addEventListener('pointerdown',e=>{
+ if(poseEditBlocked()){studyGesture.cancel();return}
+ if(study&&e.target===canvas){
+  // The canvas stays with OrbitControls: a short single click names anatomy;
+  // orbit, pinch and a press on a real rig handle are never anatomy taps.
+  studyGesture.from(e,!drag);return
+ }
+ if(tab!=='Pose'||!e.isPrimary||e.button!==0||ready!==subject||drag)return
+ if(study&&(!layer.contains(e.target)||!e.target.dataset?.j))return
+ const rect=main.getBoundingClientRect(),x=e.clientX-rect.left,y=e.clientY-rect.top,j=pick(e,x,y)
+ if(!j)return
+ const p=viewportPositions()[j]
+ if(!p)return
+ studyGesture.cancel()
+ e.preventDefault();e.stopPropagation();main.setPointerCapture(e.pointerId);ctrl.enabled=false
+ joint=j;drag={j,world:p.clone(),id:e.pointerId,x,y,base:{...angles},p:screen(p)};remember()
+ // Keep the active anatomy chooser/reading position when bringing up a joint.
+ const top=study?inspector.scrollTop:0,open=!!(study&&$('#study-structures')?.open)
+ ui()
+ if(open){const names=$('#study-structures');if(names)names.open=true}
+ inspector.scrollTop=top
+},true)
+function planePoint(x,y,center){
+ ray.setFromCamera({x:2*x/canvas.clientWidth-1,y:1-2*y/canvas.clientHeight},cam)
+ return ray.ray.intersectPlane(new T.Plane().setFromNormalAndCoplanarPoint(cam.getWorldDirection(point()),center),point())
+}
+function solve(x,y){
+ if(poseEditBlocked())return
+ let lower=/foot|knee|hip/.test(joint),end=/hand|foot/.test(joint),prefix=joint[0]+' '
+ let root=prefix+(lower?'hip':'shoulder'),mid=prefix+(lower?'knee':'elbow'),tip=prefix+(lower?'foot':'hand')
+ let ps=positions(),center=drag?.world||ps[joint],target=planePoint(x,y,center)
+ if(joint=='Pelvis'||joint.endsWith('hip')){
+  const movement=target.sub(center)
+  for(let axis of ['x','y','z'])angles['body '+axis]=clamp((drag.base['body '+axis]||0)+movement[axis]*100,-55,55)
+  return
+ }
+ if(joint.endsWith('shoulder')){
+ const delta=target.sub(center),sign=prefix=='L '?1:-1,b=drag?.base||{}
+ angles.Lean=clamp((b.Lean||0)+(Math.abs(delta.x)>Math.abs(delta.y)?-delta.x*215:sign*delta.y*325),-38,38)
+ angles.Twist=clamp((b.Twist||0)-sign*delta.z*300,-55,55)
+ return
+ }
+ let vars=controls(joint).filter(([k])=>!/wrist|palm|side|cross|ankle/.test(k))
+ if(!end)vars=vars.slice(1)
+ let origin=ps[root],upper=origin.distanceTo(ps[mid]),fore=ps[mid].distanceTo(ps[tip])
+ let dir=target.clone().sub(origin),len=clamp(dir.length(),end?Math.abs(upper-fore)+.035:upper,end?upper+fore-.00001:upper)
+ dir.normalize()
+ let along=end?(upper*upper-fore*fore+len*len)/(2*len):upper
+ let pole=point((lower?.11:.46)*(prefix=='L '?1:-1),lower?-.1:-.55,lower?1:-1)
+ pole.addScaledVector(dir,-pole.dot(dir)).normalize()
+ let elbow=origin.clone().addScaledVector(dir,along).addScaledVector(pole,Math.sqrt(Math.max(0,upper*upper-along*along)))
+ let depth=lower?0:val(prefix+'depth')
+ if(depth){
+ vars=vars.filter(([k])=>!k.endsWith('roll')).map(([k,l,h])=>k.endsWith('reach')?[k,depth>0?30:-55,depth>0?85:-32]:k.endsWith('bend')?[k,0,depth>0?100:12]:[k,l,h])
+ if(end)vars.push([prefix+'cross',0,122])
+ }
+ const ref={...angles},screenGoal=screen(target),scale=canvas.clientHeight/1.25
+ // Near straight extension the wrist can reach nearly the same point with
+ // many upper-arm spins. A position drag should not use that ambiguity to
+ // twist the user's hand; keep deliberate rotation controls independent.
+ const lengthRatio=len/(upper+fore),keepHand=end&&!lower&&!depth&&!angles.matched&&drag
+ const rollKey=prefix+'roll',heldRoll=drag?.base[rollKey]||0
+ let carryRoll=keepHand?(.12+.88*smooth((lengthRatio-.73)/.25))*(scale*.00078)**2:0
+ let rollStart=val(rollKey),lo=-75,hi=75
+ if(keepHand){
+  const prev=drag.lastHandPoint??drag.p??screen(ps[joint])
+  const step=8+Math.min(60,Math.hypot(x-prev.x,y-prev.y)*.72)
+  lo=Math.max(lo,rollStart-step);hi=Math.min(hi,rollStart+step)
+  drag.lastHandPoint={x,y}
+  vars=vars.map(([k,a,b])=>k===rollKey?[k,lo,hi]:[k,a,b])
+ }
+ const viewDirection=keepHand?cam.getWorldDirection(point()):null,previousTip=ps[joint],
+  reachKey=prefix+'reach',heldReach=drag?.base[reachKey]||0,
+  branchWeight=keepHand?smooth((Math.abs(viewDirection.z)-.28)/.43):0
+ // A roll setting can stay fixed while the palm spins through a different
+ // elbow branch. Compare a palm-width axis after removing forearm swing.
+ const s=prefix[0],wristRig=keepHand?bind(s):null,m=subject==='Male';
+ const palmFrame=p=>{
+  const a=wristRig.a,z=m?.063:.044,x=m?.247:.238,
+   skin=(xx,y,zz)=>pelvic(torso(clavicle(arm(point(a*xx,y,zz),wristRig,s,1,1,1,1),wristRig,s,1))),
+   axis=p[joint].clone().sub(p[mid]).normalize(),
+   side=skin(x+.012,.462,z+.020).sub(skin(x-.010,.472,z-.018));
+  return {axis,side:side.addScaledVector(axis,-side.dot(axis)).normalize()}
+ }
+ const initialPalm=keepHand?palmFrame(ps):null,palmQ=keepHand?new T.Quaternion():null,
+  grip=keepHand?(drag.grip??=initialPalm):null;
+ function palmTurn(f,prior){
+  const carried=prior.side.clone().applyQuaternion(palmQ.setFromUnitVectors(prior.axis,f.axis))
+  return 1-clamp(f.side.dot(carried),-1,1)
+ }
+ const error=()=>{
+  let p=positions(),q=screen(p[joint])
+  let cost=(q.x-screenGoal.x)**2+(q.y-screenGoal.y)**2
+  cost+=scale*scale*(.045*p[mid].distanceToSquared(elbow)+.012*p[joint].distanceToSquared(target))
+  if(depth){
+ let local=p[tip].clone().sub(bodyOffset())
+ turn(local,chest,X,-val('Bow'));turn(local,chest,Z,-val('Lean'));turn(local,chest,Y,-val('Twist'))
+ cost+=scale*scale*6*Math.max(0,.105-depth*local.z)**2
+ }
+ for(let [k] of vars)cost+=.00065*(val(k)-(ref[k]||0))**2
+  if(keepHand){
+   cost+=carryRoll*(val(rollKey)-heldRoll)**2
+   const jump=(p[joint].x-previousTip.x)*viewDirection.x+(p[joint].y-previousTip.y)*viewDirection.y
+    +(p[joint].z-previousTip.z)*viewDirection.z
+   const depthMove=(p[joint].x-center.x)*viewDirection.x+(p[joint].y-center.y)*viewDirection.y
+    +(p[joint].z-center.z)*viewDirection.z, palm=palmFrame(p);
+   cost+=scale*scale*(.015*jump*jump+.025*depthMove*depthMove
+     +.00032*palmTurn(palm,initialPalm)+.00010*palmTurn(palm,grip))
+   // With a front-facing camera, a 2D cursor does not establish whether the
+   // upper arm should cross from in front to behind. Prefer the established
+   // shoulder branch unless reaching the cursor actually needs that change.
+   cost+=branchWeight*(scale*.00038)**2*(val(reachKey)-heldReach)**2
+  }
+  return cost
+ }
+ let oldJoint=drag?.j||joint
+ const search=list=>{
+  if(end&&!depth){
+   let score=error(),bend=clamp(Math.acos(clamp((len*len-upper*upper-fore*fore)/(2*upper*fore),-1,1))/rad-(lower?0:14),0,135)
+   let key=prefix+(lower?'knee':'bend'),old=val(key)
+   angles[key]=bend
+   if(error()>score)angles[key]=old
+  }
+  for(let step of [45,24,12,6,3,1.5,.75])for(let [k,l,h] of list){
+   let old=val(k),best=old,m=error()
+   for(let sign of [-1,1]){angles[k]=clamp(old+step*sign,l,h);let d=error();if(d<m){m=d;best=angles[k]}}
+   angles[k]=best
+  }
+ }
+ if(keepHand){
+  // First try to move the wrist without reorienting it. If this cannot
+  // track the pointer, allow the normal arm branch to help with positioning.
+  angles[rollKey]=clamp(heldRoll,lo,hi)
+  search(vars.filter(([k])=>k!==rollKey))
+  const p=screen(positions()[joint]),tight=Math.max(2.5,scale*.0055),
+   miss=Math.hypot(p.x-screenGoal.x,p.y-screenGoal.y)
+  const change=Math.abs(val(reachKey)-heldReach)*branchWeight
+  if(miss>tight||change>13||palmTurn(palmFrame(positions()),initialPalm)>.065){
+   carryRoll*=1-.70*smooth((miss-tight)/(.055*scale))
+   let chosen=vars.map(([k])=>val(k)),score=error()
+   const keepBest=()=>{
+    search(vars)
+    const loss=error()
+    if(loss<score){score=loss;chosen=vars.map(([k])=>val(k))}
+   }
+   for(let [k] of vars)angles[k]=ref[k]||0
+   keepBest()
+   if(change>13){
+    vars.forEach(([k],i)=>angles[k]=chosen[i])
+    angles[reachKey]=heldReach
+    keepBest()
+   }
+   vars.forEach(([k],i)=>angles[k]=chosen[i])
+  }
+ }else search(vars)
+ joint=oldJoint
+}
+main.addEventListener('pointermove',e=>{
+ if(study&&!drag){studyGesture.update(e);return}
+ if(!drag||drag.id!=e.pointerId)return
+ let b=main.getBoundingClientRect(),dx=e.clientX-b.left-drag.x,dy=e.clientY-b.top-drag.y
+ let list=controls(joint)
+ if(joint=='Waist'){
+ const set=(k,d,l)=>angles[k]=clamp((drag.base[k]||0)+d,-l,l)
+ if(waistTool=='Depth'&&modeTool=='Move'){set('Waist side',dx*.31,40);set('Waist depth',-dy*.4,50)}
+ else{set('Lean',-dx*.26,38);set('Bow',dy*.3,38)}
+ }else if(joint=='Head'){
+ const setting=(key,change)=>{let [,lo,hi]=list.find(([k])=>k===key);angles[key]=clamp((drag.base[key]||0)+change,lo,hi)}
+ if(headGesture=='Forward')setting('Forward',-dy*.34)
+ else if(headGesture=='Tilt'){setting('Tilt',-dx*.43);setting('Neck',dy*.3)}
+ else{setting('Turn',dx*.57);setting('Nod',dy*.4)}
+ }else if(modeTool=='Move'&&joint=='Chest'){
+ const delta=planePoint(drag.p.x+dx,drag.p.y+dy,drag.world).sub(drag.world)
+ angles.Lean=clamp((drag.base.Lean||0)-delta.x*275,-38,38)
+ angles.Bow=clamp((drag.base.Bow||0)+delta.z*275-delta.y*180,-38,60)
+ }else if(modeTool=='Move'&&!part()&&!/Chest|Head/.test(joint))solve(drag.p.x+dx,drag.p.y+dy)
+ else{
+ let axes=part()?[list[2],list[0]]:joint=='Chest'?[list[0],list[2]]:joint.endsWith('hand')?[list[wristAxis=='Side'?6:5],list[4]]:joint.endsWith('foot')?[list[1],list[3]]:list
+ axes.slice(0,2).forEach(([k,l,h],i)=>angles[k]=clamp((drag.base[k]||0)+(i?dy:dx)*.64,l,h))
+ }
+ for(let input of panel.querySelectorAll('[data-angle]')){input.value=val(input.dataset.angle);input.nextElementSibling.value=Math.round(input.value)}
+ queuePose()
+})
+function release(e){if(!drag||drag.id!=e.pointerId||e.type=='lostpointercapture'&&e.target!==main)return;drag=null;ctrl.enabled=true;pose()}
+for(let ev of ['pointerup','pointercancel','lostpointercapture'])main.addEventListener(ev,release)
+function liveStudyPickables(state){
+ // Three's raycaster does not reject invisible ancestors. The independent live
+ // geometry integration may hide unsupported/outdated meshes between frames.
+ return state.volume.items.filter(mesh=>{
+  let attached=false
+  for(let p=mesh;p;p=p.parent){
+   if(p.visible===false)return false
+   if(p===state.volume.root)attached=true
+   if(p===state.model)return attached
+  }
+  return false
+ })
+}
+main.addEventListener('pointerup',e=>{
+ if(!studyGesture.finish(e,!!study&&!drag&&e.target===canvas)||model!==study.model||model.geometry!==study.geometry||!studyFrameCurrent(study))return
+ const b=canvas.getBoundingClientRect()
+ if(!b.width||!b.height||e.clientX<b.left||e.clientX>b.right||e.clientY<b.top||e.clientY>b.bottom)return
+ cam.updateMatrixWorld();model.updateMatrixWorld(true)
+ ray.setFromCamera({x:(e.clientX-b.left)/b.width*2-1,y:1-(e.clientY-b.top)/b.height*2},cam)
+ const hit=ray.intersectObjects(liveStudyPickables(study),false)[0]
+ if(hit)selectMuscle(hit.object.userData.id)
+})
+for(const ev of ['pointercancel','lostpointercapture'])main.addEventListener(ev,()=>studyGesture.cancel())
+const poses={Rest:{},Reach:{'L lift':112,'L bend':8,'R bend':22,'R lift':-8,Turn:23,Nod:-12,Lean:4},Stride:{'L hip':28,'R hip':-19,'R knee':25,'L reach':-22,'R reach':32,'R bend':25,Twist:9},Balance:{'L lift':70,'R lift':70,'L hip':64,'L knee':93,Lean:8},Wave:{'R lift':116,'R bend':35,'R wrist':-22,'L bend':15,Tilt:10},Run:{'L hip':58,'L knee':65,'R hip':-22,'R knee':92,'L reach':-35,'R reach':30,'R bend':68,'L bend':95,Bow:18},Twist:{Twist:43,Turn:22,'L bend':43,'R bend':62,'R reach':24},Sit:{'L hip':90,'R hip':90,'L knee':90,'R knee':90,'R bend':75,'L bend':75,Bow:8},Stretch:{'L lift':137,'R lift':137,Lean:15,Tilt:10},Guard:{'R reach':43,'L reach':54,'L bend':92,'R bend':101,'L roll':-25,'R roll':-25,Twist:17}}
+const storeKey='luma-poses-2'
+try{saved=JSON.parse(localStorage.getItem(storeKey)||'[]')}catch{}
+function persist(){try{localStorage.setItem(storeKey,JSON.stringify(saved))}catch{alert('Storage blocked. This pose is available only for this session.')}}
+function apply(a,quickButton){
+ if(poseEditBlocked())return
+ const scroll=quickButton?readPoseDrawerScroll(quickButton):null
+ const structuresOpen=scroll&&$('#study-structures')?.open, jointsOpen=scroll&&$('#pose-joints')?.open
+ remember();angles={...a};refresh();if(!study)view(a.matched?'Match':'Full')
+ if(structuresOpen){const details=$('#study-structures');if(details)details.open=true}
+ if(jointsOpen){const details=$('#pose-joints');if(details)details.open=true}
+ restorePoseDrawerScroll(scroll)
+}
+let wristAxis='Side'
+function setDepth(s,d){
+ if(poseEditBlocked())return
+ remember()
+ let k=s+' ',old=angles[k+'neutral']
+ if(!val(k+'depth')&&d)angles[k+'neutral']=['lift','reach','roll','bend','cross'].map(t=>val(k+t))
+ angles[k+'depth']=d
+ let values=d?[-10,d>0?39:-49,0,0,105]:(old||[0,0,0,0,0])
+ ;['lift','reach','roll','bend','cross'].forEach((t,i)=>angles[k+t]=values[i])
+ if(!d)delete angles[k+'neutral']
+ refresh()
+}
+function armTools(){
+ let s=joint[0],k=s+' '
+ section((s=='L'?'Left':'Right')+' arm · Placement')
+ let line=row()
+ for(let [label,d] of [['Front',1],['Free',0],['Back',-1]])btn(line,label,()=>setDepth(s,d),val(k+'depth')==d)
+ if(!joint.endsWith('hand')){btn(box,'Rotate this hand',()=>{joint=k+'hand';modeTool='Rotate';ui()});return}
+ let p=row()
+ for(let name of ['Side','Twist'])btn(p,'Drag · '+name,()=>{wristAxis=name;modeTool='Rotate';ui()},modeTool=='Rotate'&&wristAxis==name)
+ for(let [label,key,r] of [['Bend','wrist',65],['Sideways','side',48],['Twist','palm',135]]){
+ slider(label,val(k+key),-r,r,v=>{angles[k+key]=v;slidePose()})
+ let input=box.lastChild.querySelector('input');input.dataset.angle=k+key;input.onpointerdown=remember
+ }
+}
+function photoFile(parent,compact){
+ let f=compact?el(parent,'label','Import photo','nativePick'):parent
+ let n=el(f,'input');n.type='file';n.accept=compact?'image/*':'.jpg,.jpeg,.png,.webp,.heic,image/*';n.className=compact?'directPick':'fileBrowser';n.setAttribute('aria-label','Choose photo')
+ n.onchange=()=>{if(!n.files?.length)return;estimate(n.files[0]);$('#upload')?.scrollIntoView({block:'start'})}
+}
+let headGesture='Look'
+function poseUI(){
+ if(poseEditBlocked()){studyUI();return}
+ if(!study){section('Subject');options(['Female','Male','Hand','Foot'],subject,switchTo)}
+ if(!human()&&!part()||ready!=subject)return
+ if(human()){studyUI();section('Pose editing')}
+ if(human())btn(box,'Mirror pose',mirrorPose,false,'Swap the left and right sides of this pose without moving the camera').id='mirror-pose'
+ if(human()&&!/hand|elbow|shoulder/.test(joint)){el(box,'small',study?'Drag a joint handle to pose it. Tap the muscle to name it and drag the canvas to orbit.':'Tap the waist, chest or a limb to pose it. Drag empty space to orbit.');let line=row();btn(line,'Quick poses',()=>$('#quick').scrollIntoView({block:'start'}));if(!study)photoFile(line,true);btn(line,'Saved',()=>$('#book').scrollIntoView({block:'start'}))}
+ let p=row()
+ for(let t of ['Move','Rotate'])btn(p,t,()=>{modeTool=t;handles=true;ui()},modeTool==t&&handles)
+ btn(p,handles?'Hide rig':'Show rig',()=>{handles=!handles;ui()})
+ if(human()&&/hand|elbow|shoulder/.test(joint)){armTools();let line=row();btn(line,"Quick poses",()=>$("#quick").scrollIntoView({block:"start"}));if(!study)photoFile(line,true);btn(line,"Saved",()=>$("#book").scrollIntoView({block:"start"}))}
+ if(human()&&(joint=='Waist'||joint=='Chest')){
+  options(['Waist','Chest'],joint,n=>{joint=n;handles=true;modeTool='Move'})
+  trunkControls()
+ }
+ if(human()&&joint=='Head'){
+  section('Head & neck')
+  options(['Look','Tilt','Forward'],headGesture,n=>headGesture=n)
+  el(box,'small',headGesture=='Look'?'Drag the head to turn or raise the chin.':headGesture=='Tilt'?'Drag sideways to tilt the head. Drag up or down to bend the neck.':'Drag up to bring the head forward, down to pull it back.')
+  for(let [key,min,max] of controls('Head')){
+   slider(({Nod:'Chin',Forward:'Forward',Neck:'Neck bend'})[key]||key,val(key),min,max,x=>{angles[key]=x;slidePose()})
+   let input=box.lastChild.querySelector('input');input.dataset.angle=key;input.onpointerdown=remember
+  }
+  btn(box,'Reset head',()=>{remember();for(let [key] of controls('Head'))delete angles[key];refresh()})
+ }
+ fittingControls()
+ section(part()?'Digit controls':'Fine adjustments')
+ let extras=box;if(human()){let details=el(box,'details');details.id='pose-joints';el(details,'summary',joint+' · Joint angles');box=el(details,'div','','fine')}
+ let sel=el(box,'select');sel.setAttribute('aria-label','Select joint')
+ for(let k of Object.keys(positions())){let o=el(sel,'option',k.replace(/^L /,'Left ').replace(/^R /,'Right '));o.value=k}
+ sel.value=joint;sel.onchange=()=>{joint=sel.value;handles=true;ui()}
+ for(let [k,l,h] of joint=='Head'?[]:controls(joint).filter(([k])=>!trunkKeys.includes(k))){
+ slider(k.replace(/^([LR] |Thumb |Index |Middle |Ring |Pinky |Big toe |Second |Third |Fourth |Little )/,'').replace(/^./,c=>c.toUpperCase()),val(k),l,h,x=>{angles[k]=x;slidePose()})
+ let input=box.lastChild.querySelector('input');input.dataset.angle=k;input.onpointerdown=remember
+ }
+ p=row();btn(p,'Reset joint',()=>{remember();for(let [k] of controls(joint))delete angles[k];if(/hand|elbow|shoulder/.test(joint)){for(let a of ['depth','neutral','cross'])delete angles[joint[0]+' '+a]}refresh()})
+ if(human()){box=extras;p=row();}btn(p,'Save pose',()=>{let n=prompt('Name this pose',subject+' '+(saved.length+1));if(n?.trim()){saved.push({n:n.trim(),subject,a:{...angles},bottom:human()?{...pants}:undefined,cloth:human()?{...clothing}:undefined});persist();ui()}})
+ section('Quick poses');box.id='quick';p=row();p.className='grid'
+ if(human())for(let [n,a] of Object.entries(poses))btn(p,n,e=>apply(a,e.currentTarget)).dataset.quickPose=n
+ else for(let [name,bend,spread] of (hand()?[['Open',0,0],['Fan',0,9],['Fist',75,0],['Point',72,0]]:[['Rest',0,0],['Spread',0,6],['Curl',38,0]]))btn(p,name,e=>{
+ let a={};names().forEach((k,i)=>{let b=name=='Point'&&i==1?0:bend;a[k+' curl']=b;a[k+' tip']=b*.85;a[k+' spread']=(i-2)*spread*(hand()?1:-1)});apply(a,e.currentTarget)}).dataset.quickPose=name
+ if(human()&&!study){
+ section('Pose from photo');box.id='upload';photoFile(box,false);el(box,'small','If the in-app viewer blocks files, open this page in Chrome. You can also paste a copied image here.')
+ if(photo){let img=el(box,'img');img.id='thumb';img.src=photo;btn(box,'Re-analyse photo',()=>estimate(latestFile));btn(box,'Remove reference',()=>{task++;lastPose=null;compareAmount=0;overlay();clearReference();msg.textContent='';URL.revokeObjectURL(photo);photo=note='';ui()})}
+ el(box,'small',note||'Choose one person. Detection runs locally.');el(box,'small','This tab keeps a reduced photo for automatic re-analysis on reload. Remove reference clears it.')
+ }
+ section('Saved on this device');box.id='book'
+ let count=0;for(let item of saved)if(item.subject==subject||human()&&['Male','Female'].includes(item.subject)){
+ count++;let line=row();btn(line,item.n,()=>{if(item.cloth){clearCloth();Object.assign(clothing,{fit:'Slim'},item.cloth);Object.assign(pants,{fit:'Slim'},item.bottom||{cut:"Off"})}apply(item.a)});btn(line,'Delete',()=>{if(confirm('Delete '+item.n+'?')){saved.splice(saved.indexOf(item),1);persist();ui()}}).style.flex='0'
+ }
+ if(!count)el(box,'small','Save a pose to reuse it here.')
+}
+$('#undo').onclick=undoPose
+$('#reset').onclick=()=>apply({})
+let url,file
+$('#save').onclick=async()=>{
+ if(ready!==subject||!model)return
+ if(metal>0&&!studioMap){
+  syncStudio();await studioReady
+  if((metal>0&&!studioMap)||ready!==subject)return
+ }
+ pose();
+ r.render(scene,cam);dirty=true
+ canvas.toBlob(blob=>{
+ if(!blob){msg.textContent='PNG unavailable. Reload and try again.';return}
+ if(url)URL.revokeObjectURL(url)
+ url=URL.createObjectURL(blob);file=new File([blob],'Luma-'+subject+'.png',{type:'image/png'})
+ $('#out').src=url;$('#dl').href=url;$('#dl').download=file.name;$('#share').hidden=!navigator.canShare?.({files:[file]});$('#export').showModal()
+ },'image/png')
+}
+$('#share').onclick=async()=>{try{await navigator.share({files:[file]})}catch{}}
+$('#close').onclick=()=>$('#export').close()
+// Damped least-squares fit with bounded joint angles, multiple starting poses,
+// perspective projection and per-landmark confidence.
+function solveNormal(J,r,lambda){
+ const n=J.length, dot=(a,b)=>{let q=0;for(let i=0;i<a.length;i++)q+=a[i]*b[i];return q}
+ const A=J.map((a,i)=>[...J.map((b,j)=>dot(a,b)+(i==j?lambda:0)),-dot(a,r)])
+ for(let k=0;k<n;k++){
+  let row=A[k],pivot=row[k]
+  for(let j=k;j<=n;j++)row[j]/=pivot
+  for(let i=0;i<n;i++)if(i!=k){
+   let h=A[i][k];if(h)for(let j=k;j<=n;j++)A[i][j]-=row[j]*h
+  }
+ }
+ return A.map(row=>row[n])
+}
+const jointKeys=['L shoulder','R shoulder','L elbow','R elbow','L hand','R hand','L hip','R hip','L knee','R knee','L foot','R foot','Head']
+const fitIds=[11,12,13,14,15,16,23,24,25,26,27,28,0]
+let lastPose,variants=[],compareAmount=0
+function classify(p){
+ const q=p.image,w=Math.min(1,p.aspect)/2,h=Math.min(1,1/p.aspect)/2
+ const inside=(id,margin=0)=>q[id]&&Math.abs(q[id].x)<w-margin&&Math.abs(q[id].y)<h-margin&&q[id].visibility>.27
+ const hipLine=(q[23].y+q[24].y)/2
+ const shoulders=(q[11].y+q[12].y)/2
+ const hipVisible=inside(23,.012)&&inside(24,.012)&&hipLine<h*.91
+ const enoughLeg=[25,26,27,28].filter(id=>inside(id,.012)).length>=3
+ const cropped=!hipVisible||!enoughLeg||((h-hipLine)<1.12*(hipLine-shoulders)&&hipLine>h*.40)
+ return {hipVisible,inside,cropped}
+}
+// Project a small three-point palm frame through the actual animated arm.
+// Compare knuckle direction and palm width to the detected hand in the photo.
+function orientHands(p){
+ for(let i=0;i<2;i++){
+  const s=i?'R':'L',k=s+' ',B=bind(s),a=B.a,hand=p.hands?.[i],q=p.image
+  const wrist=hand?.[0]||q[15+i],index=hand?.[5]||q[19+i],little=hand?.[17]||q[17+i]
+  if(!index||!wrist||Math.abs(wrist.x)>Math.min(1,p.aspect)/2||Math.abs(wrist.y)>Math.min(1,1/p.aspect)/2||(!hand&&(wrist.visibility<.36||index.visibility<.35)))continue
+  const paired=little&&(hand||little.visibility>.35)
+  const mid=hand?.[9]||(paired?{x:(index.x+little.x)/2,y:(index.y+little.y)/2,z:0}:index)
+  const size=Math.hypot(mid.x-wrist.x,mid.y-wrist.y)
+  if(size<.008)continue
+  const down=point((mid.x-wrist.x)/size,(mid.y-wrist.y)/size,0)
+  const cross=paired?point(index.x-little.x,index.y-little.y,0).multiplyScalar(1/size):null
+  let male=subject==='Male'
+  function projected(x,y,z){
+   let v=point(a*x,y,z)
+   arm(v,B,s,1,1,1,1);clavicle(v,B,s,1);torso(v);pelvic(v)
+   v.y-=.5;v.applyAxisAngle(Y,-angles.Yaw*rad).applyAxisAngle(X,angles.Camera*rad)
+   const f=angles.D/(angles.D-v.z)
+   return point(v.x*f,-v.y*f,-v.z)
+  }
+  const pivot=projected(Math.abs(B.wrist.x),B.wrist.y,B.wrist.z)
+  const loss=()=>{
+   let z=male?.063:.044,x=male?.247:.238
+   let m=projected(x,.463,z).sub(pivot),len=Math.max(.002,Math.hypot(m.x,m.y))
+   let err=(m.x/len-down.x)**2+(m.y/len-down.y)**2
+   if(paired){
+    let v=projected(x,.463,z+.019).sub(projected(x-.003,.469,z-.019))
+    err+=(hand?.55:.14)*Math.min(2,(v.x/len-cross.x)**2+(v.y/len-cross.y)**2)
+    if(hand)err+=.24*(v.z/len-clamp((index.z-little.z)/size,-1,1))**2
+   }
+   return err+.000009*(val(k+'wrist')**2+val(k+'side')**2)+.000003*val(k+'palm')**2
+  }
+  const keys=['wrist','side','palm'].map(t=>k+t)
+  let best=Infinity,values
+  for(let roll of [0,-95,95]){
+   keys.forEach((key,j)=>angles[key]=j==2?roll:0)
+   for(let step of [45,25,14,8,4,2,1])for(let [j,key] of keys.entries()){
+    let max=[65,48,135][j],v=val(key),b=v,m=loss()
+    for(let dir of [-1,1]){angles[key]=clamp(v+step*dir,-max,max);let d=loss();if(d<m){b=angles[key];m=d}}
+    angles[key]=b
+   }
+   let err=loss();if(err<best){best=err;values=keys.map(val)}
+  }
+  keys.forEach((key,j)=>angles[key]=values[j])
+ }
+}
+
+let cropMode='Auto'
+// Head-space landmarks measured in the neutral mesh, with image constraints in
+// the same coordinate system as the body fit. Keep identity and expression fixed.
+function faceResidual(face,res,yaw,elev,D,scale,dx,dy){
+ const male=subject==='Male',z=male?-.004:0
+ const transform=v=>{
+  pelvic(torso(head(v)));v.y-=.5;return v.applyAxisAngle(Y,yaw).applyAxisAngle(X,elev)
+ }
+ const project=v=>{let a=transform(v),f=D/(D-a.z);return [a.x*f*scale+dx,-a.y*f*scale+dy]}
+ const landmarks=[[1,0,.916,.101,1.25],[33,-.027,.935,.081,1],[263,.027,.935,.081,1],[152,0,.873,.088,.6],[61,-.015,.895,.092,.35],[291,.015,.895,.092,.35]]
+ let eye=[]
+ for(let [id,x,y,d,w] of landmarks){
+  let a=project(point(x,y,d+z)),b=face.pts[id]
+  if(id==33||id==263)eye.push(a)
+  res.push(w*(a[0]-b[0]),w*(a[1]-b[1]))
+ }
+ const unit=([a,b])=>{let x=b[0]-a[0],y=b[1]-a[1],l=Math.hypot(x,y)||1;return [x/l,y/l]}
+ const target=unit([face.pts[33],face.pts[263]]),seen=unit(eye)
+ res.push(.16*(seen[0]-target[0]),.16*(seen[1]-target[1]))
+ if(face.matrix){
+  const origin=transform(point())
+  for(let i of [0,2]){
+   let v=transform(i==0?point(1,0,0):point(0,0,1)).sub(origin)
+   let w=i==2?.16:.1
+   res.push(w*(v.x-face.matrix[0][i]),w*(v.y-face.matrix[1][i]),w*(v.z-face.matrix[2][i]))
+  }
+ }
+}
+
+function fitPhoto(p,flat=false,force=0){
+ if(poseLocked())return
+ remember();lastPose=p
+ let q=p.image
+ const {cropped,hipVisible}=classify(p)
+ const partial=cropMode=='Upper body'||(cropMode=='Auto'&&cropped)
+ const hips=hipVisible||!partial,face=p.face&&partial?p.face:null
+ const reversed=q[11].x<q[12].x
+ if(partial&&((reversed&&(force===1||(!force&&face)))||(!reversed&&force===-1))){
+  const copy=src=>{const a={...src};for(let i=11;i<=31;i+=2){a[i]=src[i+1];a[i+1]=src[i]}return a}
+  q=copy(q);p={...copy(p),image:q,hands:p.hands?[p.hands[1],p.hands[0]]:undefined}
+ }
+ const {inside}=classify(p)
+ const eyeFallback=partial&&!face&&q[2]?.visibility>.55&&q[5]?.visibility>.55&&q[2].x>q[5].x&&Math.hypot(q[2].x-q[5].x,q[2].y-q[5].y)>.018
+ const confidence=i=>partial&&((i>=25&&i<=32)||(!hips&&(i==23||i==24))||!inside(i))?0:clamp(((q[i]?.visibility||0)-.13)/.58,.015,1)
+ if(partial&&[0,11,12,13,14,15,16].filter(i=>confidence(i)>.1).length<3)throw Error('No pose detected. Include the shoulders and at least one arm.')
+ const side=(q[11].x-q[12].x)*.55+(hips?(q[23].x-q[24].x)*.45:0)
+ const rear=force?force<0:(!face&&!eyeFallback&&side<0),center=rear?180:0,sign=rear?-1:1
+ let params=[['Yaw',center-96,center+96,75,center],['Camera',-38,38,22],['Lens',14,48,16,28],['Pelvic tilt',-34,34,21],['Pelvic pitch',-25,25,18],['Lean',-38,38,25],['Twist',-55,55,40],['Bow',-38,60,30],['Curve',-30,30,19],['Arch',-26,26,19],['Turn',-75,75,44],['Nod',-42,42,24],['Tilt',-38,38,24]]
+ for(let s of ['L','R'])for(let j of (partial?[' hand']:[' hand',' foot']))for(let [k,l,h] of controls(s+j))if(!/wrist|palm|side|ankle/.test(k))params.push([k,l,h, k.endsWith('shrug')?12:k.endsWith('roll')?50:85])
+ if(face){
+  params.push(['Neck',-24,24,18],['Forward',-15,35,18])
+  for(let param of params)if(param[0]=='Tilt'){param[1]=-48;param[2]=48}
+ }
+ if(partial&&!hips)params=params.filter(([k])=>!k.startsWith('Pelvic'))
+ const targets=fitIds.map(i=>q[i]||{x:0,y:0})
+ const weights=fitIds.map(i=>confidence(i)*(i==0?(face?.06:.5):1))
+ let fit
+ function residual(){
+  const sk=positions(),yaw=-angles.Yaw*rad,elev=angles.Camera*rad,D=.6/Math.tan(angles.Lens*rad/2)
+  let u=0,v=0,x=0,y=0,total=0
+  const pts=jointKeys.map((k,j)=>{
+   let a=sk[k];a.y-=.5;a.applyAxisAngle(Y,yaw).applyAxisAngle(X,elev)
+   let f=D/(D-a.z),h=a.x*f,l=-a.y*f,w=weights[j],t=targets[j]
+   u+=h*w;v+=l*w;x+=t.x*w;y+=t.y*w;total+=w
+   return [h,l,a.z]
+  })
+  u/=total;v/=total;x/=total;y/=total
+  let a=0,b=0
+  pts.forEach(([h,l],i)=>{let t=targets[i],w=weights[i];a+=w*((t.x-x)*(h-u)+(t.y-y)*(l-v));b+=w*((h-u)**2+(l-v)**2)})
+  let scale=clamp(a/Math.max(1e-8,b),.3,partial?5.8:1.65),dx=x-u*scale,dy=y-v*scale
+  fit={scale,dx,dy,D,partial}
+  let res=[]
+  if(face)faceResidual(face,res,yaw,elev,D,scale,dx,dy)
+  else if(eyeFallback){
+   const eye=a=>{let v=pelvic(torso(head(point(a*.018,.935,.082))));v.y-=.5;v.applyAxisAngle(Y,yaw).applyAxisAngle(X,elev);return v.multiplyScalar(D/(D-v.z))}
+   let v=eye(1).sub(eye(-1)),t=point(q[2].x-q[5].x,q[5].y-q[2].y,0).normalize();v.z=0;v.normalize()
+   res.push(.1*(v.x-t.x),.1*(v.y-t.y))
+  }
+  pts.forEach(([h,l,z],i)=>{
+   let t=targets[i],w=weights[i],k=fitIds[i]
+   res.push(w*(scale*h+dx-t.x),w*(scale*l+dy-t.y))
+   if(!flat&&p[k])res.push(.17*w*(z+p[k].z/1.66))
+  })
+  for(let [k,,,range,zero=0] of params)res.push(.009*(angles[k]-zero)/range)
+  for(let s of ['L ','R ']){
+   let sideIdx=s=='L '?0:1
+   const legTop=q[23+sideIdx],knee=q[25+sideIdx],foot=q[27+sideIdx],arm=q[11+sideIdx],el=q[13+sideIdx],wr=q[15+sideIdx]
+   function straight(a,b,c){
+    const dx=b.x-a.x,dy=b.y-a.y,ex=c.x-b.x,ey=c.y-b.y
+    return clamp(((dx*ex+dy*ey)/(Math.hypot(dx,dy)*Math.hypot(ex,ey)+1e-8)-.82)/.18)
+   }
+   if(face&&el.y<arm.y&&wr.y<arm.y&&Math.hypot(wr.x-face.pts[1][0],wr.y-face.pts[1][1])<.18){
+    res.push(.9*Math.max(0,pts[4+sideIdx][2]-pts[12][2]+.086))
+    res.push(.45*Math.max(0,pts[12][2]-pts[4+sideIdx][2]-.17))
+    res.push(.0015*Math.max(0,75-Math.hypot(angles[s+'bend'],angles[s+'cross'])))
+   }
+   if(!partial)res.push(.0028*straight(legTop,knee,foot)*angles[s+'knee'])
+   if(!partial||confidence(15+sideIdx)>0)res.push(.001*straight(arm,el,wr)*Math.hypot(angles[s+'bend'],angles[s+'cross']))
+   if(!partial&&knee.y<legTop.y-.06&&!rear&&knee.visibility>.3)res.push(.8*Math.max(0,.095+pts[6+sideIdx][2]-pts[8+sideIdx][2]))
+   if(!partial&&knee.y<legTop.y-.06&&!rear&&knee.visibility>.3)res.push(.75*Math.max(0,.05+pts[6+sideIdx][2]-pts[10+sideIdx][2]))
+   res.push(.0007*(angles[s+'shrug']-Math.max(0,angles[s+'lift']-60)*.1))
+   res.push(.001*Math.max(0,Math.hypot(angles[s+'cross'],angles[s+'bend'])-140))
+  }
+  return res
+ }
+ const norm=r=>r.reduce((a,b)=>a+b*b,0)
+ let results=[]
+ for(let seed of [0,-38,38,-68,68]){
+  angles=Object.fromEntries(params.map(([k,,,range,zero])=>[k,zero||0]))
+  angles.Yaw=center+seed
+  angles['Pelvic tilt']=clamp(Math.atan2(sign*(q[24].y-q[23].y),Math.abs(q[23].x-q[24].x))/rad,-28,28)
+  const lean=Math.atan2(sign*(q[23].x+q[24].x-q[11].x-q[12].x),q[23].y+q[24].y-q[11].y-q[12].y)/rad
+  angles.Lean=clamp(lean-angles['Pelvic tilt'],-30,30)
+  if(!hips){angles['Pelvic tilt']=0;angles.Lean=0}
+  if(face){
+   const L=face.pts[33],R=face.pts[263]
+   angles.Tilt=clamp(Math.atan2(L[1]-R[1],R[0]-L[0])/rad-angles.Lean,-46,46)
+   angles.Turn=clamp(seed+Math.asin(clamp(face.matrix?.[0]?.[2]||0,-1,1))/rad,-70,70)
+   angles.Bow=seed<0?18:-10
+  }
+  for(let i=0;i<2;i++){
+   let s=i?'R ':'L ',a=sign*(i?-1:1),dir=(j,k)=>Math.atan2(a*(q[k+i].x-q[j+i].x),q[k+i].y-q[j+i].y)/rad
+   let up=dir(11,13),legAngle=dir(23,25)
+   angles[s+'lift']=clamp((up<-110?180:up)-19,-15,155)
+   angles[s+'bend']=seed>0?65:10
+   angles[s+'open']=clamp(legAngle-6,-22,68)
+   angles[s+'hip']=legAngle>60||q[25+i].y<q[23+i].y?90:10
+   angles[s+'turnout']=legAngle>30?42:0
+   angles[s+'knee']=clamp(Math.abs(legAngle-dir(25,27)),5,122)
+   if(partial){
+    for(let key of ['hip','knee','open','turnout','ankle'])angles[s+key]=0
+    if(!confidence(13+i)&&!confidence(15+i))angles[s+'lift']=0
+   }
+   if(angles[s+'lift']>100)angles[s+'shrug']=10
+   if(seed<0)angles[s+'cross']=40
+   if(face&&q[13+i].y<q[11+i].y&&q[15+i].y<q[11+i].y){
+    angles[s+'cross']=seed<0?90:50;angles[s+'roll']=seed>0?-60:50;angles[s+'bend']=seed>0?82:45
+   }
+  }
+  let lambda=.00001
+  for(let iteration=0;iteration<24;iteration++){
+   let r=residual(),cost=norm(r),orig={...angles}
+   let J=params.map(([key])=>{angles[key]+=.25;let z=residual();angles[key]=orig[key];return z.map((x,i)=>(x-r[i])*4)})
+   const step=solveNormal(J,r,lambda)
+   params.forEach(([k,l,h],i)=>angles[k]=clamp(orig[k]+clamp(step[i],-21,21),l,h))
+   let next=norm(residual())
+   if(next>=cost){angles=orig;lambda*=5}else{lambda=Math.max(1e-7,lambda*.55);if(cost-next<1e-9)break}
+  }
+  let error=norm(residual())
+  results.push({error,pose:{...angles,matched:1,...fit,aspect:p.aspect||.7}})
+ }
+ results.sort((a,b)=>a.error-b.error)
+ variants=results.map(r=>r.pose)
+ angles={...variants[0]}
+ // Infer gaze, ankle and wrist orientation only where distal points are visible.
+ if(!face&&!eyeFallback&&q[7]&&q[8]&&q[0]&&confidence(0)>.35){
+  let separation=Math.hypot(q[7].x-q[8].x,q[7].y-q[8].y)
+  if(separation>.018){
+   let gaze=sign*(q[0].x-(q[7].x+q[8].x)/2)/separation
+   angles.Turn=clamp(angles.Turn*.65+gaze*47,-70,70);angles.Nod*=.53
+  }
+ }
+ for(let i=0;i<2;i++){
+  let s=i?'R ':'L '
+  if(!partial&&p[31+i]&&confidence(31+i)>.4){
+   let t=p[31+i],a=p[27+i]
+   let toe=q[31+i],ank=q[27+i]
+   let slope=Math.atan2(toe.y-ank.y,Math.abs(toe.x-ank.x)+.012)/rad
+   angles[s+'ankle']=clamp((slope-29)*.85,-22,50)
+  }
+ }
+ variants[0]={...angles}
+ for(let solution of variants){angles=solution;orientHands(p)}
+ angles={...variants[0]}
+ variants[0]={...angles};pose();alignTrunk(p);view('Match')
+}
+function matchCamera(){
+ const a=angles
+ if(!a.matched||!human()||frame!='Match')return
+ const fraction=Math.min(1,stageAspect/a.aspect),W=canvas.clientWidth,H=canvas.clientHeight
+ cam.fov=2*Math.atan(1/(2*a.D*a.scale*fraction))/rad
+ cam.setViewOffset(W,H,-a.dx*H*fraction,-a.dy*H*fraction,W,H)
+ const rot=point(0,0,a.D).applyAxisAngle(X,-a.Camera*rad).applyAxisAngle(Y,a.Yaw*rad)
+ ctrl.target.set(0,.5,0);cam.position.copy(ctrl.target).add(rot);ctrl.update()
+ cam.updateProjectionMatrix();dirty=true
+}
+function overlay(){
+ let o=$('#reference')
+ o.hidden=!!study||!(photo&&compareAmount&&human()&&frame=='Match')
+ if(!o.hidden){if(o.src!=photo)o.src=photo;o.style.opacity=compareAmount/100}
+ else o.removeAttribute('src')
+}
+function fittingControls(){
+ if(!photo||!lastPose||!human())return
+ section('Reference match')
+ options(['Auto','Upper body','Full body'],cropMode,n=>{cropMode=n;fitPhoto(lastPose,lastPose.flatPose,facing=='Auto'?0:facing=='Back'?-1:1)})
+ if(lastPose.face&&angles.partial)el(box,'small','Face tracked · Tap the head to refine turn, chin angle and tilt.')
+ const count=lastPose.hands?.filter(Boolean).length||0
+ el(box,'small',(angles.partial?'Upper body · Legs at rest':'Full body')+' · '+(count?count+' hand'+(count==1?'':'s')+' tracked':'Wrist estimates only'))
+ let line=row()
+ btn(line,'Match view',()=>{if(!angles.matched){remember();angles={...variants[0]};pose()}view('Match')},frame=='Match')
+ btn(line,'Alternate fit',()=>{if(variants.length){remember();let n=variants.findIndex(a=>a.Yaw===angles.Yaw);angles={...variants[(n+1)%variants.length]};refresh();view('Match')}})
+ slider('Overlay',compareAmount,0,90,x=>{compareAmount=x;if(!angles.matched){angles={...variants[0]};pose()}view('Match')})
+ options(['Auto view','Front','Back'],facing=='Auto'?'Auto view':facing,n=>{facing=n=='Auto view'?'Auto':n;fitPhoto(lastPose,lastPose.flatPose,facing=='Auto'?0:n=='Back'?-1:1)})
+ el(box,'small','Compare against the photo in Match view. Alternate fit cycles through five fitted solutions.')
+}
+let facing='Auto'
+let task=0
+document.addEventListener('paste',e=>{if(poseLocked()||tab!='Pose'||!human())return;let f=Array.from(e.clipboardData?.files||[]).find(x=>x.type.startsWith('image/'));if(f){estimate(f);$('#upload')?.scrollIntoView({block:'start'})}})
+const arrow=$('#beam'),caption=$('#bearing'),lamps=[],moves=new Map()
+function sourceDirection(i){
+ return sources[i].position.clone().sub(point(0,human()?.67:.32,0)).normalize().applyQuaternion(cam.quaternion.clone().invert())
+}
+function makeLamp(i){
+ const lamp=i===0?$('#lamp'):$('#lamp').cloneNode(false)
+ if(i){lamp.id='lamp'+i;main.append(lamp)}
+ lamp.className='lamp';lamp.textContent=i+1
+ lamp.onpointerdown=e=>{
+  e.preventDefault();e.stopPropagation();lamp.setPointerCapture(e.pointerId)
+  moves.set(e.pointerId,{d:lights[i],x:e.clientX,y:e.clientY,v:sourceDirection(i)})
+  selected=i;ui()
+ }
+ lamp.onpointermove=e=>{
+  const m=moves.get(e.pointerId);if(!m||m.d!==lights[i])return
+  let d=m.d,radius=.355*Math.min(canvas.clientWidth,canvas.clientHeight)
+  let x=m.v.x+(e.clientX-m.x)/radius,y=m.v.y-(e.clientY-m.y)/radius
+  const len=Math.max(1,Math.hypot(x,y));x/=len;y/=len
+  const v=point(x,y,(m.v.z<0?-1:1)*Math.sqrt(Math.max(0,1-x*x-y*y))).applyQuaternion(cam.quaternion)
+  d.az=Math.atan2(v.x,v.z)/rad;d.el=clamp(Math.asin(clamp(v.y,-1,1))/rad,-89.9,89.9)
+  adjustLight(d,i)
+  if(i===selected)for(let field of panel.querySelectorAll('[data-light]')){field.value=d[field.dataset.light];field.nextElementSibling.value=field.value}
+ }
+ lamp.onlostpointercapture=lamp.onpointercancel=lamp.onpointerup=e=>moves.delete(e.pointerId)
+ lamp.oncontextmenu=e=>e.preventDefault()
+ lamp.onkeydown=e=>{
+  if(!e.key.startsWith('Arrow'))return
+  e.preventDefault();selected=i;let d=lights[i];d.az=((d.az+(e.key=='ArrowLeft'?-5:e.key=='ArrowRight'?5:0)+540)%360)-180
+  d.el=clamp(d.el+(e.key=='ArrowUp'?5:e.key=='ArrowDown'?-5:0),-89,89);adjustLight(d,i);ui()
+ }
+ return lamp
+}
+function lightHandle(){
+ let active=tab=='Lights',w=canvas.clientWidth,h=canvas.clientHeight,R=Math.min(w,h)*.355
+ caption.hidden=!active;arrow.style.display=active?'block':'none'
+ let paths='',placed=[]
+ for(let i=0;i<Math.max(lights.length,lamps.length);i++){
+  let lamp=lamps[i]??=makeLamp(i),d=lights[i]
+  lamp.hidden=!active||!d?.on
+  if(lamp.hidden)continue
+  let dir=sourceDirection(i),px=w/2+dir.x*R,py=h/2-dir.y*R,x=px,y=py
+  for(let k=0;k<60&&placed.some(([a,b])=>Math.hypot(x-a,y-b)<43);k++){
+   let dist=46+Math.floor(k/12)*43;x=clamp(px+Math.cos(k*2.4)*dist,24,w-24);y=clamp(py+Math.sin(k*2.4)*dist,45,h-50)
+  }
+  placed.push([x,y]);let dx=w/2-px,dy=h/2-py,len=Math.hypot(dx,dy)
+  lamp.title='Light '+(i+1)+' · '+d.type;lamp.setAttribute('aria-label',lamp.title)
+  lamp.style.cssText='left:'+x+'px;top:'+y+'px;--bulb:'+d.color+';outline:'+(selected===i?'2px solid white':'none')
+  paths+='<g fill="none" stroke="'+d.color+'" stroke-width="'+(i===selected?2.5:1.5)+'"><path d="M'+x+' '+y+' L'+px+' '+py+'" stroke-dasharray="2 3"/><g transform="translate('+px+' '+py+') rotate('+Math.atan2(dy,dx)/rad+')"><path stroke-dasharray="'+(dir.z<0?'4 5':'10 3')+'" d="M0 0H'+len+'"/>'+(len>34?'<path d="M'+(len*.72-9)+' -6l10 6 -10 6"/>':'')+'</g></g>'
+ }
+ arrow.innerHTML=paths
+ if(active){let d=lights[selected];caption.textContent='#'+(selected+1)+' '+d.type+' · '+(d.on?Math.round(d.az)+'° / '+Math.round(d.el)+'° · '+(sourceDirection(selected).z>=0?'Near':'Far'):'Off')}
+}
+function adjustLight(d,i=selected){
+ let l=sources[i]
+ positionLight(l,d)
+ l.color.set(d.color);l.intensity=lightIntensity(l,d)
+ aimLight(l,d)
+ syncStudio()
+ dirty=true;r.shadowMap.needsUpdate=true
+}
+const sessionKey='luma-current-reference-v6'
+let latestFile
+function clearReference(){
+ latestFile=null
+ try{sessionStorage.removeItem(sessionKey)}catch{}
+}
+function keep(img){
+ let c=document.createElement('canvas'),scale=Math.min(1,1440/Math.max(img.width,img.height))
+ c.width=img.width*scale;c.height=img.height*scale;c.getContext('2d').drawImage(img,0,0,c.width,c.height)
+ try{sessionStorage.setItem(sessionKey,JSON.stringify({subject,src:c.toDataURL('image/jpeg',.92)}));return true}catch{return false}
+}
+async function restore(){
+ let item
+ try{item=JSON.parse(sessionStorage.getItem(sessionKey))}catch{}
+ if(item&&['Female','Male'].includes(item.subject))subject=item.subject
+ await load()
+ if(item?.src&&human()&&ready===subject){
+  const raw=atob(item.src.split(',')[1])
+  await estimate(new Blob([Uint8Array.from(raw,x=>x.charCodeAt(0))],{type:'image/jpeg'}),true)
+ }
+}
+
+preset('Studio');ui();restore()
