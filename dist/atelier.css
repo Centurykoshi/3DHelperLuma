@@ -122,144 +122,6 @@ dialog::backdrop{background:#141a2199}#out{width:100%;max-height:57dvh;object-fi
  .readout,.panel-open .readout{left:var(--left);transform:none;bottom:calc(var(--bottom) + 47px)}
 }
 @media(pointer:coarse){.pin{width:28px;height:28px}#panel button,#panel select,.nativePick{min-height:42px}}
-/* Laptop workspace: tools and canvas actions form one right-side command rail.
-   The existing touch-phone dock and sheet remain the default, including landscape. */
-@media (min-width:701px) and (min-height:480px) and (pointer:fine), (min-width:1024px) and (min-height:500px){
- :root{--rail:clamp(76px,6.3vw,92px);--rail-gap:8px;--rail-end:calc(var(--right) + var(--rail) + var(--rail-gap));--panel-width:clamp(244px,25vw,348px)}
- body{display:grid;grid-template-columns:minmax(0,1fr) var(--rail);grid-template-rows:max-content max-content minmax(0,1fr);gap:var(--rail-gap);padding:var(--top) var(--right) var(--bottom) var(--left)}
- header{display:contents}
- .signature{position:absolute;left:var(--left);top:var(--top);z-index:4}
- .dock,.toolbar{position:relative;inset:auto;grid-column:2;display:flex;flex-direction:column;align-items:stretch;align-self:start;gap:2px;padding:5px;border-radius:16px;z-index:5}
- .dock,.panel-open .dock{grid-row:1;left:auto;bottom:auto;transform:none}
- .toolbar{grid-row:2}
- .dock button,.toolbar button{flex-direction:column;justify-content:center;gap:3px;min-height:46px;padding:5px 2px;border-radius:10px;font-size:.8125rem;line-height:1.15}
- .toolbar .primary{margin:0}
- .dock button[aria-expanded=true]{box-shadow:inset 0 1px 0 #ffffff54}
- /* The desktop rail and drawers float over the unchanged viewport-sized
-    canvas. Do not resize the camera or expose the body behind it on open. */
- main,body.panel-open main{inset:0}
- aside,.view-picker{top:var(--top);right:var(--rail-end);width:var(--panel-width);max-height:calc(100dvh - var(--top) - var(--bottom))}
- .view-picker{z-index:7}
- body:has(#view-picker:not([hidden])) #inspector{visibility:hidden}
- .readout,.panel-open .readout{left:auto;bottom:auto;right:0;top:var(--top);transform:none;max-width:min(46%,22rem);border:1px solid #ffffff38;border-radius:10px;font-size:.78rem}
-}
-/* One crystal material for the launchers, camera actions, and panel headings.
-   There is one glass surface per group. Neutral reflections sit inside it;
-   a small blush glint and active glyph are accents, not colored faces. */
-:root{
- --crystal-face:linear-gradient(151deg,#fbfdffae 0%,#f7fafd8c 38%,#e9f2f996 67%,#f3f9fd9e 100%);
- --crystal-facets:radial-gradient(ellipse at 16% -24%,#fffe 0%,#f8fbff50 14%,transparent 51%),linear-gradient(132deg,#faffff66 0%,transparent 17%,transparent 69%,#ebf7ff50 71%,#ebf7ff12 75%,transparent 82%),radial-gradient(ellipse at 91% 117%,#f5c7dc29 0%,transparent 46%);
- --crystal-command:radial-gradient(ellipse at 43% 28%,#fff7 0%,#f0f8ff36 38%,transparent 75%);
- --crystal-pressed:radial-gradient(ellipse at 45% 29%,#fff9 0%,#f0f8ff51 38%,transparent 77%),radial-gradient(ellipse at 60% 98%,#abc0d554 0%,transparent 79%);
- --crystal-current:#592a43;
-}
-.toolbar.glass,.dock.glass{
- background:var(--crystal-facets),var(--crystal-face);
- border-color:transparent;
- box-shadow:inset 1px 2px 3px #fff6, inset -2px -4px 9px #495e731f,0 7px 26px #101a2635;
-}
-.toolbar button:not(.primary):not([aria-expanded="true"]),.dock button:not([aria-expanded="true"]){
- background:transparent;color:var(--on-accent)
-}
-.toolbar :is(#camera,#save),.dock button[aria-expanded="true"]{
- background:transparent;
- border-color:transparent;color:var(--on-accent);box-shadow:none
-}
-.toolbar #save{background:var(--crystal-command)}
-.toolbar #camera[aria-expanded="true"],.dock button[aria-expanded="true"],
-.dock button[data-current="true"]:not([aria-expanded="true"]){
- background:var(--crystal-pressed);color:var(--on-accent);box-shadow:none
-}
-.toolbar #camera[aria-expanded="true"] svg,.dock button[data-current="true"] svg{
- color:var(--crystal-current)
-}
-.inspector-head,.dialog-head,.view-picker h2{
- background:var(--crystal-facets),var(--crystal-face);color:var(--on-accent);
- box-shadow:inset 0 1px 1px #fff6,inset 0 -4px 11px #5e789426
-}
-.dialog-head{border-radius:8px}
-/* Expanded navigation is one stronger neutral frost, not a stack of
-   inset tiles. Keep useful highlights, with the optical glint at the rim. */
-.view-picker.glass{
- border-color:transparent;
- box-shadow:inset 1px 2px 3px #eff9ff62,inset -2px -4px 10px #647d9434,0 7px 26px #111d293d
-}
-@supports ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){
- .view-picker.glass{
-  background:radial-gradient(ellipse at 16% -43%,#edf7ff2c,transparent 49%),linear-gradient(149deg,#eff8ff0e,transparent 29%,transparent 85%,#e1ebf50e),#141c24e2
- }
-}
-.view-picker h2,.view-picker #lens-note{background:transparent;color:var(--ink);box-shadow:none}
-.view-picker #lens-note{color:var(--muted)}
-.view-picker button:not(.active){background:transparent}
-.view-picker button.active{
- background:radial-gradient(ellipse at 26% 48%,#090f1848 0%,#121d2528 43%,transparent 79%);
- color:var(--accent)
-}
-@media(hover:hover){
- .view-picker button:not(:disabled):hover{
-  background:radial-gradient(ellipse at 25% 48%,#eef7ff17 0%,#c8d9e30d 46%,transparent 80%)
- }
-}
-.inspector-head button,.dialog-head button{
- background:transparent;border-color:transparent;color:var(--on-accent)
-}
-/* Keep the old one-pixel layout reserve, but no drawn perimeter on the
-   functional layer. Keyboard/forced-colors and physical swatches are distinct. */
-:is(.toolbar,.dock,.view-picker,#inspector,dialog)
-:is(button,select,summary,.nativePick,#dl):not(.swatch),
-.fileBrowser::file-selector-button{border-color:transparent}
-@media(hover:hover){
- .toolbar :is(#camera,#save):not(:disabled):hover,.toolbar button:not(:disabled):hover,
- .dock button:not(:disabled):hover,
- .inspector-head button:not(:disabled):hover,.dialog-head button:not(:disabled):hover{
-  background:var(--crystal-pressed);color:var(--on-accent);box-shadow:none
- }
-}
-.toolbar :is(#camera,#save):focus-visible,.toolbar :is(#camera,#save):focus-visible:hover,
-.dock button:focus-visible,.dock button:focus-visible:hover,
-.inspector-head button:focus-visible,.inspector-head button:focus-visible:hover,
-.dialog-head button:focus-visible,.dialog-head button:focus-visible:hover{
- outline-color:var(--accent);box-shadow:0 0 0 2px var(--focus-guard)
-}
-@media(max-width:700px), (max-height:440px) and (orientation:landscape){
- .toolbar :is(#camera,#save):focus-visible,.dock button:focus-visible{
-  box-shadow:0 0 0 2px var(--focus-guard)
- }
-}
-@media(prefers-reduced-transparency:reduce),(prefers-contrast:more){
- :root{--crystal-face:linear-gradient(151deg,#f7fbfe,#e4edf4 36%,#c3d0da 66%,#edf4f9)}
- .glass{background:#272f37;backdrop-filter:none;-webkit-backdrop-filter:none;border-color:#aabac9}
- .toolbar.glass,.dock.glass{background:var(--crystal-facets),var(--crystal-face)}
- .view-picker.glass{background:#272f37}
- .readout{background:#222a32}
-}
-@media(forced-colors:active){
- .glass,.readout,button,.inspector-head{background:Canvas;color:CanvasText;border-color:CanvasText}
- .signature::before{display:none}
- .view-picker h2,.view-picker #lens-note{background:Canvas;color:CanvasText;box-shadow:none}
- .view-picker button,.view-picker button.active,.view-picker button:not(.active){background:ButtonFace;color:ButtonText}
- .dock button[aria-expanded=true],.toolbar button[aria-expanded=true],button.active{outline:2px solid Highlight}
- button:focus-visible,a:focus-visible,summary:focus-visible,input:focus-visible,select:focus-visible,.nativePick:focus-within{outline-color:Highlight;box-shadow:none}
- .toolbar.glass,.dock.glass,.inspector-head,.dialog-head,.view-picker h2{
-  background:Canvas;color:CanvasText;box-shadow:none
- }
- .toolbar :is(#camera,#save),.toolbar button:not(.primary):not([aria-expanded="true"]),
- .dock button[aria-expanded="true"],.dock button:not([aria-expanded="true"]),
- .inspector-head button,.dialog-head button{background:ButtonFace;color:ButtonText;box-shadow:none}
- :is(.toolbar,.dock,.view-picker,#inspector,dialog)
- :is(button,select,summary,.nativePick,#dl):not(.swatch),
- .fileBrowser::file-selector-button{border-color:ButtonText}
- .toolbar :is(#camera,#save):focus-visible,.toolbar :is(#camera,#save):focus-visible:hover,
- .dock button:focus-visible,.dock button:focus-visible:hover,
- .inspector-head button:focus-visible,.inspector-head button:focus-visible:hover,
- .dialog-head button:focus-visible,.dialog-head button:focus-visible:hover{
-  outline-color:Highlight;box-shadow:none
- }
- .pin::after{background:CanvasText;border-color:Canvas}
- .pin.picked::after{background:Highlight;border-color:HighlightText;box-shadow:none}
-}
-
 /* Muscle Study augments the existing workspace; it doesn't recolor its theme. */
 .muscle-readout{max-width:min(85%,32rem);left:var(--left);right:auto;top:auto;bottom:var(--bottom);line-height:1.42}
 .muscle-choices{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
@@ -286,100 +148,207 @@ main:has(#bearing:not([hidden])) .muscle-readout{bottom:calc(var(--bottom) + 43p
 }
 
 
-/* Laptop only: one centered surface behind both existing control groups.
-   Keep the markup, focus order and inspector scroll owner unchanged. */
-@media (min-width:701px) and (min-height:480px) and (pointer:fine), (min-width:1024px) and (min-height:500px){
- body{
-  --desktop-shadow:0 7px 24px #0003;
-  --desktop-surface:#303030;
-  --desktop-ink:#fafafa;
-  grid-template-rows:minmax(0,1fr) max-content max-content minmax(0,1fr);
-  row-gap:0;
+/* Workspace. The canvas stays full bleed on desktop, with tools at the edges. */
+:root{
+ --accent:#ffd2ba;--on-accent:#2c211e;--ink:#f7f7fa;--muted:#b8bec9;
+ --control:#30353f;--line:#ffffff1a;--selected:#513e37;--selected-border:#9d7661;
+ --glass-solid:#20242b;--edge:clamp(12px,1.5vw,24px);
+ --panel-width:clamp(294px,25vw,338px);
+ --rail-chip:transparent;--glint:linear-gradient(120deg,#ffdec7,#f7c5ae)
+}
+body{font-family:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif}
+.glass,.view-picker.glass,aside.glass,dialog{
+ background:#1c2027f5;border:1px solid var(--line);border-radius:16px;
+ box-shadow:0 6px 22px #090c1829,0 2px 5px #090c180f;
+ backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px)
+}
+.signature::before{display:none}
+.signature{gap:10px;padding-inline:12px 18px}
+#badge{color:var(--muted);font-size:.625rem;letter-spacing:.1em}
+.toolbar,.dock{padding:5px;gap:4px}
+.toolbar button,.dock button{font-size:.82rem;font-weight:550}
+.toolbar .primary{padding-inline:16px}
+.dock button[aria-expanded=true],.toolbar button[aria-expanded=true]{
+ background:var(--accent);color:var(--on-accent);border-color:transparent
+}
+.dock button[aria-expanded=false][data-current=true]{background:#ffffff0a}
+#inspector,.view-picker{scrollbar-color:#59606b transparent;scrollbar-width:thin}
+.inspector-head{min-height:54px;padding:6px 10px 6px 18px;background:#222730;z-index:2}
+.inspector-head h2{font-size:1.05rem;letter-spacing:-.02em}
+#reset,#dismiss{background:transparent;color:#d0d6df}
+#reset{min-height:32px;padding:6px 10px;border:1px solid var(--line)}
+#panel section{padding:0 18px 19px;gap:12px;border-color:var(--line)}
+#panel section.folded{padding-block:0}
+#panel .folded>:not(h3){display:none}
+#panel h3{padding-top:17px;line-height:1.25;font-size:.875rem;letter-spacing:.002em}
+#panel h3:has(.disclosure){padding:0;margin-bottom:-5px}
+#panel .folded h3:has(.disclosure){margin:0}
+#panel button.disclosure{
+ width:100%;justify-content:flex-start;min-height:49px;
+ font:inherit;padding:0;text-align:left;background:transparent;
+ border:0;gap:12px;position:relative;padding-right:19px
+}
+.disclosure span{display:none;margin-left:auto;color:var(--muted);font-size:.765rem;font-weight:500}
+.folded .disclosure span{display:block}
+.disclosure::after{
+ content:'';position:absolute;right:4px;top:50%;width:6px;height:6px;
+ border:solid var(--muted);border-width:0 1.5px 1.5px 0;
+ transform:translateY(-75%) rotate(45deg)
+}
+.folded .disclosure::after{transform:translateY(-50%) rotate(-45deg)}
+#panel :is(small,code,.fileBrowser){color:var(--muted)}
+#panel small{line-height:1.55;font-size:.79rem}
+#panel button:not(.disclosure),#panel label,#panel select,summary{font-size:.8125rem}
+#panel button:not(.swatch,.disclosure){padding:9px 8px;min-height:38px;line-height:1.25}
+#panel .row,#panel .grid{gap:7px}
+#panel .row>button{flex:1 0 auto;max-width:100%}
+#panel .row>button.swatch{flex:0 0 27px;width:27px;height:27px}
+#panel .row>.nativePick{flex:1 0 auto;padding-inline:9px}
+#panel .row:has(>button:nth-child(4):not(.swatch)){display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+#panel .row:has(>button:nth-child(4):not(.swatch)) button{min-width:0}
+#panel .row button.active,#panel>.active{font-weight:640}
+#panel :is(input[type=range],input[type=color]){margin:0}
+#panel label>span{min-width:77px}
+output{padding:5px 7px;font-variant-numeric:tabular-nums;background:#ffffff0d;color:var(--ink)}
+#panel #study-toggle,.nativePick{background:#473931;color:var(--accent);border-color:#745b4e}
+#panel #study-toggle.active{background:var(--accent);color:var(--on-accent)}
+#panel summary{padding:10px 12px}
+#panel .fine{padding:0 2px;gap:12px}
+#thumb{border-radius:8px;background:#11141a}
+#lens-note,.view-picker h2{box-shadow:none}
+.view-picker{padding:18px}
+.view-picker #views,.view-picker #lenses{gap:7px}
+.view-picker #views button:last-child{border-radius:9px;border-color:var(--line)}
+.view-picker #lens-note{padding-top:11px}
+.view-picker .frame-heading{margin-top:21px}
+.readout{background:#1c2027ed;border:1px solid var(--line);border-radius:10px;padding:8px 12px}
+@media (min-width:701px) and (min-height:480px){
+ main,body.panel-open main{inset:0}
+ .dock,.panel-open .dock{
+  flex-direction:column;align-items:stretch;left:var(--left);top:50%;bottom:auto;
+  transform:translateY(-50%);padding:6px;gap:6px
  }
- body::before{
-  content:"";position:relative;grid-column:2;grid-row:2/4;z-index:4;
-  border:0;border-radius:16px;box-shadow:var(--desktop-shadow);
-  background:var(--desktop-surface);pointer-events:none;
- }
- body :is(.dock,.toolbar).glass{
-  align-self:stretch;min-width:0;background:none;border:0;border-radius:0;
-  box-shadow:none;backdrop-filter:none;-webkit-backdrop-filter:none;
- }
- body .dock.glass,body.panel-open .dock.glass{grid-row:2;padding:6px 6px 1px}
- body .toolbar.glass{grid-row:3;padding:1px 6px 6px}
- body :is(.dock,.toolbar) :is(button,#camera,#save){
-  width:100%;min-height:44px;font-size:.875rem;border:0;border-radius:8px;margin:0;
-  background:none;color:var(--desktop-ink);box-shadow:none;
- }
- body :is(.dock,.toolbar) :is(button,#camera,#save) svg{color:inherit}
- body .dock button[data-current="true"] svg,
- body .toolbar #camera[aria-expanded="true"] svg{color:var(--accent)}
- body .dock button[data-current="true"]:not([aria-expanded="true"]){background:#0002;color:var(--desktop-ink)}
- body :is(.dock,.toolbar) :is(button,#camera,#save)[aria-expanded="true"]{
-  background:#0004;color:var(--desktop-ink);box-shadow:none;
- }
- @media(hover:hover){
-  body :is(.dock,.toolbar) :is(button,#camera,#save):not(:disabled):hover{
-   background:#0003;color:var(--desktop-ink);border:0;box-shadow:none;text-decoration:underline;text-underline-offset:2px;
-  }
-  body :is(.dock,.toolbar) :is(button,#camera,#save)[aria-expanded="true"]:hover{background:#0005}
- }
- body :is(.dock,.toolbar) :is(button,#camera,#save):focus-visible,
- body :is(.dock,.toolbar) :is(button,#camera,#save):focus-visible:hover{
-  outline:2px solid var(--accent);outline-offset:2px;box-shadow:0 0 0 2px #171717;
- }
- #inspector.glass,#view-picker.glass{
-  --ink:var(--desktop-ink);--muted:#f8f8f8;
-  --control:#353535;--selected:#494949;
-  top:50%;translate:0 -50%;max-height:min(72dvh,calc(100dvh - 2 * max(var(--top),var(--bottom))));
-  background:var(--desktop-surface);border:0;border-radius:16px;
-  box-shadow:var(--desktop-shadow);color:var(--ink);scrollbar-color:#d0d0d0 transparent;
- }
- #inspector.glass{scroll-padding-top:62px}
- #inspector #panel .muscle-source{color:#fff5fa}
- #inspector .inspector-head{
-  background:#292929;color:var(--ink);border:0;box-shadow:none;
-  min-height:56px;isolation:isolate;
- }
- #inspector .inspector-head button{color:var(--ink)}
- #inspector #dismiss{width:44px;min-height:44px}
- #inspector .inspector-head button:not(:disabled):hover{background:#fff2;color:var(--ink)}
- #view-picker #views button:last-child{border-top:0;border-radius:8px}
- #view-picker button.active{background:#0004;color:var(--ink)}
- @media(hover:hover){
-  #view-picker button:not(:disabled):hover{background:#0002;color:var(--ink)}
-  #view-picker button.active:not(:disabled):hover{background:#0005}
- }
- @supports ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){
-  body::before,#inspector.glass,#view-picker.glass{
-   -webkit-backdrop-filter:blur(18px) saturate(0);
-   backdrop-filter:blur(18px) saturate(0);
-  }
-  /* 44% transmission after neutralizing the underlying scene. Use near-white
-     text and only darken hover fills so white backdrop cannot wash out labels. */
-  body::before,#inspector.glass,#view-picker.glass{background:rgba(0,0,0,.56)}
- }
- @media(prefers-reduced-transparency:reduce),(prefers-contrast:more){
-  body::before,#inspector.glass,#view-picker.glass{
-   background:#252525;backdrop-filter:none;-webkit-backdrop-filter:none;
-  }
- }
- @media(forced-colors:active){
-  body::before,#inspector.glass,#view-picker.glass,#inspector .inspector-head{
-   background:Canvas;color:CanvasText;box-shadow:none;backdrop-filter:none;-webkit-backdrop-filter:none;
-  }
-  body :is(.dock,.toolbar) :is(button,#camera,#save),
-  #inspector .inspector-head button,#view-picker button.active{
-   background:ButtonFace;color:ButtonText;box-shadow:none;
-  }
-  body .dock button[data-current="true"] svg,
-  body .toolbar #camera[aria-expanded="true"] svg{color:inherit}
-  body :is(.dock,.toolbar) :is(button,#camera,#save)[aria-expanded="true"]{
-   background:Highlight;color:HighlightText;outline:0;
-  }
-  body :is(.dock,.toolbar) :is(button,#camera,#save):focus-visible,
-  body :is(.dock,.toolbar) :is(button,#camera,#save):focus-visible:hover{
-   outline:2px solid Highlight;box-shadow:none;
-  }
+ .dock button{flex-direction:column;gap:6px;min-width:62px;min-height:57px;padding:7px;font-size:.74rem}
+ .dock svg{width:20px;height:20px}
+ #inspector{top:calc(var(--top) + 66px);max-height:calc(100dvh - var(--top) - var(--bottom) - 66px)}
+ #view-picker{width:var(--panel-width);top:calc(100% + 12px)}
+ body:has(#view-picker:not([hidden])) #inspector{visibility:hidden}
+ .readout,.panel-open .readout{left:var(--left);right:auto;top:auto;bottom:var(--bottom);max-width:42vw}
+ main:has(#hint:not([hidden])) .muscle-readout{bottom:calc(var(--bottom) + 44px)}
+ @media (max-height:590px){
+  .dock button{min-height:42px;padding:4px;gap:2px}.dock svg{width:17px;height:17px}
  }
 }
+@media(max-width:700px){
+ :root{--edge:8px;--sheet-height:clamp(154px,34dvh,308px)}
+ .signature{gap:6px;padding:5px 9px}
+ .toolbar,.dock{gap:1px;padding:3px}
+ .toolbar button,.toolbar .primary{padding-inline:8px;min-height:38px}
+ .dock{width:min(410px,calc(100vw - var(--left) - var(--right)))}
+ .dock button{flex:1;min-width:0;padding:6px 2px;min-height:46px;font-size:.74rem}
+ .inspector-head{min-height:44px;padding:2px 6px 2px 14px}
+ #panel section{padding-inline:14px;gap:10px}
+ #panel button.disclosure{min-height:45px}
+ .readout{padding:5px 8px}
+ #view-label{max-width:55px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+}
+@media(max-width:425px){
+ .undo-label,#view-label{display:none}
+ .toolbar button:not(.primary){min-width:36px}
+ .signature h1{font-size:.875rem}
+}
+@media(max-width:375px){
+ .signature .brand-mark{display:none}
+ .signature h1{font-size:.81rem}
+ .toolbar button,.toolbar .primary{padding-inline:6px}
+ #badge{font-size:.54rem}
+}
+@media(max-height:479px) and (orientation:landscape){
+ :root{--edge:6px;--panel-width:min(275px,42vw)}
+ body.panel-open main{inset:0 calc(var(--panel-width) + var(--right) + 4px) 0 0}
+ #inspector{left:auto;right:var(--right);top:calc(var(--top) + 56px);bottom:var(--bottom);height:auto;width:var(--panel-width);max-height:none}
+ .panel-open .dock{left:calc((100% - var(--panel-width) - var(--right))/2)}
+ .dock{width:max-content;max-width:94vw;gap:2px}
+ .panel-open .dock{max-width:calc(100vw - var(--panel-width) - 18px)}
+ .dock button{min-width:0;padding:4px 6px;flex-direction:column;font-size:.7rem;gap:2px;min-height:38px}
+ .dock svg{width:15px;height:15px}
+ .readout,.panel-open .readout{bottom:calc(var(--bottom) + 54px);left:var(--left);transform:none}
+}
+@media(pointer:coarse){
+ #panel button:not(.swatch,.disclosure),.nativePick{min-height:43px}
+}
+@media(hover:hover){
+ #panel .disclosure:hover{color:var(--accent)}
+ :is(.dock,.toolbar) button:not(.primary):not(:disabled):not([aria-expanded=true]):hover,
+ #panel button:not(.swatch,.active,.disclosure):not(:disabled):hover,#dismiss:hover,#reset:hover{background:#414753;border-color:#ffffff25}
+}
+@media(prefers-reduced-motion:no-preference){
+ .disclosure::after{transition:transform .16s ease}
+ #inspector:not([hidden]),#view-picker:not([hidden]){animation:reveal .16s ease-out}
+ @keyframes reveal{from{opacity:0;transform:translateY(5px)}to{opacity:1;transform:none}}
+}
+@media(prefers-reduced-transparency:reduce),(prefers-contrast:more){
+ .glass,#inspector.glass,#view-picker.glass{background:#1c2027;backdrop-filter:none}
+}
+@media(forced-colors:active){
+ .glass,.readout,.inspector-head{background:Canvas;color:CanvasText;border-color:CanvasText}
+ button:focus-visible,.nativePick:focus-within{outline:2px solid Highlight}
+ button.active,.dock button[aria-expanded=true]{outline:2px solid Highlight}
+}
+
+/* Translucent controls keep the studio backdrop visible. */
+@media (forced-colors:none) {
+ :root{--control:#ffffff12;--line:#ffffff29;--selected:#ffffff27;--selected-border:#ffffff7a;--accent:#fff;--on-accent:#181818;--muted:#ffffffdb;--glint:linear-gradient(145deg,#fffffffa,#ffffffbf)}
+ .glass,aside#inspector.glass,#view-picker.glass,dialog,.readout{
+  background:linear-gradient(132deg,#ffffff1c,transparent 34%,#ffffff08),rgb(12 12 12 / 49%);
+  border:1px solid #ffffff38;
+  box-shadow:inset 0 1px 0 #ffffff2e,inset 0 -1px 0 #ffffff0a,0 12px 38px #0002;
+  backdrop-filter:blur(24px) saturate(135%);-webkit-backdrop-filter:blur(24px) saturate(135%)
+ }
+ .inspector-head{background:#10101052;backdrop-filter:blur(22px)}
+ #panel #study-toggle,.nativePick,.dock button[aria-expanded=true],.toolbar button[aria-expanded=true]{background:#ffffff26;color:white;border-color:#ffffff59}
+ #panel button:not(.swatch,.active,.disclosure):not(:disabled):hover,#dismiss:hover,#reset:hover{background:#ffffff24}
+ select option{background:#262626;color:white}
+}
+@media(prefers-reduced-transparency:reduce){
+ .glass,aside#inspector.glass,#view-picker.glass,dialog,.readout,.inspector-head{background:#242424;backdrop-filter:none}
+}
+#leader{position:absolute;pointer-events:none;transform-origin:0 50%;height:1.5px;background:white;filter:drop-shadow(0 1px 2px #000b);z-index:3}
+#leader::before{content:"";position:absolute;left:-5px;top:-5px;width:8px;height:8px;background:#14bdb4;border:2px solid white;border-radius:50%}
+#muscle-readout{bottom:auto;right:auto;transform:none;width:max-content;max-width:min(45%,230px);overflow-wrap:anywhere;z-index:4;border:1px solid #a2fff5ad;background:#121919cc;color:white;font-size:.875rem;font-weight:600;line-height:1.3;padding:8px 12px;border-radius:12px}
+#panel details small{display:block;margin:8px 0}
+/* A callout is anchored only from its top-left, never from the foot of the viewport. */
+main #muscle-readout.muscle-readout{
+ bottom:auto!important;right:auto!important;height:fit-content;min-height:0;max-height:none;
+ width:max-content;max-width:min(60%,15rem);padding:6px 10px;line-height:1.3;
+ font-size:.8125rem;font-weight:550;border-radius:14px;border:1px solid #ffffff59;
+ background:linear-gradient(145deg,#ffffff21,transparent 60%),rgb(10 10 10 / 52%);
+ box-shadow:inset 0 1px 0 #ffffff28,0 3px 12px #0002;
+ backdrop-filter:blur(18px) saturate(135%);-webkit-backdrop-filter:blur(18px) saturate(135%);
+}
+@media(prefers-reduced-transparency:reduce){main #muscle-readout.muscle-readout{background:#242424}}
+
+/* Keep the controls readable over bright and dark environments. */
+#panel button.disclosure{font-weight:600;letter-spacing:.01em}
+#panel .disclosure span{max-width:50%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#panel :is(button,summary,select,.nativePick):focus-visible,.pin:focus-visible{outline:2px solid white;outline-offset:2px;box-shadow:0 0 0 4px #0009}
+#panel .muscle-choices{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(125px,100%),1fr));gap:6px}
+#panel .muscle-choices button{white-space:normal;line-height:1.35;text-align:left;overflow-wrap:anywhere}
+#panel .muscle-choices button.active{background:#13c5b52b;border-color:#83eee6}
+#inspector{overscroll-behavior:contain;scroll-padding-block:60px 16px}
+#panel section{scroll-margin-top:0}
+#panel output{font-variant-numeric:tabular-nums}
+@media(pointer:coarse){
+ .pin{height:42px;width:42px;touch-action:none}
+ .pin::after{height:13px;width:13px}
+ #panel input[type=range]{min-height:40px;min-width:0;touch-action:pan-y}
+ #panel :is(button:not(.swatch),select,summary,.nativePick),#reset,#dismiss{min-height:44px}
+ #panel select{font-size:16px}
+ .dock button{touch-action:manipulation}
+}
+@media(prefers-reduced-motion:no-preference){
+ #panel :is(button,summary),.toolbar button,.dock button{transition:background-color .14s,border-color .14s,color .14s}
+ #panel section:not(.folded)>:not(h3){animation:controls-in .14s ease-out}
+ @keyframes controls-in{from{opacity:.65}to{opacity:1}}
+}
+@media(prefers-contrast:more){.glass,aside#inspector.glass,#view-picker.glass,dialog,.readout{background:#191919;border-color:white}}

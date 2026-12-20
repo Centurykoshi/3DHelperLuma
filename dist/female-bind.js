@@ -73,18 +73,19 @@ function refreshNormals(g,p){
  attr.needsUpdate=true
 }
 
-// Limit isolated spikes where a shoulder or hip spans rapidly rotating anchors.
+// Limit isolated spikes where a bending joint spans rapidly rotating anchors.
 function jointGuard(g,a){
  const idx=g.index.array,edges=[],limits=[]
  for(let i=0;i<idx.length;i++){
   const j=idx[i]*3,k=idx[i%3===2?i-2:i+1]*3,y=a[j+1]
-  if(j>=k||!((y>.68&&y<.84&&Math.abs(a[j])>.055)||(y>.41&&y<.54&&Math.abs(a[j])<.12)))continue
+  const hinge=(y>.57&&y<.69&&Math.abs(a[j])>.115)||(y>.2&&y<.34)
+  if(j>=k||!(hinge||(y>.68&&y<.84&&Math.abs(a[j])>.055)||(y>.41&&y<.54&&Math.abs(a[j])<.12)))continue
   edges.push(j,k)
-  limits.push((.0002+1.45*Math.hypot(a[j]-a[k],a[j+1]-a[k+1],a[j+2]-a[k+2]))**2)
+  limits.push((.0002+(hinge?1.4:1.45)*Math.hypot(a[j]-a[k],a[j+1]-a[k+1],a[j+2]-a[k+2]))**2)
  }
  const pairs=new Uint32Array(edges),max=new Float32Array(limits)
  return p=>{
-  for(let pass=0;pass<5;pass++){
+  for(let pass=0;pass<9;pass++){
    let changed=false
    for(let i=0;i<max.length;i++){
     const j=pairs[i*2],k=pairs[i*2+1],x=p[j]-p[k],y=p[j+1]-p[k+1],z=p[j+2]-p[k+2]

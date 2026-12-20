@@ -3,11 +3,11 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#2c282e">
+<meta name="theme-color" content="#202329">
 <title>Model Helper Luma</title>
 <meta name="application-name" content="Model Helper Luma">
 <meta property="og:title" content="Model Helper Luma">
-<link rel="stylesheet" href="./atelier.css?v=36-floating-desktop-controls">
+<link rel="stylesheet" href="./atelier.css?v=41-polish">
 </head>
 <body>
 <svg xmlns="http://www.w3.org/2000/svg" class="symbols" aria-hidden="true" focusable="false"><defs>
@@ -34,12 +34,13 @@
  <canvas aria-label="3D study canvas"></canvas><img id="reference" alt="" hidden>
  <svg id="beam" hidden aria-hidden="true"></svg><button hidden class="lamp" id="lamp" aria-label="Drag light" title="Drag to aim light"></button>
  <svg id="bones" aria-hidden="true"></svg><div id="pins"></div>
- <div id="muscle-readout" class="readout muscle-readout" role="status" aria-live="polite" hidden></div>
+ <span id="leader" hidden aria-hidden="true"></span><div id="muscle-readout" class="readout muscle-readout" role="status" aria-live="polite" hidden></div>
  <div id="bearing" class="readout" hidden></div><span id="hint" class="readout" hidden></span>
  <div id="status" role="status">Preparing studio…</div>
 </main>
 <nav id="tabs" class="dock glass" aria-label="Workspace tools">
  <button data-tool="Pose" aria-controls="inspector" aria-expanded="false"><svg aria-hidden="true"><use href="#i-pose"/></svg>Pose</button>
+ <button data-tool="Asaro" title="Asaro Head" aria-label="Asaro Head" aria-controls="inspector" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 4 6-2 6 2 2 6-2 7-4 5h-4l-4-5-2-7Z M4 10l5-2 3 2 3-2 5 2M12 10l-2 4 4 1M9 17h6M6 4l3 4M18 4l-3 4"/></svg>Asaro</button>
  <button data-tool="Lights" aria-controls="inspector" aria-expanded="false"><svg aria-hidden="true"><use href="#i-light"/></svg>Lights</button>
  <button data-tool="Studio" aria-controls="inspector" aria-expanded="false"><svg aria-hidden="true"><use href="#i-studio"/></svg>Studio</button>
  <button data-tool="Cloth" aria-controls="inspector" aria-expanded="false"><svg aria-hidden="true"><use href="#i-cloth"/></svg>Cloth</button>
@@ -49,5 +50,6 @@
  <div id="panel"></div>
 </aside>
 <dialog id="export" aria-labelledby="export-title"><div class="dialog-head"><h2 id="export-title">Export PNG</h2><button class="icon-button" id="close" aria-label="Close export" title="Close export"><svg aria-hidden="true"><use href="#i-close"/></svg></button></div><img id="out" alt="Rendered reference"><div class="row"><a id="dl">Download PNG</a><button id="share">Share</button></div><small>On mobile, you can also press and hold the image to save it.</small></dialog>
-<script type="module" src="./app.js?v=59-female-pose"></script>
+<script type="module" src="./ui.js?v=30"></script>
+<script type="module" src="./app.js?v=36-arm-profile"></script>
 </body></html>

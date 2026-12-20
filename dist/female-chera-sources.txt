@@ -44,3 +44,9 @@ This is a surface drawing reference, not a medically validated atlas.
 Pose update: both sides now follow the female surface through an interpolated
 volume lattice, with stretch limits around the shoulder and hip. This is
 a visual approximation of motion, not simulated muscle contraction.
+
+Male adaptation and female tissue layer
+The male muscle atlas is an adaptation of the same CheRa volumes fitted to
+Luma's male body using corresponding rest vertices and a separate pose lattice.
+Names and placements are approximate. The female soft-tissue overlay follows
+the native outer surface and illustrates contour only, without internal glands.

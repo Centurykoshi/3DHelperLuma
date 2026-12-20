@@ -1,3 +1,4 @@
+import {personMask} from './silhouette.js'
 let pending
 async function start(){
  const {PoseLandmarker}=await import('./vision/vision.js')
@@ -23,7 +24,7 @@ function frame(img,pad,mirror,flat){
 }
 function unpack(points,world,flip,u,v){
  let result=[],screen=[]
- for(let i of [...ids,0,2,5,7,8,17,18,19,20,21,22,31,32]){
+ for(let i of [...ids,0,2,5,7,8,17,18,19,20,21,22,29,30,31,32]){
   let j=flip&&i!==0?(i==2||i==5?7-i:i+(i%2?1:-1)):i,b=points[j],a=world?.[j];if(!b)continue;let visibility=b.visibility??1
   screen[i]={x:(b.x-.5)*u*(flip?-1:1),y:(b.y-.5)*v,z:0,visibility}
   result[i]=a?{x:a.x*(flip?-1:1),y:a.y,z:a.z,visibility}:screen[i]
@@ -34,7 +35,7 @@ function unpack(points,world,flip,u,v){
 function consensus(candidates){
  if(!candidates.length)throw Error('No pose detected. Try a clearer photo showing the torso.')
  let p=[],screen=[]
- for(let i of [...ids,0,2,5,7,8,17,18,19,20,21,22,31,32]){
+ for(let i of [...ids,0,2,5,7,8,17,18,19,20,21,22,29,30,31,32]){
   const valid=candidates.filter(c=>c.image[i]&&Number.isFinite(c.image[i].x))
   if(!valid.length)continue
   let best=-1,winner
@@ -69,7 +70,7 @@ function edges(mask,w,h){
 }
 
 export async function detect(img,progress=()=>{}){
- let passes=[],engine,contour=null
+ let passes=[],engine,contour=null,maskData=null
  try{
   engine=await (pending??=start().catch(e=>{pending=null;throw e}))
   let attempt=0;for(let [pad,flip] of [[0,false],[.17,false],[.04,true],[0,true],[.12,true],[.07,false]]){
@@ -77,12 +78,16 @@ export async function detect(img,progress=()=>{}){
    await new Promise(r=>setTimeout(r,12))
    let {c,u,v}=frame(img,pad,flip,false),a=engine.detect(c)
    if(a.segmentationMasks?.length){
-    try{let mask=a.segmentationMasks[0];if(attempt===1)contour=edges(mask.getAsFloat32Array(),mask.width,mask.height)}
+    try{let mask=a.segmentationMasks[0];if(attempt===1&&a.worldLandmarks?.length){
+     const data=mask.getAsFloat32Array()
+     contour=edges(data,mask.width,mask.height)
+     maskData=personMask(data,mask.width,mask.height)
+    }}
     catch(e){console.warn('Outline unavailable',e)}finally{a.segmentationMasks.forEach(m=>m.close())}
    }
    if(a.worldLandmarks?.length)passes.push(unpack(a.landmarks[0],a.worldLandmarks[0],flip,u,v))
   }
-  if(passes.length&&Math.max(...passes.map(a=>ids.reduce((n,i)=>n+a[i].visibility,0)))>2.6){let p=consensus(passes);p.contour=contour;return p}
+  if(passes.length&&Math.max(...passes.map(a=>ids.reduce((n,i)=>n+a[i].visibility,0)))>2.6){let p=consensus(passes);p.contour=contour;p.mask=maskData;return p}
  }catch(error){console.warn(error);try{engine?.close()}catch{}pending=null}
  passes=[]
  const model=await(alternate??=build().catch(e=>{alternate=null;throw e}))
@@ -95,7 +100,7 @@ export async function detect(img,progress=()=>{}){
   if(rows.filter(a=>a[2]>.24).length<5)continue
   let pts=[]
   for(let i=5;i<=16;i++){let [y,x,visibility]=rows[i];pts[i<11?i+6:i+12]={x,y,visibility}}
-  for(let [i,id] of [[0,0],[1,5],[2,2],[3,7],[4,8]]){let [y,x,visibility]=rows[i];pts[id]={x,y,visibility}}
+  for(let [i,id] of [[0,0],[1,2],[2,5],[3,7],[4,8]]){let [y,x,visibility]=rows[i];pts[id]={x,y,visibility}}
   passes.push(unpack(pts,null,flip,u,v))
  }
  return consensus(passes)
@@ -165,21 +170,37 @@ async function createFace(){
 export async function detectFace(img,p){
  try{
   const detector=await(faceEngine??=createFace().catch(e=>{faceEngine=null;throw e}))
-  const {c,u,v}=frame(img,0,false,false),result=detector.detect(c)
-  const landmarks=result.faceLandmarks?.[0]
-  if(!landmarks)return
-  const pts={}
-  for(let k of [1,10,33,263,61,291,152,234,454]){
-   const b=landmarks[k];pts[k]=[(b.x-.5)*u,(b.y-.5)*v]
+  // Full-length references often leave the face too small for a whole-frame
+  // detection. Try a native-resolution crop around the predicted nose first.
+  const q=p.image,nose=q[0],size=Math.max(img.width,img.height)
+  const distance=(a,b)=>q[a]&&q[b]?Math.hypot(q[a].x-q[b].x,q[a].y-q[b].y):0
+  const radius=clampSize(Math.max(distance(2,5)*7,distance(7,8)*3,distance(11,12)*1.15))
+  function clampSize(n){return Math.min(.8,Math.max(.14,n))}
+  const frames=[]
+  if(nose?.visibility>.3&&radius<.76){
+   const c=document.createElement('canvas');c.width=c.height=512
+   const ctx=c.getContext('2d'),side=radius*size
+   ctx.fillStyle='#888';ctx.fillRect(0,0,512,512)
+   ctx.drawImage(img,img.width/2+nose.x*size-side/2,img.height/2+nose.y*size-side/2,side,side,0,0,512,512)
+   frames.push({c,u:radius,v:radius,x:nose.x,y:nose.y})
   }
-  const nose=p.image[0]
-  if(nose&&Math.hypot(pts[1][0]-nose.x,pts[1][1]-nose.y)>.135)return
-  const m=result.facialTransformationMatrixes?.[0]?.data
-  let matrix=null
-  if(m?.length===16){
-   const col=Math.abs(m[14])>Math.abs(m[11])
-   matrix=Array.from({length:3},(_,i)=>Array.from({length:3},(_,j)=>m[col?4*j+i:4*i+j]))
+  frames.push(frame(img,0,false,false))
+  for(const {c,u,v,x=0,y=0} of frames){
+   const result=detector.detect(c),landmarks=result.faceLandmarks?.[0]
+   if(!landmarks)continue
+   const pts={}
+   for(let k of [1,10,33,263,61,291,152,234,454]){
+    const b=landmarks[k];pts[k]=[(b.x-.5)*u+x,(b.y-.5)*v+y]
+   }
+   if(nose?.visibility>.3&&Math.hypot(pts[1][0]-nose.x,pts[1][1]-nose.y)>Math.min(.135,.32*radius))continue
+   const m=result.facialTransformationMatrixes?.[0]?.data
+   let matrix=null
+   if(m?.length===16&&Array.from(m).every(Number.isFinite)){
+    const col=Math.abs(m[14])>Math.abs(m[11])
+    matrix=Array.from({length:3},(_,i)=>Array.from({length:3},(_,j)=>m[col?4*j+i:4*i+j]))
+   }
+   p.face={pts,matrix}
+   return
   }
-  p.face={pts,matrix}
  }catch(e){console.warn('Using pose landmarks for head orientation',e)}
 }

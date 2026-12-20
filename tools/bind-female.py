@@ -2,17 +2,21 @@
 import numpy as np,json
 from scipy.spatial import cKDTree
 from itertools import product
-from pathlib import Path
+import sys
+# For the male adaptation run node ../tools/transfer-male.mjs first, then
+# python ../tools/bind-female.py male. Both use the same component manifest.
+figure=sys.argv[1] if len(sys.argv)>1 else 'female'
+assert figure in ('male','female')
 def load():
-    with open('female-atlas.bin','rb') as file:
+    with open(figure+'-atlas.bin','rb') as file:
         for *_,n,t in json.load(open('female-atlas.json')):
             p=np.fromfile(file,'<f',3*n).reshape(-1,3)
             file.seek(6*t+2*(t%2),1)
             yield p
             yield p*[-1,1,1]
-a=np.fromfile('female.fast','<u4')
+a=np.fromfile(figure+'.fast','<u4')
 ids=a[1:a[0]+1]
-body=np.fromfile('female.body','<f',169362*5,offset=4).reshape(-1,5)[ids]
+body=np.fromfile(figure+'.body','<f',169362*5,offset=4).reshape(-1,5)[ids]
 # Keep opposite thighs, inner arms and ribs independent across narrow gaps.
 def zone(v):
     x,y,z=v.T
@@ -81,7 +85,7 @@ for group in np.unique(nodes[:,3]):
         coeff=np.linalg.solve(cov+np.eye(3)*.009,center[:,:,None])
         w*=1-(Y@coeff)[:,:,0]
         I[rows]=ii;W[rows]=w
-with open('female-bind.bin','wb') as out:
+with open(figure+'-bind.bin','wb') as out:
     np.array([n,K,len(ids),len(cells),len(v),scale],'<u4').tofile(out)
     ids.tofile(out);W.tofile(out);I.tofile(out)
     map8.astype('<u2').tofile(out);cell.astype('<u2').tofile(out)

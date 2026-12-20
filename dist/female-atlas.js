@@ -1,8 +1,8 @@
 // CheRa, CC BY 4.0. See female-chera-sources.txt for fit and mirror details.
-export async function loadAtlas(info){
+export async function loadAtlas(info,figure="female"){
  const [manifest,data]=await Promise.all(['json','bin'].map(async ext=>{
-  const response=await fetch('./female-atlas.'+ext+'?v=1')
-  if(!response.ok)throw Error('Female rest study unavailable')
+  const response=await fetch('./'+(ext==='json'?'female':figure)+'-atlas.'+ext+'?v=1')
+  if(!response.ok)throw Error('Anatomy study unavailable')
   return ext==='json'?response.json():response.arrayBuffer()
  }))
  let offset=0
