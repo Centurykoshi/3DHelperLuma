@@ -71,7 +71,7 @@ panel.addEventListener('click', event => {
  if (button.textContent === 'Saved') jump('book')
 }, true)
 panel.addEventListener('change', event => {
- if (event.target.type === 'file' && event.target.files.length) pendingJump = 'upload'
+ if (event.target.type === 'file' && event.target.accept.includes('image') && event.target.files.length) pendingJump = 'upload'
 }, true)
 new MutationObserver(arrange).observe(panel, {childList:true})
 arrange()

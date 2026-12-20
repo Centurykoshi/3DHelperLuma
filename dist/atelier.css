@@ -352,3 +352,39 @@ main #muscle-readout.muscle-readout{
  @keyframes controls-in{from{opacity:.65}to{opacity:1}}
 }
 @media(prefers-contrast:more){.glass,aside#inspector.glass,#view-picker.glass,dialog,.readout{background:#191919;border-color:white}}
+
+/* Experimental workspace shares the studio dock. */
+#lab-hud{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:2}
+.lab-open main :is(#leader,#reference,#muscle-readout,#hint,#bearing){display:none!important}
+.lab-open #panel :is(select,input){min-width:0;max-width:100%}
+@media(min-width:701px) and (min-height:480px){
+ .dock{max-height:calc(100dvh - 104px);overflow-y:auto}
+}
+
+.lab-ends,.lab-pick{display:flex;align-items:center;justify-content:space-between;gap:8px;color:var(--muted);font-size:.825rem}
+.lab-ends{margin-top:-6px}
+.lab-pick button{flex:none}
+
+.dock button{flex-shrink:0}
+.lab-pick{padding-block:4px}
+@media(min-width:701px) and (min-height:480px){
+ .dock,.panel-open .dock{width:108px;gap:4px;scrollbar-width:thin}
+ .dock button{width:100%;padding-inline:3px;font-size:12px;min-height:clamp(44px,7.3dvh,58px)}
+}
+@media(max-width:700px),(max-height:479px){
+ .dock,.panel-open .dock{overflow-x:auto;justify-content:flex-start;scrollbar-width:thin;max-width:calc(100vw - 2 * var(--edge))}
+ .dock button{flex:1 0 auto;min-width:54px;padding-inline:7px}
+}
+
+#panel #import-model,.inspector-head #reset{
+ background:linear-gradient(150deg,#e5c8cf,#c58f9d);
+ color:#321d25;border:1px solid #ead1d8;font-weight:650;
+ box-shadow:inset 0 1px 0 #ffffff75,0 2px 7px #52102b20;
+}
+#panel #import-model::before{content:'＋';margin-right:6px}
+@media(hover:hover){
+ #panel #import-model:enabled:hover,.inspector-head #reset:hover{
+  background:linear-gradient(150deg,#edd8de,#d6a8b4);border-color:#f2e3e8;
+ }
+}
+#panel #import-model:enabled:active,.inspector-head #reset:active{background:#bf8b98}

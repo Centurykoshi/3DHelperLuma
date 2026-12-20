@@ -7,7 +7,7 @@
 <title>Model Helper Luma</title>
 <meta name="application-name" content="Model Helper Luma">
 <meta property="og:title" content="Model Helper Luma">
-<link rel="stylesheet" href="./atelier.css?v=41-polish">
+<link rel="stylesheet" href="./atelier.css?v=47-dusty-rose">
 </head>
 <body>
 <svg xmlns="http://www.w3.org/2000/svg" class="symbols" aria-hidden="true" focusable="false"><defs>
@@ -41,15 +41,17 @@
 <nav id="tabs" class="dock glass" aria-label="Workspace tools">
  <button data-tool="Pose" aria-controls="inspector" aria-expanded="false"><svg aria-hidden="true"><use href="#i-pose"/></svg>Pose</button>
  <button data-tool="Asaro" title="Asaro Head" aria-label="Asaro Head" aria-controls="inspector" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 4 6-2 6 2 2 6-2 7-4 5h-4l-4-5-2-7Z M4 10l5-2 3 2 3-2 5 2M12 10l-2 4 4 1M9 17h6M6 4l3 4M18 4l-3 4"/></svg>Asaro</button>
+ <button data-tool="Expression" aria-controls="inspector" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M4 10C4 4 7.5 2 12 2s8 2 8 8c0 6-4.6 12-8 12S4 16 4 10ZM7.5 9l2.5-.5m4 0 2.5.5M9 15q3 3.5 6 0"/><path d="M9 11h.1M15 11h.1"/></svg>Expression</button>
  <button data-tool="Lights" aria-controls="inspector" aria-expanded="false"><svg aria-hidden="true"><use href="#i-light"/></svg>Lights</button>
  <button data-tool="Studio" aria-controls="inspector" aria-expanded="false"><svg aria-hidden="true"><use href="#i-studio"/></svg>Studio</button>
  <button data-tool="Cloth" aria-controls="inspector" aria-expanded="false"><svg aria-hidden="true"><use href="#i-cloth"/></svg>Cloth</button>
+ <button data-tool="Experimental" title="Experimental" aria-label="Experimental" aria-controls="inspector" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3h6M10 3v6L4 18q-1.5 3 2 3h12q3.5 0 2-3l-6-9V3M7 14h10"/><circle cx="11" cy="17" r=".65"/></svg>Experimental</button>
 </nav>
 <aside id="inspector" class="glass" aria-labelledby="tool-title" hidden>
  <div class="inspector-head"><h2 id="tool-title">Pose</h2><button id="reset" title="Reset pose to rest">Reset pose</button><button class="icon-button" id="dismiss" title="Close panel" aria-label="Close panel"><svg aria-hidden="true"><use href="#i-close"/></svg></button></div>
  <div id="panel"></div>
 </aside>
 <dialog id="export" aria-labelledby="export-title"><div class="dialog-head"><h2 id="export-title">Export PNG</h2><button class="icon-button" id="close" aria-label="Close export" title="Close export"><svg aria-hidden="true"><use href="#i-close"/></svg></button></div><img id="out" alt="Rendered reference"><div class="row"><a id="dl">Download PNG</a><button id="share">Share</button></div><small>On mobile, you can also press and hold the image to save it.</small></dialog>
-<script type="module" src="./ui.js?v=30"></script>
-<script type="module" src="./app.js?v=36-arm-profile"></script>
+<script type="module" src="./ui.js?v=42"></script>
+<script type="module" src="./app.js?v=43-import"></script>
 </body></html>

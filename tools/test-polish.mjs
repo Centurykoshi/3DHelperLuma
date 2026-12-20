@@ -4,7 +4,7 @@ import fs from 'node:fs'
 const s=fs.readFileSync(new URL('../dist/app.js',import.meta.url),'utf8')
 const block=(a,b)=>s.slice(s.indexOf(a),s.indexOf(b,s.indexOf(a)))
 const run=new Function('T','assert',`
-const scene=new T.Scene(),r={shadowMap:{}},floor={material:{}},human=()=>false,shade=()=>{},planeSubject='Asaro Head',subject=planeSubject,rad=Math.PI/180
+const scene=new T.Scene(),r={shadowMap:{}},floor={material:{}},human=()=>false,figure=human,shade=()=>{},planeSubject='Asaro Head',subject=planeSubject,rad=Math.PI/180
 let bg,lights,selected
 ${block('function light(type','// The backdrop contributes')}
 for(const p of ['Studio','Dusk','Neon',...Object.keys(extraLighting)]){
