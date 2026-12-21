@@ -1,4 +1,4 @@
-import {rotationControl} from './pivot.js?v=58'
+import {rotationControl} from './pivot.js?v=62'
 import {studioReflection,lightRoom} from './reflection.js?v=52'
 import {characters} from './characters.js?v=55'
 import {loadFace,faceState,presets as expressions} from './expression.js?v=41'
@@ -1635,6 +1635,7 @@ document.addEventListener('pointerdown',e=>{if(!viewPicker.hidden&&!viewPicker.c
 document.addEventListener('keydown',e=>{
  if(e.key!=='Escape'||$('dialog[open]'))return
  if(!viewPicker.hidden){cameraMenu(false,true);e.preventDefault()}
+ else if($('#turn-tools')){rotation.close();rotationButton.focus();e.preventDefault()}
  else if(!inspector.hidden){showInspector(false,true);e.preventDefault()}
 })
 // Small adapter between the studio rig and the optional experimental workspace.
@@ -1840,9 +1841,146 @@ function correct(v,idx,side,x,y){
  v.z+=f*(t*d.delta[a+2]+(i?(1-t)*d.delta[b+2]:0))
 }
 
+// Effective joint angles are derived from the request, never accumulated
+// into the saved pose. Couple adjacent axes only near their common limit.
+function jointFrame(b,s){
+ const k=s+' ',get=name=>val(k+name)
+ const bend=clamp(get('bend'),0,135),cross=clamp(get('cross'),0,122)
+ const elbow=Math.max(1,Math.hypot(bend,cross)/140)
+ b.bend=bend/elbow;b.cross=cross/elbow
+ const wrist=clamp(get('wrist'),-65,65),side=clamp(get('side'),-48,48)
+ const limit=Math.max(1,Math.hypot(wrist/70,side/52))
+ b.flex=wrist/limit;b.side=side/limit
+ b.roll=clamp(get('roll'),-75,75)
+ const palm=clamp(get('palm'),-135,135)
+ b.palm=Math.abs(palm)<=85?palm:Math.sign(palm)*(85+25*Math.tanh((Math.abs(palm)-85)/25))
+ b.hipFlex=clamp(get('hip'),-40,120)
+ b.kneeFlex=clamp(get('knee'),0,135)
+ const outward=clamp(get('open'),-28,82),yaw=clamp(get('turnout'),-47,85)
+ const socket=Math.max(1,Math.hypot(Math.max(0,b.hipFlex)/155,outward/98,yaw/105))
+ b.abduct=outward/socket;b.turnout=yaw/socket
+ // Separate inward-moving thighs only where their paths overlap in depth.
+ // Open the hip rather than directly displacing the knee or ankle.
+ if(b.abduct<0){
+  const other=s==='L'?'R ':'L ',otherHip=clamp(val(other+'hip'),-40,120)
+  const overlap=1-smooth((Math.abs(b.hipFlex-otherHip)-4)/19)
+  const upright=smooth((Math.cos(rad*b.hipFlex)-.22)/.62)
+  const opposite=clamp(val(other+'open'),-28,82)
+  const span=2*Math.abs(b.knee.x)
+  const closing=b.abduct+opposite
+  const clearance=(span-.071)/(.233*rad)
+  const share=-b.abduct/Math.max(.001,-b.abduct-Math.min(0,opposite))
+  b.abduct+=overlap*upright*share*Math.max(0,-closing-clearance)
+ }
+ b.raise=smooth((get('lift')-32)/108)
+ b.protract=Math.sin(rad*clamp(get('reach'),-55,90))
+ b.glide=.012*b.protract-.004*b.raise
+ b.retract=.005*Math.abs(b.protract)
+ b.upper=b.shoulder.clone().sub(b.elbow).normalize()
+ b.axis=b.elbow.clone().sub(b.wrist).normalize()
+ b.foreLength=b.elbow.distanceTo(b.wrist)
+ b.femur=b.hip.clone().sub(b.knee).normalize()
+ b.squeeze=smooth((Math.hypot(b.bend,b.cross)-15)/105)
+ b.foldKnee=smooth((b.kneeFlex-30)/100)
+ b.spiral=smooth(Math.abs(b.roll)/75)
+ b.pronation=smooth(Math.abs(b.palm)/110)
+ return b
+}
+
+// Sample both arm segments against the chest, waist and pelvis in the
+// shoulder's frame. Swing the whole limb, preserving both bone lengths.
+function armContact(b,s){
+ b.checked=true
+ if(val(s+' lift')>=0&&!b.cross&&!b.bend&&!val(s+' shrug')&&!val('Twist')&&!val('Bow')&&!val('Lean'))return
+ const posed=(p,lower)=>clavicle(arm(p.clone(),b,s,1,lower),b,s,1)
+ const root=posed(b.shoulder,0),el=posed(b.elbow,0),end=posed(b.wrist,1)
+ const male=subject==='Male'
+ const local=(y,z)=>{
+  const p=torso(point(0,y,z),smooth((y-.51)/.225))
+  for(const [joint,axis,name,scale] of [[lumbar,X,'Bow',1],[lumbar,Z,'Lean',1],[lumbar,Y,'Twist',.4],[rib,X,'Arch',1],[rib,Z,'Curve',1],[rib,Y,'Twist',.6]]){
+   if(val(name))turn(p,joint,axis,-scale*val(name))
+  }
+  return p
+ }
+ const bodies=[[local(.714,.012),male?.116:.108,.101,.094],
+  [local(.61,.008),male?.102:.088,.091,.076],[local(.511,.003),.114,.086,.085]]
+ // Include the head for folded, raised arms. The skull shares the upper
+ // torso transform, so its centre is already in this local frame.
+ if(b.bend||b.cross)bodies.push([head(point(0,.923,.025)),.075,.089,.081])
+ const q=new T.Quaternion(),v=point(),force=point(),normal=point(),axis=point(),step=new T.Quaternion()
+ let total=0
+ for(let pass=0;pass<5;pass++){
+  force.set(0,0,0)
+  for(let i=2;i<=10;i++){
+   if(i<=5)v.lerpVectors(root,el,i/5)
+   else v.lerpVectors(el,end,(i-5)/5)
+   for(const [c,rx,ry,rz] of bodies){
+    const x=(v.x-c.x)/rx,y=(v.y-c.y)/ry,z=(v.z-c.z)/rz
+    const d=x*x+y*y+z*z
+    if(d>=1)continue
+    normal.set(x/rx,y/ry,z/rz)
+    if(normal.lengthSq()<1e-8)normal.set(b.a,0,0)
+    normal.normalize()
+    axis.subVectors(v,root).cross(normal)
+    force.addScaledVector(axis,(1-Math.sqrt(d))/Math.max(.005,v.distanceToSquared(root)))
+   }
+  }
+  const amount=Math.min(.09,.36-total,force.length()*.075)
+  if(amount<1e-6)break
+  step.setFromAxisAngle(force.normalize(),amount)
+  for(const p of [el,end])p.sub(root).applyQuaternion(step).add(root)
+  q.premultiply(step);total+=amount
+ }
+ if(total>0){b.contact=q;b.anchor=root;b.partial=new T.Quaternion()}
+}
+
+// Local pose-space shapes. The middle keys model the muscle belly, the
+// flanking keys taper to zero at the tendons. Work before joint rotation.
+function barrel(v,origin,axis,d,gain){
+ if(!gain)return
+ v.x+=(v.x-origin.x-axis.x*d)*gain
+ v.y+=(v.y-origin.y-axis.y*d)*gain
+ v.z+=(v.z-origin.z-axis.z*d)*gain
+}
+function armShape(v,b,w,axial){
+ const d=(v.x-b.elbow.x)*b.upper.x+(v.y-b.elbow.y)*b.upper.y+(v.z-b.elbow.z)*b.upper.z
+ const belly=smooth(1-Math.abs(d-.067)/.067)
+ const tip=smooth(1-Math.abs(d)/.031)
+ const fore=smooth(1-Math.abs(axial+.05)/.056)
+ const flex=b.squeeze
+ barrel(v,b.elbow,b.upper,d,w*(belly*(.064*flex+.024*b.spiral+.027*flex*b.spiral)+tip*.036*flex))
+ barrel(v,b.elbow,b.axis,axial,w*fore*(.034*b.pronation+.028*flex))
+ v.z+=w*belly*flex*.0027
+}
+function legShape(v,b,h){
+ const d=(v.x-b.knee.x)*b.femur.x+(v.y-b.knee.y)*b.femur.y+(v.z-b.knee.z)*b.femur.z
+ const belly=smooth(1-Math.abs(d-.088)/.081)
+ const fold=b.foldKnee,flex=smooth((b.hipFlex-35)/85)
+ barrel(v,b.knee,b.femur,d,h*(belly*(.025*fold+.032*flex*fold)+.03*fold*smooth(1-Math.abs(d)/.04)))
+ v.z+=h*belly*fold*.002
+}
+function trunkShape(v,b,x,y,z,w){
+ if(y<.523||y>.84||w>=1)return
+ const side=b.a,back=smooth((-z+.009)/.04)
+ if(y>.675&&(b.raise||b.protract)){
+  const blade=back*(1-w)*smooth(1-Math.abs(Math.abs(x)-.06)/.054)*smooth(1-Math.abs(y-.752)/.078)
+  v.x+=blade*side*(.011*b.protract-.005*b.raise)
+  v.y+=blade*(.013*b.raise+.005*b.protract)
+  v.z-=blade*(.004*b.raise+.002*b.protract)
+ }
+ if(y>.725)return
+ const waist=smooth(1-Math.abs(y-.619)/.096)*(1-w)
+ const twist=Math.abs(val('Twist'))/55
+ const compression=clamp((-x*val('Lean')+z*val('Bow'))*.14,-.46,.46)
+ // Approximate volume conservation by cancelling longitudinal shortening
+ // with transverse expansion, bounded so the compressed side cannot balloon.
+ const factor=waist*(clamp(1/Math.sqrt(1-compression)-1,-.052,.075)+.018*twist*twist)
+ v.x+=x*factor;v.z+=z*factor
+}
+
 function bind(s){
  let m=subject==='Male',a=s=='L'?1:-1
- return {a,clavicle:point(a*.018,.783,.006),shoulder:point(a*(m?.115:.103),.786,-.006),elbow:point(a*(m?.177:.153),.635,m?.004:-.015),wrist:point(a*(m?.227:.211),.51,m?.04:.02),hip:point(a*.057,.502,.002),knee:point(a*(m?.081:.067),.269,-.008),ankle:point(a*.087,.048,-.012)}
+ return jointFrame({a,clavicle:point(a*.018,.783,.006),shoulder:point(a*(m?.115:.103),.786,-.006),elbow:point(a*(m?.177:.153),.635,m?.004:-.015),wrist:point(a*(m?.227:.211),.51,m?.04:.02),hip:point(a*.057,.502,.002),knee:point(a*(m?.081:.067),.269,-.008),ankle:point(a*.087,.048,-.012)},s)
 }
 // Rest-space pivots, child to parent. Mesh and joint frames use the same transforms.
 const pelvis=point(0,.502,.002),lumbar=point(0,.565,0),rib=point(0,.687,0),cervical=point(0,.825,0)
@@ -1853,12 +1991,12 @@ function pelvic(v){
 }
 function torso(v,t=1){
  const u=smooth((t-.5)*2),l=smooth(t*1.55)
- if(u){
-  if(val('Twist'))turn(v,rib,Y,.6*u*val('Twist'))
+ if(t){
+  if(val('Twist'))turn(v,rib,Y,.6*(.55*u+.45*t)*val('Twist'))
   if(val('Curve'))turn(v,rib,Z,u*val('Curve'))
   if(val('Arch'))turn(v,rib,X,u*val('Arch'))
  }
- if(val('Twist'))turn(v,lumbar,Y,.4*l*val('Twist'))
+ if(val('Twist'))turn(v,lumbar,Y,.4*(.55*l+.45*t)*val('Twist'))
  if(val('Lean'))turn(v,lumbar,Z,l*val('Lean'))
  if(val('Bow'))turn(v,lumbar,X,l*val('Bow'))
  return v
@@ -1866,22 +2004,23 @@ function torso(v,t=1){
 function clavicle(v,B,s,w){
  const t=val(s+' shrug')
  if(t&&w)turn(v,B.clavicle,Z,B.a*w*t)
+ v.x-=B.a*w*B.retract;v.z+=B.glide*w
+ if(B.contact&&w)v.sub(B.anchor).applyQuaternion(w>=1?B.contact:B.partial.identity().slerp(B.contact,w)).add(B.anchor)
  return v
 }
 function arm(v,B,s,w=1,el=1,wr=0,tw=0){
+ if(!B.checked)armContact(B,s)
  let k=s+' ',a=B.a
- if(wr&&val(k+'wrist'))turn(v,B.wrist,X,-wr*val(k+'wrist'))
- if(wr&&val(k+'side'))turn(v,B.wrist,Z,a*wr*val(k+'side'))
- if(tw&&val(k+'palm')){
-  if(!B.axis)B.axis=B.elbow.clone().sub(B.wrist).normalize()
-  turn(v,B.wrist,B.axis,a*tw*val(k+'palm'))
+ if(wr&&B.flex)turn(v,B.wrist,X,-wr*B.flex)
+ if(wr&&B.side)turn(v,B.wrist,Z,a*wr*B.side)
+ if(tw&&B.palm){
+  turn(v,B.wrist,B.axis,a*tw*B.palm)
  }
- if(el&&val(k+'cross'))turn(v,B.elbow,Z,-a*el*val(k+'cross'))
- if(el&&val(k+'bend'))turn(v,B.elbow,X,-el*val(k+'bend'))
- if(val(k+'roll')){
-  if(!B.upper)B.upper=B.shoulder.clone().sub(B.elbow).normalize()
+ if(el&&B.cross)turn(v,B.elbow,Z,-a*el*B.cross)
+ if(el&&B.bend)turn(v,B.elbow,X,-el*B.bend)
+ if(B.roll){
   const along=(B.shoulder.x-v.x)*B.upper.x+(B.shoulder.y-v.y)*B.upper.y+(B.shoulder.z-v.z)*B.upper.z
-  turn(v,B.shoulder,B.upper,a*w*val(k+'roll')*Math.max(el,smooth((along+.018)/.125)))
+  turn(v,B.shoulder,B.upper,a*w*B.roll*Math.max(el,smooth((along+.012)/.16)))
  }
  if(val(k+'reach'))turn(v,B.shoulder,X,-w*val(k+'reach'))
  if(val(k+'lift'))turn(v,B.shoulder,Z,a*w*val(k+'lift'))
@@ -1920,15 +2059,14 @@ function adjustLeg(v,region,i,deg,knee){
 function leg(v,B,s,w=1,k=1,f=0,index=-1){
  if(f&&val(s+' toe turn'))turn(v,B.ankle,Y,B.a*f*val(s+' toe turn'))
  if(f&&val(s+' ankle'))turn(v,B.ankle,X,f*val(s+' ankle'))
- if(k&&val(s+' knee'))turn(v,B.knee,X,k*val(s+' knee'))
- if(index>=0&&val(s+' knee'))adjustLeg(v,legData[subject].knee,index,val(s+' knee'),true)
- if(val(s+' turnout')){
-  if(!B.femur)B.femur=B.hip.clone().sub(B.knee).normalize()
-  turn(v,B.hip,B.femur,B.a*w*val(s+' turnout'))
+ if(k&&B.kneeFlex)turn(v,B.knee,X,k*B.kneeFlex)
+ if(index>=0&&B.kneeFlex)adjustLeg(v,legData[subject].knee,index,B.kneeFlex,true)
+ if(B.turnout){
+  turn(v,B.hip,B.femur,B.a*w*B.turnout)
  }
- if(val(s+' hip'))turn(v,B.hip,X,-w*val(s+' hip'))
- if(index>=0&&val(s+' hip'))adjustLeg(v,legData[subject].hip,index,val(s+' hip'),false)
- if(val(s+' open'))turn(v,B.hip,Z,B.a*w*val(s+' open'))
+ if(B.hipFlex)turn(v,B.hip,X,-w*B.hipFlex)
+ if(index>=0&&B.hipFlex)adjustLeg(v,legData[subject].hip,index,B.hipFlex,false)
+ if(B.abduct)turn(v,B.hip,Z,B.a*w*B.abduct)
  return v
 }
 function head(v,t=1){
@@ -2211,11 +2349,13 @@ for(let j=0;j<p.length;){let k=(indices?indices[j/3]:j/3)*(isDetail?8:5)
  let s=x>0?'L':'R',b=x>0?A:B,w=base[k+3]
  if(w>0){
  // Use distances along each limb rather than world height for articulated joints.
- if(!b.axis)b.axis=b.elbow.clone().sub(b.wrist).normalize()
  const axial=(x-b.elbow.x)*b.axis.x+(y-b.elbow.y)*b.axis.y+(z-b.elbow.z)*b.axis.z
  const wrist=(x-b.wrist.x)*b.axis.x+(y-b.wrist.y)*b.axis.y+(z-b.wrist.z)*b.axis.z
- arm(v,b,s,w,w*smooth((.035-axial)/.07),w*smooth((.022-wrist)/.044),w*smooth((.118-wrist)/.124))
+ if(b.squeeze||b.pronation||b.spiral)armShape(v,b,w,axial)
+ const twistWeight=clamp(-axial/b.foreLength)
+ arm(v,b,s,w,w*smooth((.035-axial)/.07),w*smooth((.022-wrist)/.044),w*(.65*twistWeight+.35*smooth(twistWeight)))
  }
+ trunkShape(v,b,x,y,z,w)
  correct(v,k/5,s,x,y)
  // Keep the ribcage attached to the spine, blending into the deltoid near the armpit.
  if(w<.45&&y>.58&&y<.81){
@@ -2295,6 +2435,7 @@ for(let j=0;j<p.length;){let k=(indices?indices[j/3]:j/3)*(isDetail?8:5)
  }
  if(y<.599&&w<.99){
   const h=legData[subject].weight[k/5],weight=thighWeight(x,y,z,h,b)
+  if(b.foldKnee&&h>0&&y>.22)legShape(v,b,h)
   leg(v,b,s,weight,smooth((.317-y)/.1),smooth((.073-y)/.04),k/5)
   shapeThighSection(v,x,y,z,h,b)
  }
@@ -2361,17 +2502,18 @@ function controls(j){
 const layer=$('#pins'),main=$('main'),ray=new T.Raycaster()
 let dots={},drag=null
 const bones=$('#bones')
-const rotation=rotationControl(scene,layer,()=>{dirty=true;r.shadowMap.needsUpdate=true},section=>{
- if(tab!=='Pose'&&tab!=='Studio'){tab='Studio';ui()}
+const rotation=rotationControl(scene,$('#rotation-slot'),()=>{dirty=true;r.shadowMap.needsUpdate=true},section=>{
  cameraMenu(false)
  showInspector(true)
  panel.prepend(section)
  inspector.scrollTop=0
 })
+const rotationButton=$('#rotate-model')
 function screen(v){let p=v.clone().applyMatrix4(rotation.group.matrixWorld).project(cam);return {x:(1+p.x)*canvas.clientWidth/2,y:(1-p.y)*canvas.clientHeight/2}}
 function markers(){
  const active=tab=='Pose'&&handles&&!poseEditBlocked(),ps=active?viewportPositions():{}
- rotation.update(cam,ready===subject&&!!model&&!poseEditBlocked()&&(tab==='Studio'||tab==='Asaro'||tab==='Expression'||(tab==='Pose'&&handles)),floor,Object.values(ps).map(screen))
+ rotation.update(tab!=='Lights',floor)
+ rotationButton.disabled=ready!==subject||!model||poseEditBlocked()
  if(active&&ps.Chest){
  let pairs=[['Head','Chest'],['Chest','Waist'],['Waist','Pelvis']]
  for(let side of ['L ','R '])for(let line of [['Chest',side+'shoulder',side+'elbow',side+'hand'],['Pelvis',side+'hip',side+'knee',side+'foot']])for(let i=1;i<line.length;i++)pairs.push([line[i-1],line[i]])
@@ -2534,9 +2676,9 @@ function solve(x,y){
   branchWeight=keepHand?smooth((Math.abs(viewDirection.z)-.28)/.43):0
  // A roll setting can stay fixed while the palm spins through a different
  // elbow branch. Compare a palm-width axis after removing forearm swing.
- const s=prefix[0],wristRig=keepHand?bind(s):null,m=subject==='Male';
+ const s=prefix[0],m=subject==='Male';
  const palmFrame=p=>{
-  const a=wristRig.a,z=m?.063:.044,x=m?.247:.238,
+  const wristRig=bind(s),a=wristRig.a,z=m?.063:.044,x=m?.247:.238,
    skin=(xx,y,zz)=>pelvic(torso(clavicle(arm(point(a*xx,y,zz),wristRig,s,1,1,1,1),wristRig,s,1))),
    axis=p[joint].clone().sub(p[mid]).normalize(),
    side=skin(x+.012,.462,z+.020).sub(skin(x-.010,.472,z-.018));
@@ -2786,7 +2928,7 @@ function resetHeader(){
 }
 $('#reset').onclick=()=>{
  if(ready!==subject||poseEditBlocked())return
- if(['Pose','Studio','Asaro','Expression'].includes(tab))rotation.reset()
+ if(tab!=='Lights')rotation.reset()
  if(tab==='Perspective'){
   if(!lab?.reset())return
  }else if(tab==='Studio'){
@@ -2863,7 +3005,7 @@ function classify(p){
 // Compare knuckle direction and palm width to the detected hand in the photo.
 function orientHands(p){
  for(let i=0;i<2;i++){
-  const s=i?'R':'L',k=s+' ',B=bind(s),a=B.a,hand=p.hands?.[i],q=p.image
+  const s=i?'R':'L',k=s+' ',a=s==='L'?1:-1,hand=p.hands?.[i],q=p.image
   const wrist=hand?.[0]||q[15+i],index=hand?.[5]||q[19+i],little=hand?.[17]||q[17+i]
   if(!index||!wrist||Math.abs(wrist.x)>Math.min(1,p.aspect)/2||Math.abs(wrist.y)>Math.min(1,1/p.aspect)/2||(!hand&&(wrist.visibility<.36||index.visibility<.35)))continue
   const paired=little&&(hand||little.visibility>.35)
@@ -2874,13 +3016,13 @@ function orientHands(p){
   const cross=paired?point(index.x-little.x,index.y-little.y,0).multiplyScalar(1/size):null
   let male=subject==='Male'
   function projected(x,y,z){
-   let v=point(a*x,y,z)
+   let B=bind(s),v=point(a*x,y,z)
    arm(v,B,s,1,1,1,1);clavicle(v,B,s,1);torso(v);pelvic(v)
    v.y-=.5;v.applyAxisAngle(Y,-angles.Yaw*rad).applyAxisAngle(X,angles.Camera*rad)
    const f=angles.D/(angles.D-v.z)
    return point(v.x*f,-v.y*f,-v.z)
   }
-  const pivot=projected(Math.abs(B.wrist.x),B.wrist.y,B.wrist.z)
+  const origin=bind(s).wrist,pivot=projected(Math.abs(origin.x),origin.y,origin.z)
   const loss=()=>{
    let z=male?.063:.044,x=male?.247:.238
    let m=projected(x,.463,z).sub(pivot),len=Math.max(.002,Math.hypot(m.x,m.y))

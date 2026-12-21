@@ -5,8 +5,58 @@ const inspector = document.querySelector('#inspector')
 const title = document.querySelector('#tool-title')
 const expanded = new Map()
 const folded = new Set(['Anatomy', 'Ribcage', 'Fine adjustments', 'Quick poses',
- 'Saved on this device', 'Environment', 'Camera', 'Folds'])
+ 'Saved on this device', 'Environment', 'Camera', 'Folds', 'Fabric', 'Head angle', 'Additional figures'])
 let previousPhoto = '', pendingJump = '', fittedPhoto = ''
+
+const toggle = document.querySelector('#section-toggle')
+const list = document.querySelector('#section-list')
+let previousScroll = 0
+function closeList(restore=true) {
+ if (list.hidden) return
+ list.hidden = true
+ panel.hidden = false
+ toggle.setAttribute('aria-expanded','false')
+ if (restore) inspector.scrollTop = previousScroll
+}
+function updateList() {
+ closeList(false)
+ const groups = [...panel.querySelectorAll(':scope > section[data-group]')]
+ toggle.disabled = groups.length < 2
+ toggle.title = toggle.disabled ? title.textContent : 'Jump to section'
+ toggle.setAttribute('aria-label', toggle.disabled ? title.textContent : title.textContent + ' · Jump to section')
+ list.replaceChildren()
+ for (const section of groups) {
+  const item = document.createElement('button')
+  item.textContent = section.dataset.label
+  item.onclick = () => {
+   closeList(false)
+   expanded.set(section.dataset.group, true)
+   disclose(section,true)
+   section.querySelector('.disclosure').focus({preventScroll:true})
+   section.scrollIntoView({block:'start'})
+  }
+  list.append(item)
+ }
+}
+toggle.onclick = () => {
+ if (!list.hidden) return closeList()
+ previousScroll = inspector.scrollTop
+ panel.hidden = true
+ list.hidden = false
+ toggle.setAttribute('aria-expanded','true')
+ inspector.scrollTop = 0
+ list.querySelector('button')?.focus({preventScroll:true})
+}
+document.addEventListener('keydown',event=>{
+ if (event.key!=='Escape' || list.hidden || inspector.hidden) return
+ event.preventDefault()
+ event.stopPropagation()
+ closeList()
+ toggle.focus({preventScroll:true})
+},true)
+document.addEventListener('click',event=>{
+ if (!list.hidden && !list.contains(event.target) && !toggle.contains(event.target)) closeList()
+},true)
 
 function disclose(section, open) {
  section.classList.toggle('folded', !open)
@@ -31,6 +81,7 @@ function arrange() {
   const label = heading.textContent
   const key = title.textContent + '/' + label
   section.dataset.group = key
+  section.dataset.label = label
   const button = document.createElement('button')
   button.className = 'disclosure'
   button.textContent = label
@@ -53,6 +104,7 @@ function arrange() {
    disclose(section, next)
   }
  }
+ updateList()
  if (newPhoto && title.textContent === 'Pose') pendingJump = 'upload'
  if (!photo) fittedPhoto = ''
  if (photo && fittedPhoto !== photo && panel.querySelector('#reference-fit')) {

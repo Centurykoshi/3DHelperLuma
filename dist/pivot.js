@@ -1,6 +1,6 @@
 import {Group,Box3,Vector3,Matrix4,MathUtils} from './three.js'
 
-// The local rig stays untouched. Translate after rotation to keep the marker fixed.
+// The local rig stays untouched. Translate after rotation to keep the model centre fixed.
 export class ModelPivot extends Group{
  constructor(){
   super()
@@ -14,18 +14,18 @@ export class ModelPivot extends Group{
   this.inverse.copy(this.matrixWorld).invert()
  }
 }
-export function rotationControl(scene,layer,refresh,reveal){
- const group=new ModelPivot(),bounds=new Box3(),pos=new Vector3()
+export function rotationControl(scene,slot,refresh,reveal){
+ const group=new ModelPivot(),bounds=new Box3()
  scene.add(group)
  const button=document.createElement('button'),panel=document.createElement('section')
- button.id='centre-turn';button.title='Rotate whole model'
+ button.id='rotate-model';button.title='Rotate whole model'
  button.setAttribute('aria-label',button.title)
  button.setAttribute('aria-controls','turn-tools')
  button.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 10a8 8 0 1 0-2 7M20 4v6h-6"/><circle cx="12" cy="12" r="1.6"/></svg>'
  panel.id='turn-tools'
  panel.setAttribute('role','group');panel.setAttribute('aria-label',button.title)
  panel.innerHTML='<div><strong>Rotate model</strong><button type="button" aria-label="Close rotation">×</button></div>'
- layer.append(button)
+ slot.append(button)
  let model,version,rotated=false,ground
  const open=show=>{
   if(show)reveal(panel)
@@ -62,7 +62,7 @@ export function rotationControl(scene,layer,refresh,reveal){
   group.clear();model=next;group.add(model);ground=undefined
   reset();open(false)
  }
- function update(camera,visible,floor,occupied){
+ function update(visible,floor){
   button.hidden=!visible
   if(!visible)open(false)
   if(!model)return
@@ -76,16 +76,6 @@ export function rotationControl(scene,layer,refresh,reveal){
    else if(ground!==undefined){floor.position.y=Math.min(-.004,bounds.min.y-.002);ground=undefined}
   }
   if(rotated)floor.position.y=ground
-  if(!visible)return
-  const w=layer.clientWidth,h=layer.clientHeight
-  pos.copy(group.anchor).project(camera)
-  let x=(1+pos.x)*w/2,y=(1-pos.y)*h/2
-  if(pos.z>1||pos.z< -1||x<0||x>w||y<0||y>h){button.hidden=true;open(false);return}
-  const covers=(a,b)=>occupied.some(p=>Math.hypot(a-p.x,b-p.y)<27)
-  if(covers(x,y)){
-   for(const [dx,dy] of [[34,0],[-34,0],[0,34],[0,-34],[48,0]])if(!covers(x+dx,y+dy)){x+=dx;y+=dy;break}
-  }
-  button.style.left=x+'px';button.style.top=y+'px'
  }
  return {group,attach,reset,update,close:()=>open(false)}
 }

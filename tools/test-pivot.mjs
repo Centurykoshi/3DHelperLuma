@@ -24,12 +24,16 @@ function element(){
   querySelector(){return this.control??=element()}}
 }
 globalThis.document={createElement:element}
-const layer=element(),panel=element()
-const api=rotationControl(new T.Scene(),layer,()=>{},section=>panel.append(section))
+const slot=element(),panel=element()
+const api=rotationControl(new T.Scene(),slot,()=>{},section=>panel.append(section))
 api.attach(model)
-assert.equal(layer.children.length,1)
+assert.equal(slot.children.length,1)
 assert.equal(panel.children.length,0)
-const handle=layer.children[0]
+const handle=slot.children[0]
+assert.equal(handle.id,'rotate-model')
+const floor=new T.Group()
+api.update(true,floor)
+assert.equal(handle.hidden,false)
 handle.onclick()
 const section=panel.children[0]
 assert.equal(section.children.length,4)
@@ -44,4 +48,8 @@ section.children[3].onclick()
 assert.equal(api.group.rotation.y,0)
 handle.onclick()
 assert.equal(panel.children.length,0)
+api.update(false,floor)
+assert.equal(handle.hidden,true)
+api.update(true,floor)
+assert.equal(handle.hidden,false)
 console.log('On-demand rotation controls, angle retention and reset passed')
