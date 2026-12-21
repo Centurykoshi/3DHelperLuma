@@ -97,6 +97,20 @@ const extraLighting={
   caption:'Close amber spotlight. Its light falls off quickly as you move away from the lamp.',
   build:()=>[Object.assign(light('Spot','#ffcb8d',103,47,33),{angle:42,mount:.82,penumbra:.60})]}
 }
+const maxLights=12
+function addLight(){
+ if(lights.length>=maxLights)return
+ // Fill the largest remaining angular gap so new lights stay distinct.
+ const azimuths=lights.map(d=>d.az).sort((a,b)=>a-b)
+ let gap=-1,az=0
+ for(let i=0;i<azimuths.length;i++){
+  const start=azimuths[i],span=(azimuths[i+1]??azimuths[0]+360)-start
+  if(span>gap){gap=span;az=(start+span/2+540)%360-180}
+ }
+ selected=lights.length
+ lights.push(light('Spot','#ffffff',180,az,[25,48,-15][selected%3]))
+ relight();ui()
+}
 function preset(n){
  const setup=extraLighting[n]
  lightingPreset=n
@@ -1784,8 +1798,14 @@ function ui(){
  options(['Overcast','Hard Window'],applied,preset);options(['Rim Light','Warm Lamp'],applied,preset)
  if(extraLighting[applied])el(box,'small',extraLighting[applied].caption)
  section('Light sources')
- lights.forEach((l,i)=>btn(box,(i+1)+'   /   '+l.type+(l.on?'':'   ·   Off'),()=>{selected=i;ui()},i==selected))
- if(lights.length<6)btn(box,'＋ Add light',()=>{selected=lights.length;lights.push(light('Spot','#ffffff',180,0,25));relight();ui()})
+ const bank=el(box,'div')
+ bank.style.cssText='display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px'
+ lights.forEach((l,i)=>{
+  const pick=btn(bank,(i+1)+' · '+l.type+(l.on?'':' · Off'),()=>{selected=i;ui()},i===selected)
+  pick.setAttribute('aria-pressed',String(i===selected))
+  pick.style.paddingInline='3px'
+ })
+ btn(box,lights.length===maxLights?'12 lights added':'＋ Add light · '+lights.length+' / '+maxLights,addLight).disabled=lights.length>=maxLights
  let d=lights[selected];section('Source '+(selected+1));options(['Sun','Direct','Spot','Point'],d.type,t=>setLightType(d,t))
  const targets=lab?.targets()||[]
  if(targets.length&&(sources[selected]?.isSpotLight||sources[selected]?.isPointLight)){
