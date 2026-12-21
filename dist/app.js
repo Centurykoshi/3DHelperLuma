@@ -1786,19 +1786,61 @@ try{
 }catch{}
 function writeLighting(next){
  try{localStorage.setItem(lightingKey,JSON.stringify(next))}
- catch{alert('This browser could not save lighting. Check available storage.');return}
- lightingSaves=next;ui()
+ catch{return false}
+ lightingSaves=next;return true
 }
 function lightingLibrary(){
- function save(single){
-  const name=prompt(single?'Name this light':'Name this lighting setup')?.trim()
-  if(!name)return
-  const item={name,single,items:(single?[lights[selected]]:lights).map(d=>({...d})),bg,lightingPreset,selected}
-  writeLighting([item,...lightingSaves])
+ const line=row(),region=el(box,'div','','lighting-save-slot')
+ let active=null
+ function close(restore=false){
+  if(!active)return
+  const trigger=active;active=null
+  region.replaceChildren();trigger.setAttribute('aria-expanded','false')
+  if(restore)trigger.focus()
  }
- const line=row()
- btn(line,'Save light',()=>save(true))
- btn(line,'Save setup',()=>save(false))
+ function open(single,trigger){
+  if(active===trigger){close(true);return}
+  close();active=trigger;trigger.setAttribute('aria-expanded','true')
+  const form=el(region,'form','','lighting-save-form')
+  const title=single?'Light name':'Setup name'
+  form.setAttribute('aria-label',single?'Save selected light':'Save lighting setup')
+  const label=el(form,'label',title),input=el(form,'input')
+  label.htmlFor=input.id='lighting-save-name'
+  input.type='text';input.autocomplete='off'
+  input.placeholder=single?'e.g. Warm rim light':'e.g. Sunset studio'
+  const error=el(form,'small','','lighting-save-feedback')
+  error.id='lighting-save-feedback';error.setAttribute('aria-live','polite')
+  input.setAttribute('aria-describedby',error.id)
+  const actions=el(form,'div','','row')
+  const submit=el(actions,'button','Save','active');submit.type='submit'
+  const cancel=btn(actions,'Cancel',()=>close(true));cancel.type='button'
+  form.addEventListener('keydown',e=>{
+   if(e.key==='Escape'&&!e.isComposing){e.preventDefault();e.stopPropagation();close(true)}
+  })
+  input.addEventListener('input',()=>{input.removeAttribute('aria-invalid');error.textContent=''})
+  form.addEventListener('submit',e=>{
+   e.preventDefault()
+   const name=input.value.trim()
+   if(!name){
+    error.textContent=single?'Enter a name for this light.':'Enter a name for this setup.'
+    input.setAttribute('aria-invalid','true');input.focus();return
+   }
+   const item={name,single,items:(single?[lights[selected]]:lights).map(d=>({...d})),bg,lightingPreset,selected}
+   if(!writeLighting([item,...lightingSaves])){
+    error.textContent='Could not save on this device. Check available storage and try again.'
+    input.focus();return
+   }
+   ui()
+   requestAnimationFrame(()=>panel.querySelector('[data-lighting-save="'+(single?'light':'setup')+'"]')?.focus({preventScroll:true}))
+  })
+  input.focus()
+ }
+ region.id='lighting-save-region'
+ for(const [single,label] of [[true,'Save light'],[false,'Save setup']]){
+  const trigger=btn(line,label,()=>open(single,trigger))
+  trigger.dataset.lightingSave=single?'light':'setup'
+  trigger.setAttribute('aria-controls',region.id);trigger.setAttribute('aria-expanded','false')
+ }
  if(!lightingSaves.length)return
  section('Saved lighting')
  lightingSaves.forEach((item,index)=>{
@@ -1810,7 +1852,9 @@ function lightingLibrary(){
    relight();ui()
   })
   apply.style.overflowWrap='anywhere'
-  btn(r,'Delete',()=>{if(confirm('Delete “'+item.name+'”?'))writeLighting(lightingSaves.filter((_,i)=>i!==index))}).style.flex='0'
+  btn(r,'Delete',()=>{if(!confirm('Delete “'+item.name+'”?'))return
+   if(writeLighting(lightingSaves.filter((_,i)=>i!==index)))ui()
+   else{let msg=r.nextElementSibling;msg.textContent='Could not delete on this device. Check available storage and try again.';msg.setAttribute('role','status')}}).style.flex='0'
   el(box,'small',item.single?'Replaces the selected light':'Restores all lights and backdrop')
  })
 }
