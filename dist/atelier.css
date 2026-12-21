@@ -376,18 +376,18 @@ main #muscle-readout.muscle-readout{
  .dock button{flex:1 0 auto;min-width:54px;padding-inline:7px}
 }
 
-#panel #import-model,.inspector-head #reset{
+#panel :is(#import-model,#import-photo),.inspector-head #reset{
  background:linear-gradient(150deg,#e4dadd,#c8b7bc);
  color:#321d25;border:1px solid #e9dfe2;font-weight:650;
  box-shadow:inset 0 1px 0 #ffffff75,0 2px 7px #52102b20;
 }
-#panel #import-model::before{content:'＋';margin-right:6px}
+#panel :is(#import-model,#import-photo)::before{content:'＋';margin-right:6px}
 @media(hover:hover){
- #panel #import-model:enabled:hover,.inspector-head #reset:hover{
+ #panel :is(#import-model,#import-photo):enabled:hover,.inspector-head #reset:hover{
   background:linear-gradient(150deg,#eee6e8,#d8c9cd);border-color:#f2e3e8;
  }
 }
-#panel #import-model:enabled:active,.inspector-head #reset:active{background:#bdaeb3}
+#panel :is(#import-model,#import-photo):enabled:active,.inspector-head #reset:active{background:#bdaeb3}
 .view-open :is(#pins,#bones,#hint){display:none!important}
 .inspector-head #reset{background:linear-gradient(150deg,#e3d5d9,#c6adb4);color:#302329;border-color:#e6d8dc}
 .inspector-head #reset:hover{background:linear-gradient(150deg,#eee5e8,#d5bfc5);border-color:#efe5e8}

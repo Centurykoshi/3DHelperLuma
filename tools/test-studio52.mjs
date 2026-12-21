@@ -9,7 +9,7 @@ const block=(a,b)=>src.slice(src.indexOf(a),src.indexOf(b,src.indexOf(a)))
 const hdr=new RGBELoader().parse(Uint8Array.from(fs.readFileSync('studio.hdr')).buffer)
 assert.equal(hdr.width,1024)
 const test=new Function('T','studioReflection','assert','fetch',`
-let subject,ready,request=0,model,full,lite,subset,customRig,digits,base,dirty,cache={},planeEdges
+let subject,ready,request=0,model,full,lite,subset,customModel,digits,base,dirty,cache={},planeEdges
 const studyHead=()=>false,figure=()=>human(),human=()=>['Female','Male'].includes(subject),part=()=>['Hand','Foot'].includes(subject),imported=()=>false
 const planeSubject='Asaro Head',noop=()=>{},previewBytes=async()=>new ArrayBuffer(4),loadLegs=noop,liftData=noop,clearCloth=noop,pose=noop,view=noop,ui=noop,frame='Full',msg={},scene=new T.Scene()
 const mat=new T.MeshStandardMaterial(),hemi=new T.HemisphereLight(),sphere={material:{uniforms:{col:{value:new T.Color()}}}},fabric=new T.MeshStandardMaterial(),textile={visible:true},lowerMaterial=textile,study=false
