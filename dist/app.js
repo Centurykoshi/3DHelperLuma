@@ -84,6 +84,24 @@ function loop(){requestAnimationFrame(loop);if(dirty){cam.updateMatrixWorld();ma
 function light(type,color,power,az,el){return {type,color,power,az,el,angle:25,on:true}}
 let lightingPreset='Studio'
 const extraLighting={
+ 'Rembrandt':{backdrop:'#433632',ambient:.15,shadowRadius:2,
+  caption:'A high side light leaves a small triangle of light on the far cheek.',
+  build:()=>[light('Direct','#ffdeb4',345,-49,39),light('Direct','#bcd5ff',23,53,5)]},
+ 'Butterfly':{backdrop:'#897878',ambient:.49,shadowRadius:5,
+  caption:'A centered key above the face casts a short shadow below the nose.',
+  build:()=>[light('Direct','#fff0da',285,0,46),light('Direct','#ffe0cc',47,0,-36),light('Direct','#fff6ef',95,172,36)]},
+ 'Split':{backdrop:'#323338',ambient:.10,shadowRadius:1,
+  caption:'A single side light divides the face into light and shadow.',
+  build:()=>[light('Direct','#fff9ef',380,90,4)]},
+ 'Top Light':{backdrop:'#28292c',ambient:.18,shadowRadius:3,
+  caption:'Overhead light emphasizes the brow, collarbones and shoulders.',
+  build:()=>[light('Direct','#f2f6ff',425,0,83),light('Direct','#ccdfff',24,0,6)]},
+ 'Moonlight':{backdrop:'#162038',ambient:.18,shadowRadius:3,
+  caption:'A cool backlight traces the outline with soft blue fill in front.',
+  build:()=>[light('Sun','#98bfff',475,-133,47),light('Direct','#809fff',77,24,14)]},
+ 'Firelight':{backdrop:'#301d1b',ambient:.13,shadowRadius:5,
+  caption:'A low amber glow reverses facial shadows against a cool edge light.',
+  build:()=>[Object.assign(light('Spot','#ff9348',183,-29,-38),{mount:1.12,angle:46,penumbra:.7}),light('Direct','#97bfff',67,135,23)]},
  Overcast:{backdrop:'#81909d',ambient:.90,shadowRadius:9,shadowSize:512,floorShadow:.21,
   caption:'Soft blue-gray sky from several directions. Low contrast with a soft ground shadow.',
   build:()=>[light('Direct','#d7e8ff',74,-25,66),light('Direct','#e6efff',58,-72,38),light('Direct','#dbeaff',61,64,37),light('Direct','#d9e5f6',44,164,39)]},
@@ -1796,6 +1814,9 @@ function ui(){
  const applied=lights.some(l=>manualSun(l)||manualDirect(l))?'':lightingPreset
  options(['Studio','Dusk','Neon'],applied,preset)
  options(['Overcast','Hard Window'],applied,preset);options(['Rim Light','Warm Lamp'],applied,preset)
+ options(['Rembrandt','Butterfly'],applied,preset)
+ options(['Split','Top Light'],applied,preset)
+ options(['Moonlight','Firelight'],applied,preset)
  if(extraLighting[applied])el(box,'small',extraLighting[applied].caption)
  section('Light sources')
  const bank=el(box,'div')
