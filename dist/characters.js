@@ -19,8 +19,12 @@ export function characters({ui,btn,el,current,choose,blocked,update}){
   try{await storage('put',item)}catch{notice='Could not save to this browser. This change lasts for this session.'}
  }
  async function prepare(item){
-  const {decode,rig,slots}=await import('./rigs.js')
-  const data=await decode(await item.file.arrayBuffer())
+  const {decode,rig,slots}=await import('./rigs.js?v=54')
+  const data=await decode(await item.file.arrayBuffer(),item.fit)
+  if(data.preview){
+   pending={item,...data.preview,dispose:data.dispose}
+   return null
+  }
   item.map??=data.guess
   try{return rig(data,item.map)}catch(e){
    pending={item,slots,names:data.bones.map(n=>n.name),error:e.message}
@@ -30,26 +34,28 @@ export function characters({ui,btn,el,current,choose,blocked,update}){
  }
  async function add(file,existing){
   if(busy||blocked())return
-  busy=true;notice='Reading skeleton…';pending=null;ui()
+  busy=true;notice=existing?.fit?'Binding mesh…':'Reading model…';pending?.dispose?.();pending=null;ui()
   const id=current()
   try{
    if(!file||file.size>80*1024*1024)throw Error('Choose a file under 80 MB.')
    const item=existing||{id:'rig-'+crypto.randomUUID(),file,name:file.name.replace(/\.(glb|gltf)$/i,'').slice(0,48)||'Character'}
    const test=await prepare(item)
+   if(!test){notice='';return}
    test.dispose()
    notice=''
    await save(item)
    if(current()===id&&!blocked())choose(item.id)
-  }catch(e){notice=pending?'':/^(Choose|Use a GLB|Invalid model)/.test(e.message)?e.message:'Unable to read model. Use an uncompressed, self-contained rigged GLB or glTF.'}
+  }catch(e){notice=pending?'':/^(Choose|Use a GLB|Invalid model)/.test(e.message)?e.message:'Unable to read model. Use an uncompressed, self-contained GLB or glTF.'}
   finally{busy=false;ui()}
  }
- function panel(box){
+ function panel(box,beforeImport){
   const row=()=>el(box,'div','','row')
   const line=row()
   btn(line,'Asaro Head',()=>choose('Asaro Head'),current()==='Asaro Head')
+  beforeImport?.(row)
   const input=el(box,'input');input.type='file';input.accept='.glb,.gltf';input.hidden=true;input.style.display='none'
   input.onchange=()=>{if(input.files[0])add(input.files[0])}
-  const pick=btn(row(),'Import 3D Model',()=>input.click(),false,'Rigged GLB or embedded glTF · up to 80 MB · saved in this browser')
+  const pick=btn(row(),'Import 3D Model',()=>input.click(),false,'Rigged or static humanoid · GLB or embedded glTF · up to 80 MB · saved in this browser')
   pick.id='import-model'
   pick.disabled=busy
   const active=records.get(current())
@@ -58,7 +64,13 @@ export function characters({ui,btn,el,current,choose,blocked,update}){
    b.style.overflowWrap='anywhere';b.style.minWidth='0'
   }
   if(notice)el(box,'small',notice).setAttribute('role','status')
-  if(pending){
+  if(pending?.fitPanel){
+   const state=pending
+   state.fitPanel(box,state,el,btn,fit=>{
+    state.item.fit=fit
+    add(state.item.file,state.item)
+   },()=>{state.dispose();pending=null;ui()})
+  }else if(pending){
    const {item,slots,names,error}=pending
    el(box,'small',error)
    for(const key of slots){
@@ -70,6 +82,7 @@ export function characters({ui,btn,el,current,choose,blocked,update}){
    const p=row();btn(p,'Apply mapping',()=>add(item.file,item));btn(p,'Cancel',()=>{pending=null;ui()})
   }
   if(active){
+   if(active.fit)el(box,'small','Fitted skeleton · 16 joints')
    const p=row()
    for(const style of ['Original','Clay'])btn(p,style,()=>{active.clay=style==='Clay';update();ui();save(active)},active.clay?style==='Clay':style==='Original')
    const manage=row()

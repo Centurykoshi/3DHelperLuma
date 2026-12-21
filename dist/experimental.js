@@ -1,191 +1,179 @@
+import {studioReflection} from './reflection.js?v=52'
 // Experimental drawing workspace. All additions belong to the lab group.
 // Camera and display overrides last only for the duration of a render.
+import {catalog} from './object-list.js?v=54'
 import * as T from './three.js'
 const V=(...v)=>new T.Vector3(...v), Y=V(0,1,0)
 const rad=Math.PI/180, clamp=(n,a,b)=>Math.max(a,Math.min(b,n))
-const defaults=()=>({construction:false,opacity:100,grid:false,spacing:20,rotation:25,fit:true})
-const links=[['shoulder','elbow','Upper arm'],['elbow','hand','Forearm'],['hip','knee','Thigh'],['knee','foot','Shin']]
-function between(a,b){return a.clone().lerp(b,.5)}
-function unit(a,b){return b.clone().sub(a).normalize()}
-function basis(x,y){
- const z=x.clone().cross(y).normalize()
- if(z.lengthSq()<.5)return [V(1,0,0),Y,V(0,0,1)]
- return [y.clone().cross(z).normalize(),y,z]
+const defaults=()=>({lines:12,grid:false,horizon:false,perspective:false,ink:70,spacing:20,rotation:0,fit:true})
+// Project homogeneous world directions. Parallel directions stay finite even
+// when the vanishing point is at infinity or outside the current crop.
+export function guideLines(camera,w,h,rotation,count=12){
+ const vp=angle=>{
+  const v=new T.Vector4(Math.sin(angle),0,Math.cos(angle),0)
+   .applyMatrix4(camera.matrixWorldInverse).applyMatrix4(camera.projectionMatrix)
+  return [(v.x+v.w)*w/2,(v.w-v.y)*h/2,v.w]
+ }
+ const dirs=[vp(rotation*rad),vp(rotation*rad+Math.PI/2)]
+ const [x,y,z]=dirs[0],[u,v,t]=dirs[1]
+ const a=y*t-z*v,b=z*u-x*t,d=x*v-y*u
+ const lines=[]
+ function clip(A,B,C,kind,row=false){
+  const pts=[]
+  function push(x,y){if(x>=0&&x<=w&&y>=0&&y<=h&&Number.isFinite(x+y))pts.push([x,y])}
+  if(Math.abs(B)>1e-8){push(0,-C/B);push(w,-(C+A*w)/B)}
+  if(Math.abs(A)>1e-8){push(-C/A,0);push(-(C+B*h)/A,h)}
+  if(pts.length>1){
+   const p=pts[0],q=pts.find(r=>Math.hypot(r[0]-p[0],r[1]-p[1])>1)
+   if(q)lines.push({kind,p,q,row})
+  }
+ }
+ if(camera.isPerspectiveCamera)clip(a,b,d,'horizon')
+ // Full drawing guides are infinite lines. Only the viewport clips them.
+ // Use the more frontal direction for the fan, the other for transversals.
+ const depth=Math.abs(z)>=Math.abs(t)?0:1
+ function through(kind,px,py,row){
+  const [X,Y,Z]=dirs[kind]
+  clip(Y-Z*py,Z*px-X,X*py-Y*px,kind,row)
+ }
+ for(const i of [depth,1-depth]){
+  const [X,Y,Z]=dirs[i],row=i!==depth
+  const dx=X-w*.5*Z,dy=Y-h*.5*Z
+  const inside=Math.abs(dx)<Math.abs(Z)*w*.5&&Math.abs(dy)<Math.abs(Z)*h*.5
+  if(inside&&!row){
+   // A pencil through a visible VP covers the whole sheet, including both sides.
+   for(let j=0;j<count;j++){
+    const angle=(j+.5)*Math.PI/count
+    through(i,X/Z+w*Math.cos(angle),Y/Z+h*Math.sin(angle),false)
+   }
+   continue
+  }
+  const wide=Math.abs(dx)*h>Math.abs(dy)*w
+  const edge=wide?(dx*Z>0?0:w):(dy*Z>0?0:h)
+  const draw=f=>through(i,wide?edge:f*w,wide?f*h:edge,row)
+  // On a vertical measuring edge, equal steps into depth project to
+  // y = horizon + (start - horizon) / (1 + step * n).
+  if(row&&camera.isPerspectiveCamera&&wide&&Math.abs(b)>1e-8){
+   const eye=-(a*edge+d)/(b*h)
+   const split=eye<=0?0:eye>=1?count:clamp(Math.round(count*eye),1,count-1)
+   for(const [side,n] of [[0,split],[1,count-split]]){
+    const start=side?1-.3/count:.3/count
+    const end=clamp(eye,.3/count,1-.3/count)
+    const reach=Math.abs(start-eye),stop=Math.abs(end-eye)
+    const stride=Math.min(5/Math.max(n-1,1),stop?Math.max(0,reach/stop-1)/Math.max(n-1,1):Infinity)
+    for(let j=0;j<n;j++)draw(eye+(start-eye)/(1+stride*j))
+   }
+  }else for(let j=0;j<count;j++)draw((j+.5)/count)
+ }
+ return lines
 }
-export function construction(s){
- const forms=[],mid=between(s['L shoulder'],s['R shoulder'])
- const frame=basis(unit(s['R shoulder'],s['L shoulder']),unit(s.Pelvis,mid))
- const hip=basis(unit(s['R hip'],s['L hip']),unit(s.Pelvis,s.Waist))
- function add(name,kind,p,axes,w,h,d,tint='bone'){
-  forms.push({name,kind,p,axes,size:V(w,h,d),tint})
- }
- function segment(name,kind,a,b,w,d,tint){
-  const axis=unit(a,b)
-  const ref=Math.abs(axis.dot(frame[2]))<.96?frame[2]:frame[0]
-  add(name,kind,between(a,b),basis(ref.clone().cross(axis).normalize(),axis),w,a.distanceTo(b),d,tint)
- }
- const hips=between(s['L hip'],s['R hip'])
- const rib=mid.clone().lerp(hips,.235)
- const skull=s.Head.clone().addScaledVector(s.face[2],-.036)
- const shoulderWidth=s['R shoulder'].distanceTo(s['L shoulder'])
- add('Ribcage','rib',rib,frame,shoulderWidth*.94,.185,.142)
- add('Pelvis','hip',s.Pelvis,hip,.184,.119,.142,'sand')
- segment('Waist','core',s.Pelvis,rib,.137,.117,'joint')
- segment('Neck','core',mid,skull,.067,.072,'joint')
- add('Head','skull',skull,s.face,.135,.148,.156)
- add('Head','jaw',skull.clone().addScaledVector(s.face[1],-.032).addScaledVector(s.face[2],.035),s.face,.094,.081,.09,'sand')
- for(const side of ['L ','R ']){
-  const n=side==='L '?'Left ':'Right '
-  for(const [i,[a,b,title]] of links.entries()){
-   const width=[.055,.047,.098,.068][i]
-   segment(n+title.toLowerCase(),['upper','fore','thigh','shin'][i],s[side+a],s[side+b],width,width,i%2?'sand':'bone')
+function backdrop(){
+ const sheet=document.createElement('canvas'),ctx=sheet.getContext('2d')
+ const texture=new T.CanvasTexture(sheet)
+ texture.generateMipmaps=false;texture.minFilter=T.LinearFilter
+ const material=new T.ShaderMaterial({
+  transparent:true,depthWrite:false,depthTest:true,depthFunc:T.LessEqualDepth,
+  uniforms:{ink:{value:texture}},
+  vertexShader:'varying vec2 coord;void main(){coord=uv;gl_Position=vec4(position.xy,1.,1.);}',
+  fragmentShader:'varying vec2 coord;uniform sampler2D ink;void main(){gl_FragColor=texture2D(ink,coord);}'
+ })
+ const mesh=new T.Mesh(new T.PlaneGeometry(2,2),material)
+ mesh.frustumCulled=false;mesh.renderOrder=-10
+ function update(c,w,h,px,state){
+  mesh.visible=!!(state.horizon||state.perspective )
+  if(!mesh.visible)return
+  if(sheet.width!==Math.round(w*px)||sheet.height!==Math.round(h*px)){
+   sheet.width=Math.round(w*px);sheet.height=Math.round(h*px)
   }
-  for(const [joint,r] of [['shoulder',.069],['elbow',.046],['hip',.088],['knee',.069],['hand',.031],['foot',.039]]){
-   const name=joint==='hand'?'wrist':joint==='foot'?'ankle':joint
-   add(n+name,'ball',s[side+joint],joint==='hip'?hip:frame,r,r,r,'joint')
+  ctx.setTransform(px,0,0,px,0,0);ctx.clearRect(0,0,w,h)
+  ctx.save()
+  for(const {kind,p,q,row} of guideLines(c,w,h,state.rotation,state.lines)){
+   const horizon=kind==='horizon'
+   if(!(horizon?state.horizon:state.perspective))continue
+   ctx.globalAlpha=state.ink/100*(horizon?1:.72)
+   ctx.strokeStyle=horizon?'#ffe2a6':row?'#ffc3aa':'#adf5ef'
+   ctx.lineWidth=horizon?1.6:1.15;ctx.setLineDash(horizon?[8,5]:[])
+   ctx.beginPath();ctx.moveTo(...p);ctx.lineTo(...q);ctx.stroke()
   }
-  const hand=s[side+'hand'],tip=s[side+'tip'],foot=s[side+'foot'],toe=s[side+'toe']
-  add(n+'hand','hand',between(hand,tip),basis(s[side+'palm'],unit(hand,tip)),.049,hand.distanceTo(tip),.029)
-  add(n+'foot','foot',between(foot,toe),basis(s[side+'ankleAxis'],unit(foot,toe)),.059,foot.distanceTo(toe)+.046,.049)
+  ctx.restore()
+  texture.needsUpdate=true
  }
- return forms
+ return {mesh,update}
 }
-function primitive(kind){
- const tapers={upper:.76,fore:.59,thigh:.7,shin:.53,core:.95}
- if(kind in tapers)return new T.CylinderGeometry(.5*tapers[kind],.5,1,12)
- if(kind==='ball')return new T.SphereGeometry(.5,20,14)
- if(kind==='skull'){
-  const g=new T.SphereGeometry(.5,32,24),p=g.attributes.position
-  for(let i=0;i<p.count;i++)p.setXYZ(i,clamp(p.getX(i),-.414,.414),p.getY(i),Math.min(.39,p.getZ(i)))
-  g.computeVertexNormals();return g
+export function objectGeometry(bytes,[,offset,n,count,paint]){
+ const g=new T.BufferGeometry()
+ const data=new T.InterleavedBuffer(new Float32Array(bytes,offset,n*6),6)
+ g.setAttribute('position',new T.InterleavedBufferAttribute(data,3,0))
+ g.setAttribute('normal',new T.InterleavedBufferAttribute(data,3,3))
+ g.setIndex(new T.BufferAttribute(new Uint16Array(bytes,offset+n*24,count),1))
+ if(paint){
+  g.userData.paint=paint
+  g.setAttribute('trim',new T.BufferAttribute(new Uint8Array(bytes,offset+n*24+Math.ceil(count/2)*4,n*4),4,true))
  }
- const g=new T.BoxGeometry(1,1,1,10,10,10),p=g.attributes.position
- const v=V(),q=V(),r=kind==='rib'?.19:kind==='hip'?.12:.08
- for(let i=0;i<p.count;i++){
-  v.fromBufferAttribute(p,i);q.copy(v).clampScalar(-.5+r,.5-r)
-  v.sub(q).setLength(r).add(q)
-  if(kind==='rib'){v.x*=.94+.16*v.y;v.z*=.96+.08*v.y}
-  if(kind==='hip'||kind==='jaw')v.x*=.87+.25*v.y
-  if(kind==='hand'||kind==='foot'){
-   v.x*=.89+.22*v.y
-   v.z*=.78-.44*v.y
-  }
-  v.toArray(p.array,i*3)
- }
- g.computeVertexNormals()
+ g.computeBoundingBox()
  return g
 }
-export function makeMannequin(){
- const root=new T.Group(),shapes=new Map(),colors={bone:0xe4dac8,sand:0xc9ad91,joint:0x899494}
- root.visible=false
- function update(rig,selection){
-  construction(rig).forEach(({name,kind,p,axes,size,tint},i)=>{
-   let m=root.children[i]
-   if(!m){
-    if(!shapes.has(kind))shapes.set(kind,primitive(kind))
-    m=new T.Mesh(shapes.get(kind),new T.MeshStandardMaterial({roughness:.81,flatShading:kind!=='ball'}))
-    m.name=name;m.castShadow=m.receiveShadow=true;root.add(m)
-   }
-   m.position.copy(p);m.scale.copy(size)
-   m.quaternion.setFromRotationMatrix(new T.Matrix4().makeBasis(...axes)).normalize()
-   m.material.color.set(selection===name?0x67d8c8:colors[tint])
-  })
-  root.updateMatrixWorld(true)
- }
- return {root,update}
-}
-// Only extend the outermost edge pair along each of the two most legible
-// local directions. Each line follows the true projected parallel in 3D.
-export function guidePairs(mesh,c,w,h){
- const center=mesh.position.clone().project(c)
- const project=p=>{
-  const v=p.applyMatrix4(mesh.matrixWorld).project(c)
-  return [(1+v.x)*w/2,(1-v.y)*h/2,v.z]
- }
- if(center.z< -1||center.z>1)return []
- const vertices=Array.from({length:8},(_,i)=>project(V(i&1?.5:-.5,i&2?.5:-.5,i&4?.5:-.5)))
- const groups=[]
- for(const bit of [1,2,4]){
-  const edges=[]
-  for(let i=0;i<8;i++)if(!(i&bit)){
-   const a=vertices[i],b=vertices[i|bit],dx=b[0]-a[0],dy=b[1]-a[1],len=Math.hypot(dx,dy)
-   if(a[2]<-1||b[2]<-1||len<5)continue
-   const offset=((a[0]-(1+center.x)*w/2)*dy-(a[1]-(1-center.y)*h/2)*dx)/len
-   edges.push({a,b,len,offset})
+const finishes=[
+ ['Chalk','#ede6db',0,80],['Oak','#ce9861',0,54],['Walnut','#80503b',0,43],
+ ['Terracotta','#c4785d',0,74],['Sage','#849884',0,66],['Slate','#506479',0,57],
+ ['Brass','#dfb56a',91,27],['Steel','#c9d1da',96,24]
+]
+function makeSurface(surface,car){
+
+ const m=new T.MeshStandardMaterial()
+ // Local coordinates keep the grain attached when a prop is moved or turned.
+ const grain={value:0}
+ m.onBeforeCompile=shader=>{
+  studioReflection(shader)
+  if(car){
+   shader.vertexShader='attribute vec4 trim; varying vec4 carTrim;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n carTrim=trim;')
+   shader.fragmentShader='varying vec4 carTrim;\n'+shader.fragmentShader
+    .replace('#include <color_fragment>','#include <color_fragment>\n diffuseColor.rgb=mix(carTrim.rgb,diffuseColor.rgb,carTrim.a);')
+    .replace('#include <metalnessmap_fragment>','#include <metalnessmap_fragment>\n metalnessFactor*=carTrim.a;')
+    .replace('#include <roughnessmap_fragment>','#include <roughnessmap_fragment>\n roughnessFactor=mix(.52,roughnessFactor,carTrim.a);')
   }
-  edges.sort((a,b)=>a.offset-b.offset)
-  if(edges.length>1)groups.push([edges[0],edges.at(-1)])
+  shader.uniforms.grainStrength=grain
+  shader.vertexShader='varying vec3 grainPos;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n grainPos=position;')
+  shader.fragmentShader='varying vec3 grainPos; uniform float grainStrength;\n'+shader.fragmentShader.replace('#include <color_fragment>',`
+   #include <color_fragment>
+   vec3 woodP=grainPos*vec3(11.,97.,85.);
+   float woodRing=length(woodP.yz+vec2(31.,17.))+.52*sin(woodP.x+woodP.z*.16)+.24*sin(woodP.x*2.3);
+   float woodWave=sin(woodRing*3.)*.13+sin(woodRing*6.1)*.052;
+   diffuseColor.rgb*=1.+grainStrength*woodWave*(1.-smoothstep(.3,1.25,fwidth(woodRing)));
+  `)
  }
- return groups.sort((a,b)=>b[0].len-a[0].len).slice(0,2)
-}
-function drawSelection(ctx,mesh,c,w,h){
- const ext=Math.min(115,w*.18,h*.18)
- ctx.save()
- ctx.lineWidth=1.4
- guidePairs(mesh,c,w,h).forEach((edges,i)=>{
-  ctx.strokeStyle=i?'#ffd391':'#a6fff0'
-  ctx.shadowColor='#071821';ctx.shadowBlur=3
-  for(const {a,b,len} of edges){
-   const x=(b[0]-a[0])/len,y=(b[1]-a[1])/len
-   ctx.setLineDash([]);ctx.beginPath();ctx.moveTo(a[0],a[1]);ctx.lineTo(b[0],b[1]);ctx.stroke()
-   ctx.setLineDash([5,5]);ctx.beginPath()
-   for(const [p,d] of [[a,-1],[b,1]]){
-    ctx.moveTo(p[0],p[1]);ctx.lineTo(p[0]+d*x*ext,p[1]+d*y*ext)
-   }
-   ctx.stroke()
-  }
- })
- ctx.restore()
-}
-// Draw the same projected shapes on the live HUD and the PNG export.
-function guides(ctx,c,w,h,state,ground){
- const project=p=>{
-  const v=p.clone().project(c)
-  return v.z< -1||v.z>1||!Number.isFinite(v.x+v.y)?null:[(v.x+1)*w/2,(1-v.y)*h/2]
+ m.customProgramCacheKey=()=>car?"car54":"prop54"
+ m.userData.apply=()=>{
+  m.color.set(surface.color)
+  m.metalness=surface.metal/100;m.roughness=surface.rough/100
+  m.envMapIntensity=1.05
+  grain.value=surface.wood?1:0
  }
- const path=(pts,close=false)=>{
-  if(pts.some(p=>!p))return
-  ctx.beginPath();ctx.moveTo(...pts[0]);for(const p of pts.slice(1))ctx.lineTo(...p)
-  if(close)ctx.closePath()
-  ctx.stroke()
- }
- const line=(p,q)=>path([project(p),project(q)])
- function tag(text,x,y){
-  ctx.font='600 12px system-ui';const width=ctx.measureText(text).width+16
-  x=clamp(x,4,w-width-4);y=clamp(y,4,h-26)
-  ctx.fillStyle='rgba(16,24,30,.86)';ctx.beginPath();ctx.roundRect(x,y,width,22,7);ctx.fill()
-  ctx.fillStyle='#f5fffc';ctx.fillText(text,x+8,y+15)
- }
- ctx.lineWidth=1.25
- if(state.grid){
-  ctx.strokeStyle='#f8d897';ctx.setLineDash([6,5])
-  if(c.isPerspectiveCamera){
-   const forward=c.getWorldDirection(V());forward.y=0
-   const horizon=project(c.position.clone().addScaledVector(forward.normalize(),10))
-   if(horizon&&horizon[1]>0&&horizon[1]<h){
-    const y=horizon[1];path([[0,y],[w,y]])
-    for(const [axis,n] of [['X',Math.PI/2],['Z',0]]){
-     const dir=V(Math.sin(n+state.rotation*rad),0,Math.cos(n+state.rotation*rad)).transformDirection(c.matrixWorldInverse)
-     if(Math.abs(dir.z)<1e-6)continue
-     const x=(1-c.projectionMatrix.elements[8]-c.projectionMatrix.elements[0]*dir.x/dir.z)*w/2
-     tag((x<0?'← ':'')+axis+' VP'+(x>w?' →':''),x-23,y-25)
-     if(x>=0&&x<=w){ctx.fillStyle='#ffe3ac';ctx.beginPath();ctx.arc(x,y,4,0,Math.PI*2);ctx.fill()}
-    }
-   }
-  }
-  ctx.setLineDash([])
-  const origin=V(-.34,ground,0)
-  line(origin,origin.clone().add(Y))
-  for(let i=0;i<=10;i++){
-   const a=origin.clone().addScaledVector(Y,i/10)
-   line(a,a.clone().addScaledVector(V(1,0,0),i%5?.02:.045))
-  }
- }
+ m.userData.apply()
+ return m
 }
 export function createLab(api){
  const root=new T.Group(),objects=[],state=defaults()
  root.visible=false;api.scene.add(root)
+ let category=0,choice=0,packs={},loading=false,error='',generation=0
+ const categories=Object.keys(catalog)
+ async function insert(entry){
+  if(loading)return
+  const id=generation
+  loading=true;error='';redraw()
+  try{
+   const pack=entry[4]?'vehicles':'objects'
+   if(!packs[pack]){
+    const res=await fetch('./'+pack+'.bin?v=54')
+    if(!res.ok)throw Error()
+    packs[pack]=await res.arrayBuffer()
+   }
+   if(id===generation)add(entry[0],objectGeometry(packs[pack],entry),true)
+  }catch{error='Object unavailable. Try again.'}
+  finally{loading=false;redraw()}
+ }
  let grid,active,serial=0,changed=true
+ const paper=backdrop();root.add(paper.mesh)
  const contacts=['L ','R '].map(side=>{
   const material=new T.ShaderMaterial({
    transparent:true,depthWrite:false,uniforms:{strength:{value:0}},
@@ -196,34 +184,7 @@ export function createLab(api){
   mesh.rotation.order='YXZ';mesh.rotation.x=-Math.PI/2;mesh.renderOrder=2
   root.add(mesh);return {side,mesh}
  })
- const hud=document.createElement('canvas')
- hud.id='lab-hud';hud.hidden=true;api.canvas.after(hud)
- const mannequin=makeMannequin(),picker=new T.Raycaster()
- api.scene.add(mannequin.root)
- let selected='',lastCamera=null,press=null,selectionText,clearButton
- function select(name){
-  selected=name
-  if(selectionText)selectionText.textContent=name||'Tap a form for perspective guides. Drag to orbit.'
-  if(clearButton)clearButton.hidden=!name
-  api.dirty()
- }
- const canvas=api.canvas
- canvas.addEventListener('pointerdown',e=>{
-  press=!hud.hidden&&lastCamera&&e.isPrimary&&e.button===0?{id:e.pointerId,x:e.clientX,y:e.clientY}:null
- })
- canvas.addEventListener('pointermove',e=>{
-  if(press&&Math.hypot(e.clientX-press.x,e.clientY-press.y)>5)press=null
- })
- canvas.addEventListener('pointercancel',()=>press=null)
- canvas.addEventListener('pointerup',e=>{
-  const start=press;press=null
-  if(!start||!lastCamera||hud.hidden||start.id!==e.pointerId||Math.hypot(e.clientX-start.x,e.clientY-start.y)>5)return
-  const rect=canvas.getBoundingClientRect()
-  picker.setFromCamera({x:2*(e.clientX-rect.left)/rect.width-1,y:1-2*(e.clientY-rect.top)/rect.height},lastCamera)
-  const hit=picker.intersectObjects([...mannequin.root.children,...objects.map(o=>o.node)],false)[0]
-  const name=hit?.object.parent===mannequin.root?hit.object.name:''
-  select(name===selected?'':name)
- })
+ let visible=false
  function invalidate(){changed=true;api.dirty()}
  function redraw(){invalidate();api.ui()}
  function remove(item){
@@ -234,14 +195,26 @@ export function createLab(api){
   objects.splice(objects.indexOf(item),1);active=objects.at(-1)
  }
  function clear(){
+  generation++;category=choice=0;error=""
   while(objects.length)remove(objects.at(-1))
-  select('');Object.assign(state,defaults());serial=0;redraw()
+  Object.assign(state,defaults());serial=0;redraw()
  }
- function add(type,geometry){
-  const node=new T.Mesh(geometry,new T.MeshStandardMaterial({color:0xbaaba9,roughness:.68}))
+ function add(type,geometry,prop=false,copy=null){
+  const surface=copy?{...copy.surface}:{color:prop?'#d5c7b7':'#baaba9',metal:0,rough:68,wood:false}
+  const car=geometry.userData.paint
+  if(car&&!copy)Object.assign(surface,{color:car,metal:38,rough:28})
+  const node=new T.Mesh(geometry,makeSurface(surface,car))
   node.castShadow=node.receiveShadow=true
   geometry.computeBoundingBox()
-  const item={node,name:type+' '+(++serial),x:objects.length%2?-42:42,y:0,z:0,turn:-25,size:100}
+  const item={node,surface,type,prop,name:type+' '+(++serial),x:objects.length%2?-42:42,y:0,z:0,turn:-25,size:100}
+  if(prop){
+   const width=geometry.boundingBox.max.x
+   item.x=(objects.length%2?-1:1)*Math.min(155,Math.round(30+width*100))
+   item.turn=state.rotation
+   if(car){item.size=78;item.turn=35;item.x=140}
+   if(objects.length>1)item.z=-Math.min(150,Math.floor(objects.length/2)*48)
+  }
+  if(copy)Object.assign(item,{x:clamp(copy.x+(copy.x>0?-30:30),-160,160),y:copy.y,z:copy.z,size:copy.size,turn:copy.turn})
   root.add(node);objects.push(item);active=item;redraw()
   globalThis.requestAnimationFrame?.(()=>{
    const edit=document.getElementById('lab-placement')
@@ -263,84 +236,138 @@ export function createLab(api){
    return b
   }
   const row=p=>el(p,'div','','row')
-  function range(p,name,obj,k,min,max,unit='',step=1){
+  function range(p,name,obj,k,min,max,unit='',step=1,change=invalidate){
    const label=el(p,'label');el(label,'span',name)
    const i=el(label,'input'),out=el(label,'output')
    Object.assign(i,{type:'range',min,max,step,value:obj[k]})
    out.textContent=i.value+unit
-   i.oninput=()=>{obj[k]=+i.value;if(k==='opacity'&&!obj[k])select('');out.textContent=i.value+unit;invalidate()}
+   i.oninput=()=>{obj[k]=+i.value;out.textContent=i.value+unit;change()}
   }
   function section(name){
    const e=el(host,'section');el(e,'h3',name);return e
   }
-  function choose(p,list,fn){
-   const sel=el(p,'select');sel.setAttribute('aria-label','Choose a pose or figure')
-   list.forEach(name=>el(sel,'option',name));sel.onchange=()=>fn(sel.selectedIndex);return sel
+  function choose(p,list,fn,label='Pose',index=0){
+   const picker=el(p,'details','','scene-picker')
+   const head=el(picker,'summary')
+   el(head,'span',label)
+   const title=el(head,'strong',list[index])
+   const menu=el(picker,'div','','scene-menu')
+   const search=list.length>7?el(menu,'input'):null
+   if(search){search.type='search';search.placeholder='Filter '+label.toLowerCase();search.setAttribute('aria-label',search.placeholder)}
+   const items=el(menu,'div','','scene-options')
+   const buttons=list.map((name,i)=>button(items,name,()=>{
+    picker.selectedIndex=i;title.textContent=name;picker.open=false
+    buttons.forEach((b,j)=>{b.classList.toggle('active',i===j);b.setAttribute('aria-pressed',String(i===j))})
+    if(search){search.value='';search.oninput()}
+    head.focus?.({preventScroll:true});fn(i)
+   },i===index))
+   const empty=el(menu,'small','No matches');empty.hidden=true
+   if(search)search.oninput=()=>{
+    const query=search.value.toLowerCase().trim()
+    buttons.forEach((b,j)=>b.hidden=!list[j].toLowerCase().includes(query))
+    empty.hidden=buttons.every(b=>b.hidden)
+   }
+   picker.ontoggle=()=>{
+    if(!picker.open)return
+    for(const other of host.querySelectorAll('.scene-picker[open]'))if(other!==picker)other.open=false
+    buttons[picker.selectedIndex]?.scrollIntoView({block:'nearest'})
+   }
+   picker.onkeydown=e=>{
+    if(e.key==='Escape'&&picker.open){e.stopPropagation();picker.open=false;head.focus()}
+    if(['ArrowDown','ArrowUp'].includes(e.key)){
+     e.preventDefault();picker.open=true
+     const visible=buttons.filter(b=>!b.hidden),i=visible.indexOf(e.target)
+     visible[i<0?0:(i+(e.key==='ArrowDown'?1:-1)+visible.length)%visible.length]?.focus()
+    }
+   }
+   picker.selectedIndex=index
+   return picker
+  }
+  function surfacePanel(p,item){
+   const s=item.surface,m=item.node.material
+   const line=el(p,'label','','finish-color')
+   el(line,'span','Colour')
+   const value=el(line,'output',s.color.toUpperCase())
+   const custom=el(line,'input');custom.type='color';custom.value=s.color
+   const palette=el(p,'div','','finish-list')
+   function update(){
+    value.textContent=s.color.toUpperCase()
+    m.userData.apply()
+    api.reflect?.()
+    invalidate()
+   }
+   const swatches=finishes.map(([name,color,metal,rough],i)=>{
+    const b=button(palette,'',()=>{
+     Object.assign(s,{color,metal,rough,wood:i===1||i===2})
+     update();redraw()
+    },s.color===color&&s.metal===metal&&s.rough===rough&&s.wood===(i===1||i===2))
+    b.classList.toggle('finish-dot',true)
+    b.setAttribute('style','--tone:'+color)
+    b.title=name;b.setAttribute('aria-label',name)
+    return b
+   })
+   function edit(){
+    swatches.forEach(b=>{b.classList.toggle('active',false);b.setAttribute('aria-pressed','false')})
+    update()
+   }
+   custom.oninput=()=>{s.color=custom.value;edit()}
+   range(p,'Metallic',s,'metal',0,100,'%',1,edit)
+   range(p,'Roughness',s,'rough',0,100,'%',1,edit)
+   button(p,'Wood grain',()=>{s.wood=!s.wood;update();redraw()},s.wood)
   }
   const note=(p,t)=>el(p,'small',t)
   const toggle=(p,k,label)=>button(p,label,()=>{state[k]=!state[k];redraw()},state[k])
-  const intro=section('Drawing studies')
-  note(intro,'These tools appear only in Experimental. Switch tabs to hide them. Your setup stays until reload.')
-  button(intro,'Construction',()=>{
-   state.construction=!state.construction
-   select('')
-   if(state.construction&&!state.opacity)state.opacity=100
-   redraw()
-  },state.construction)
-  if(!human)note(intro,'Choose a female or male figure in Pose to use the body guides and figure copies.')
-  if(state.construction&&human){
-   range(intro,'Blend',state,'opacity',0,100,'%')
-   const ends=el(intro,'div','','lab-ends')
-   el(ends,'span','Anatomy');el(ends,'span','Solid forms')
-   const pick=el(intro,'div','','lab-pick')
-   selectionText=el(pick,'span');selectionText.setAttribute('aria-live','polite')
-   clearButton=button(pick,'Clear',()=>select(''))
-   select(selected)
-  }
-  const ground=section('Perspective floor')
-  toggle(ground,'grid','Grid and horizon')
-  if(state.grid){
-   range(ground,'Spacing',state,'spacing',5,50,'%')
-   range(ground,'Turn grid',state,'rotation',-90,90,'°')
-   note(ground,'One ruler spans a standing figure. Grid spacing uses the same scale. Arrows mark offscreen vanishing points.')
-  }
-  const cast=section('Additional figures')
-  note(cast,'Add a clay copy of the current body or a pose from the list. Change the main pose in Pose and return to build a scene.')
+  const ground=section('Perspective floor'),toggles=row(ground)
+  toggle(toggles,'grid','Grid')
+  toggle(toggles,'horizon','Horizon')
+  toggle(toggles,'perspective','Perspective')
+  if(state.perspective)range(ground,'Lines per axis',state,'lines',2,32)
+  if(state.grid)range(ground,'Spacing',state,'spacing',5,50,'%')
+  if(state.grid||state.perspective)range(ground,'Rotation',state,'rotation',-90,90,'°')
+  if(state.grid||state.perspective||state.horizon)range(ground,'Opacity',state,'ink',0,100,'%')
+  if((state.horizon||state.perspective)&&api.read().cam.isOrthographicCamera)note(ground,'Choose Standard in View for depth and a horizon.')
+  const library=section('Objects')
+  const entries=catalog[categories[category]]
+  choose(library,categories.map(k=>k+' · '+catalog[k].length),i=>{category=i;choice=0;redraw()},'Category',category)
+  choose(library,entries.map(e=>e[0]),i=>{choice=i},'Object',choice)
+  button(library,loading?'Loading…':'Add object',()=>insert(entries[choice])).disabled=loading
+  if(error)note(library,error)
+  note(library,'Furniture, Nature & Car Kit · Kenney · CC0')
   if(human&&ready===subject){
+   const cast=section('Additional figures')
    const choices=[['Current pose',null],...Object.entries(poses),...saved.filter(o=>o.subject===subject).map(o=>['Saved · '+o.n,o.a])]
    const sel=choose(cast,choices.map(c=>c[0]),()=>{})
    button(cast,'Add '+subject.toLowerCase()+' figure',()=>add(subject,api.snapshot(choices[sel.selectedIndex][1])))
   }
   if(active){
    const edit=section('Placement');edit.id='lab-placement'
-   const sel=choose(edit,objects.map(o=>o.name),i=>{active=objects[i];redraw()});sel.selectedIndex=objects.indexOf(active)
+   choose(edit,objects.map(o=>o.name),i=>{active=objects[i];redraw()},'Selected',objects.indexOf(active))
    for(const [label,k,min,max,suffix] of [['Across','x',-160,160,'%'],['Depth','z',-160,160,'%'],['Raise','y',-100,160,'%'],['Turn','turn',-180,180,'°'],['Scale','size',15,220,'%']])range(edit,label,active,k,min,max,suffix)
-   note(edit,'Distances are relative to a standing figure. Positive depth moves toward the front of the studio.')
+   surfacePanel(edit,active)
    const actions=row(edit);toggle(actions,'fit','Fit scene')
+   button(actions,'Duplicate',()=>add(active.type,active.node.geometry.clone(),active.prop,active))
    button(actions,'Remove',()=>{remove(active);redraw()})
   }
-  const end=section('Workspace')
-  button(end,'Reset Experimental',()=>{if(!objects.length||window.confirm('Remove all experimental figures and reset these guides?'))clear()})
-  note(end,'Export saves the visible study, including its guides. Your main figure and saved poses are unchanged by reset.')
  }
- function render(){
+ function render(guides=true,fit=true){
   const {r,scene,cam,ctrl,canvas,model,floor,human,ready,subject}=api.read()
   const W=canvas.clientWidth,H=canvas.clientHeight
   if(!W||!H)return
   const rig=human&&ready===subject?api.rig():null
-  const px=canvas.width/W,ctx=hud.getContext('2d')
-  if(hud.width!==canvas.width||hud.height!==canvas.height){hud.width=canvas.width;hud.height=canvas.height}
-  ctx.setTransform(px,0,0,px,0,0);ctx.clearRect(0,0,W,H);hud.hidden=false
+  const px=canvas.width/W;visible=true
   if(!grid||grid.userData.spacing!==state.spacing){
    if(grid){grid.removeFromParent();grid.geometry.dispose();grid.material.dispose()}
    const divisions=Math.ceil(10/state.spacing*100)*2
    grid=new T.GridHelper(state.spacing/100*divisions,divisions,0xffcf85,0xa3c6ca)
    grid.userData.spacing=state.spacing
    Object.assign(grid.material,{transparent:true,opacity:.46,depthWrite:false,toneMapped:false})
+   grid.material.onBeforeCompile=shader=>{
+    shader.vertexShader=shader.vertexShader.replace('#include <project_vertex>','#include <project_vertex>\n gl_Position.z=gl_Position.w;')
+   }
    root.add(grid)
   }
   grid.position.y=floor.position.y+.001;grid.rotation.y=state.rotation*rad
-  grid.visible=state.grid
+  grid.visible=guides&&state.grid;grid.material.opacity=state.ink*.0065
   for(const {side,mesh} of contacts){
    mesh.visible=!!rig&&grid.visible
    if(!mesh.visible)continue
@@ -350,16 +377,22 @@ export function createLab(api){
    mesh.position.copy(heel).lerp(toe,.4);mesh.position.y=grid.position.y+.0006
    mesh.rotation.y=Math.atan2(toe.x-heel.x,toe.z-heel.z)
   }
+  const environment=api.environment?.()||null
   for(const o of objects){
+   const m=o.node.material
+   if(m.envMap!==environment){m.envMap=environment;m.needsUpdate=true}
    o.node.scale.setScalar(o.size/100);o.node.rotation.y=o.turn*rad
    const bottom=o.node.geometry.boundingBox.min.y*o.size/100
    o.node.position.set(o.x/100,floor.position.y+o.y/100-bottom,o.z/100)
   }
-  if(changed){r.shadowMap.needsUpdate=true;changed=false}
+  if(changed){api.syncLights?.();r.shadowMap.needsUpdate=true;changed=false}
+  const background=[api.read().sphere?.material,floor.material].filter(Boolean)
+  const writes=background.map(m=>m.depthWrite)
+  background.forEach(m=>m.depthWrite=false)
   root.visible=true
   try{
    let camera=cam
-   if(objects.length&&state.fit&&model){
+   if(fit&&objects.length&&state.fit&&model){
     const bounds=new T.Box3().setFromObject(model)
     for(const o of objects)bounds.expandByObject(o.node)
     const target=bounds.getCenter(V()),radius=bounds.getSize(V()).length()*.52
@@ -371,40 +404,36 @@ export function createLab(api){
     camera.position.copy(cam.position).sub(ctrl.target).setLength(distance).add(target)
     camera.lookAt(target);camera.updateMatrixWorld()
    }
-   const mix=rig&&state.construction?state.opacity/100:0
-   lastCamera=null
-   if(mix<1){
-    if(state.construction)r.shadowMap.needsUpdate=true
-    r.render(scene,camera)
-    if(mix>0){
-     ctx.save();ctx.globalAlpha=1-mix
-     ctx.drawImage(canvas,0,0,W,H);ctx.restore()
-    }
-   }
-   if(mix>0){
-    mannequin.update(rig,selected)
-    const visible=model.visible
-    try{
-     model.visible=false;mannequin.root.visible=true
-     r.shadowMap.needsUpdate=true
-     r.render(scene,camera)
-     lastCamera=camera
-    }finally{
-     model.visible=visible;mannequin.root.visible=false
-     r.shadowMap.needsUpdate=true
-    }
-   }
-   ctx.save()
-   try{
-    guides(ctx,camera,W,H,state,grid.position.y)
-    if(mix>0&&selected){
-     const chosen=mannequin.root.children.find(m=>m.name===selected)
-     if(chosen)drawSelection(ctx,chosen,camera,W,H)
-    }
-   }finally{ctx.restore()}
-  }finally{root.visible=false}
+   camera.updateMatrixWorld()
+   if(guides)paper.update(camera,W,H,px,state)
+   else paper.mesh.visible=false
+   r.render(scene,camera)
+  }finally{
+   background.forEach((m,i)=>m.depthWrite=writes[i])
+   root.visible=false
+  }
  }
- return {panel,render,hide(){lastCamera=null;press=null;if(!hud.hidden){hud.hidden=true;api.read().r.shadowMap.needsUpdate=true;changed=true}},
- exportCanvas(){const out=document.createElement('canvas'),{canvas}=api.read();out.width=canvas.width;out.height=canvas.height
- const ctx=out.getContext('2d');ctx.drawImage(canvas,0,0);ctx.drawImage(hud,0,0);return out}}
+ function center(item){
+  const {node}=item
+  return node.localToWorld(node.geometry.boundingBox.getCenter(V()))
+ }
+ return {panel,render,
+  targets:()=>objects.map(o=>({id:o.node.uuid,name:o.name})),
+  target(id){
+   const item=objects.find(o=>o.node.uuid===id)
+   return item?center(item):null
+  },
+  extent(origin){
+   let radius=0
+   for(const item of objects){
+    const size=item.node.geometry.boundingBox.getSize(V()).length()*.5*item.node.scale.x
+    radius=Math.max(radius,center(item).distanceTo(origin)+size)
+   }
+   return radius
+  },
+  reset(){
+  if(objects.length&&!window.confirm('Remove all objects and extra figures and reset the guides?'))return false
+  clear();return true
+ },hide(){if(visible){visible=false;api.read().r.shadowMap.needsUpdate=true;changed=true}},
+ exportCanvas:()=>api.canvas}
 }

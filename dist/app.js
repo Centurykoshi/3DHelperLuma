@@ -1,6 +1,7 @@
-import {characters} from './characters.js?v=43'
+import {studioReflection,lightRoom} from './reflection.js?v=52'
+import {characters} from './characters.js?v=54'
 import {loadFace,faceState,presets as expressions} from './expression.js?v=41'
-import {createLab} from './experimental.js?v=40'
+import {createLab} from './experimental.js?v=54'
 import {raster,refineOutline} from './silhouette.js'
 import {importedHead} from './asaro.js?v=32'
 
@@ -78,7 +79,7 @@ const sphere=new T.Mesh(new T.SphereGeometry(35,48,32),new T.ShaderMaterial({sid
 scene.add(sphere)
 function resize(){let {clientWidth:w,clientHeight:h}=canvas.parentNode;r.setPixelRatio(Math.min(1.4,devicePixelRatio));r.setSize(w,h,false);stageAspect=w/Math.max(1,h);projectCamera();if(frame=='Match')matchCamera();dirty=true}
 new ResizeObserver(resize).observe(canvas.parentNode);resize()
-function loop(){requestAnimationFrame(loop);if(dirty){cam.updateMatrixWorld();markers();lightHandle();if(tab!=='Experimental')positionLabel();renderStudio();dirty=false}}requestAnimationFrame(loop)
+function loop(){requestAnimationFrame(loop);if(dirty){cam.updateMatrixWorld();markers();lightHandle();if(tab!=='Perspective')positionLabel();renderStudio();dirty=false}}requestAnimationFrame(loop)
 function light(type,color,power,az,el){return {type,color,power,az,el,angle:25,on:true}}
 let lightingPreset='Studio'
 const extraLighting={
@@ -117,14 +118,25 @@ function aimLight(l,d){
 }
 function setLightType(d,type){
  d.type=type
+ if(type==='Sun')delete d.focus
  if(type==='Sun'||type==='Direct')d.manualKind=type
  else delete d.manualKind
  relight()
 }
+function lightCenter(d){
+ return (d.focus&&lab?.target(d.focus))||new T.Vector3(0,figure()?.67:.32,0)
+}
 function positionLight(l,d){
- const a=d.az*rad,e=d.el*rad,y=figure()?.67:.32
- const distance=manualDirect(d)?directMount:l.isSpotLight?(d.mount??1.5):1.5
- l.position.set(distance*Math.sin(a)*Math.cos(e),y+distance*Math.sin(e),distance*Math.cos(a)*Math.cos(e))
+ const a=d.az*rad,e=d.el*rad,center=lightCenter(d)
+ let distance=manualDirect(d)?directMount:l.isSpotLight?(d.mount??1.5):1.5
+ if(l.target)l.target.position.copy(center)
+ if(l.isDirectionalLight&&l.castShadow){
+  const extent=Math.max(subject===planeSubject?.39:figure()?.85:.58,lab?.extent(center)||0)
+  distance=Math.max(distance,extent+.2)
+  Object.assign(l.shadow.camera,{left:-extent,right:extent,bottom:-extent,top:extent,far:Math.max(5,distance+extent+.2)})
+  l.shadow.camera.updateProjectionMatrix()
+ }
+ l.position.set(distance*Math.sin(a)*Math.cos(e),distance*Math.sin(e),distance*Math.cos(a)*Math.cos(e)).add(center)
 }
 let sources=[]
 function relight(){
@@ -145,29 +157,21 @@ function relight(){
  for(let [i,d] of lights.entries()){
  let l=(d.type==='Spot'||manualDirect(d))?new T.SpotLight():d.type==='Point'?new T.PointLight():new T.DirectionalLight()
  l.color.set(d.color);l.intensity=lightIntensity(l,d)
- positionLight(l,d)
- if(l.target){l.target.position.y=figure()?.67:.32;scene.add(l.target)}
+ if(l.target)scene.add(l.target)
  aimLight(l,d)
  if(d===first&&d.on&&d.power>0&&!l.isPointLight){l.castShadow=true;const size=setup?.shadowSize??1024;l.shadow.mapSize.set(size,size);const extent=subject===planeSubject?.39:figure()?.85:.58;Object.assign(l.shadow.camera,{near:.04,far:5,left:-extent,right:extent,top:extent,bottom:-extent});l.shadow.camera.updateProjectionMatrix();l.shadow.normalBias=.001;l.shadow.bias=-.00015;l.shadow.radius=manualSun(d)?.72:manualDirect(d)?4.4:setup?.shadowRadius??(d.type=='Sun'?1:4)}
- sources.push(l);scene.add(l)
+ positionLight(l,d);sources.push(l);scene.add(l)
  }r.shadowMap.needsUpdate=true;shade()
 }
 // The backdrop contributes diffuse fill. The photographed environment supplies
 // the specular reflections, prefiltered by Three.js for material roughness.
 let studioMap=null,loadingStudio=false,studioReady
 const reflectedFill={value:new T.Color()}
-mat.onBeforeCompile=shader=>{
- shader.uniforms.reflectedFill=reflectedFill
- const env=T.ShaderChunk.envmap_physical_pars_fragment.replace('return envMapColor.rgb * envMapIntensity;',`
-  float groundWeight=1.0-smoothstep(-0.8,0.32,reflectVec.y);
-  vec3 fill=reflectedFill*(0.08+0.58*groundWeight);
-  return (envMapColor.rgb+fill/(1.0+envMapColor.rgb))*envMapIntensity;`)
- shader.fragmentShader='uniform vec3 reflectedFill;\n'+shader.fragmentShader.replace('#include <envmap_physical_pars_fragment>',env)
-}
+mat.onBeforeCompile=shader=>studioReflection(shader,reflectedFill)
+mat.envMapIntensity=1.05
 const finishes=[['Chrome','#c8cacc',100,6],['Silver','#faf8f1',100,23],['Gold','#ffd276',100,15],['Plaster','#e6d5bc',0,78]]
 function syncStudio(){
- mat.envMapIntensity=metal/100*1.05
- if(metal===0||studioMap||loadingStudio)return
+ if(studioMap||loadingStudio)return
  loadingStudio=true
  studioReady=import('./RGBELoader.js').then(({RGBELoader})=>new RGBELoader().loadAsync('./studio.hdr')).then(texture=>{
   texture.mapping=T.EquirectangularReflectionMapping
@@ -176,7 +180,7 @@ function syncStudio(){
 }
 function shade(){
  syncStudio()
- let c=new T.Color(bg);reflectedFill.value.copy(c).multiplyScalar(bounce/55*(.35+.65*rough/100));sphere.material.uniforms.col.value.copy(c)
+ let c=new T.Color(bg);reflectedFill.value.copy(c).multiplyScalar(bounce/55*.65);sphere.material.uniforms.col.value.copy(c)
  hemi.color.set('#e7ecff').multiplyScalar(.36).add(c.clone().multiplyScalar(bounce/28))
  hemi.groundColor.copy(c).multiplyScalar(bounce/10);hemi.intensity=extraLighting[lightingPreset]?.ambient??1
  mat.color.set(mode=='Clay'?clay:skin);fabric.color.set(suit);mat.roughness=rough/100;mat.metalness=metal/100;r.toneMappingExposure=exposure/100
@@ -245,7 +249,6 @@ function headControls(){
  const line=row()
  const edge=btn(line,'Plane edges',()=>{showEdges=!showEdges;orientHead();ui()},showEdges)
  edge.setAttribute('aria-pressed',String(showEdges))
- btn(line,'Reset head',()=>{Object.assign(headPose,{Turn:0,Nod:0,Tilt:0});orientHead();view('Front');ui()})
  el(box,'small','Drag to orbit. Change the head angles to turn the planes under a fixed light.')
 }
 function view(v){
@@ -1258,6 +1261,7 @@ const textiles={
 const textile=new T.MeshPhysicalMaterial({side:T.DoubleSide,sheen:1})
 const patterns=new Map()
 const pants={...clothing,fabric:'Denim',color:textiles.Denim[0]},lowerMaterial=textile.clone(),lowerPatterns=new Map()
+const defaultTop={...clothing},defaultBottom={...pants}
 let wardrobe='Tops'
 // Material-space measurements stay fixed to the pattern during posing.
 function stitch(material,lower){
@@ -1584,13 +1588,15 @@ function syncDock(){
   b.dataset.current=String(current);b.setAttribute('aria-expanded',String(current&&!inspector.hidden))
   if(current)b.setAttribute('aria-current','true');else b.removeAttribute('aria-current')
  }
- $('#tool-title').textContent=tab==='Asaro'?'Asaro Head':tab;$('#reset').hidden=tab!=='Pose'||studyHead()||poseEditBlocked();$('#undo').disabled=poseEditBlocked()
+ $('#tool-title').textContent=tab==='Asaro'?'Asaro Head':tab;resetHeader()
+ $('#undo').disabled=poseEditBlocked()
 }
 function showInspector(open,returnFocus=false){
  inspector.hidden=!open;document.body.classList.toggle('panel-open',open);syncDock()
  if(returnFocus)toolButtons.find(b=>b.dataset.tool===tab)?.focus({preventScroll:true})
 }
 function cameraMenu(open,returnFocus=false){
+ document.body.classList.toggle('view-open',open)
  viewPicker.hidden=!open;cameraButton.setAttribute('aria-expanded',String(open))
  if(returnFocus)cameraButton.focus({preventScroll:true})
 }
@@ -1624,6 +1630,9 @@ document.addEventListener('keydown',e=>{
 function labRig(){
  const points=viewportPositions(),offset=bodyOffset()
  const face=v=>pelvic(torso(head(v)))
+ const axes=fn=>{const o=fn(point());return [X,Y,Z].map(v=>fn(v.clone()).sub(o).normalize())}
+ points.hipFrame=axes(pelvic)
+ points.ribFrame=axes(v=>pelvic(torso(v)))
  const origin=face(point())
  points.face=[X,Y,Z].map(axis=>face(axis.clone()).sub(origin).normalize())
  for(const s of ['L','R']){
@@ -1653,14 +1662,15 @@ function labSnapshot(preset){
 }
 let lab
 function renderStudio(){
- if(tab==='Experimental'&&lab){
-  lab.render()
+ lightRoom(lights)
+ if(lab&&(tab==='Perspective'||lab.targets().length)){
+  lab.render(tab==='Perspective',['Perspective','Lights','Studio'].includes(tab))
  }else{
   lab?.hide();r.render(scene,cam)
  }
 }
 function labPanel(){
- lab??=createLab({scene,canvas,ui,dirty:()=>dirty=true,rig:labRig,snapshot:labSnapshot,
+ lab??=createLab({scene,canvas,ui,reflect:()=>syncStudio(),environment:()=>studioMap,syncLights:()=>sources.forEach((l,i)=>positionLight(l,lights[i])),dirty:()=>dirty=true,rig:labRig,snapshot:labSnapshot,
   read:()=>({scene,canvas,r,cam,ctrl,model,floor,sphere,ready,subject,poses,saved,human:human()})})
  lab.panel(panel)
 }
@@ -1707,22 +1717,20 @@ function expressionPanel(){
   for(const [label,k] of controls)slider(label,f.extra[k]||0,-100,100,n=>{f.extra[k]=n;moveExpression()})
   box=parent
  }
- btn(box,'Reset expression',()=>setPreset('Neutral'))
  section('Head angle')
  for(const pair of [['Front','Three-quarter','Profile'],['Back','Other ¾','Other side']]){
   const p=row()
   for(const label of pair)btn(p,label,()=>{view(label);ui()},frame===label)
  }
  for(const [key,limit] of [['Turn',180],['Nod',65],['Tilt',60]])slider(key+' °',f[key],-limit,limit,n=>{f[key]=n;moveExpression(false)})
- btn(box,'Reset angle',()=>{f.Turn=f.Nod=f.Tilt=0;moveExpression(false);view('Front');ui()})
  const link=el(box,'a','Expression models · Credits and licenses','muscle-source')
  link.href='./expression-credits.txt';link.target='_blank';link.rel='noopener'
 }
 
 function ui(){
  panel.replaceChildren();dirty=true;syncDock()
- document.body.classList.toggle('lab-open',tab==='Experimental')
- if(tab==='Experimental'){labPanel();return}
+ document.body.classList.toggle('lab-open',tab==='Perspective')
+ if(tab==='Perspective'){labPanel();return}
  if(tab==='Expression'){expressionPanel();return}
  if(tab==='Asaro'){headControls();return}
  if(tab=='Studio'){
@@ -1765,10 +1773,19 @@ function ui(){
  lights.forEach((l,i)=>btn(box,(i+1)+'   /   '+l.type+(l.on?'':'   ·   Off'),()=>{selected=i;ui()},i==selected))
  if(lights.length<6)btn(box,'＋ Add light',()=>{selected=lights.length;lights.push(light('Spot','#ffffff',180,0,25));relight();ui()})
  let d=lights[selected];section('Source '+(selected+1));options(['Sun','Direct','Spot','Point'],d.type,t=>setLightType(d,t))
+ const targets=lab?.targets()||[]
+ if(targets.length&&(sources[selected]?.isSpotLight||sources[selected]?.isPointLight)){
+  el(box,'small','Light target')
+  const picker=el(box,'select');picker.setAttribute('aria-label','Light target')
+  el(picker,'option','Main model').value=''
+  for(const o of targets)el(picker,'option',o.name).value=o.id
+  picker.value=targets.some(o=>o.id===d.focus)?d.focus:''
+  picker.onchange=()=>{d.focus=picker.value;adjustLight(d)}
+ }
  color('Colour',d.color,x=>{d.color=x;adjustLight(d)})
  for(let [k,t,l,h] of [['power','Intensity',0,800],['az','Azimuth °',-180,180],['el','Elevation °',-90,90],['angle','Cone °',5,80]])if(k!='angle'||d.type=='Spot'){slider(t,d[k],l,h,x=>{d[k]=x;adjustLight(d)});box.lastChild.querySelector('input').dataset.light=k}
  let p=row();btn(p,'Flip',()=>{
- let v=sources[selected].position.clone().sub(point(0,figure()?.67:.32,0)).normalize().reflect(cam.getWorldDirection(point()))
+ let v=sources[selected].position.clone().sub(lightCenter(d)).normalize().reflect(cam.getWorldDirection(point()))
  d.az=Math.atan2(v.x,v.z)/rad;d.el=Math.asin(clamp(v.y,-1,1))/rad;adjustLight(d);ui()
  });btn(p,d.on?'Turn off':'Turn on',()=>{d.on=!d.on;relight();ui()});if(lights.length>1)btn(p,'Remove',()=>{lights.splice(selected,1);selected=0;relight();ui()})
  el(box,'small',manualDirect(d)?'Direct is a nearby studio key with a wide beam and distance falloff. Choose Spot for an adjustable cone.':manualSun(d)?'Sun casts parallel rays from far away, so brightness doesn’t drop with distance.':d.type==='Direct'?'This preset uses its original directional key. Choose Direct for a nearby studio key.':'The first enabled Sun, Direct or Spot casts shadows.')
@@ -2373,7 +2390,7 @@ function pick(e,x,y){
 }
 main.addEventListener('pointerdown',e=>{
  if(poseEditBlocked()){studyGesture.cancel();return}
- if(tab==="Experimental")return
+ if(tab==="Perspective")return
  if(study&&e.target===canvas){
   // The canvas stays with OrbitControls: a short single click names anatomy;
   // orbit, pinch and a press on a real rig handle are never anatomy taps.
@@ -2575,7 +2592,7 @@ function liveStudyPickables(state){
  })
 }
 main.addEventListener('pointerup',e=>{
- if(tab==="Experimental"||!studyGesture.finish(e,!!study&&!drag&&e.target===canvas)||model!==study.model||model.geometry!==study.geometry||!studyFrameCurrent(study))return
+ if(tab==="Perspective"||!studyGesture.finish(e,!!study&&!drag&&e.target===canvas)||model!==study.model||model.geometry!==study.geometry||!studyFrameCurrent(study))return
  const b=canvas.getBoundingClientRect()
  if(!b.width||!b.height||e.clientX<b.left||e.clientX>b.right||e.clientY<b.top||e.clientY>b.bottom)return
  cam.updateMatrixWorld();model.updateMatrixWorld(true)
@@ -2621,25 +2638,34 @@ function armTools(){
  let input=box.lastChild.querySelector('input');input.dataset.angle=k+key;input.onpointerdown=remember
  }
 }
-function photoFile(parent,compact){
- let f=compact?el(parent,'label','Import photo','nativePick'):parent
- let n=el(f,'input');n.type='file';n.accept=compact?'image/*':'.jpg,.jpeg,.png,.webp,.heic,image/*';n.className=compact?'directPick':'fileBrowser';n.setAttribute('aria-label','Choose photo')
- n.onchange=()=>{if(!n.files?.length)return;estimate(n.files[0]);$('#upload')?.scrollIntoView({block:'start'})}
+function photoFile(row){
+ const holder=row(),input=el(holder,'input')
+ input.type='file';input.accept='image/*';input.hidden=true;input.style.display='none'
+ input.onchange=()=>{if(input.files?.length)estimate(input.files[0])}
+ const pick=btn(holder,'Import photo',()=>input.click(),false,'Import a pose from a photo or paste an image')
+ pick.id='import-photo'
 }
 let headGesture='Look'
 function poseUI(){
  if(poseEditBlocked()){studyUI();return}
- if(!study){section('Subject');options(['Female','Male','Hand','Foot'],subject,switchTo);library.panel(box)}
+ if(!study){section('Subject');options(['Female','Male','Hand','Foot'],subject,switchTo)
+  box.id='upload'
+  library.panel(box,figure()&&ready===subject?photoFile:null)
+  if(figure()&&photo){
+ let img=el(box,'img');img.id='thumb';img.src=photo;btn(box,'Re-analyse photo',()=>estimate(latestFile));btn(box,'Remove reference',()=>{task++;lastPose=null;outlineResult=null;compareAmount=0;overlay();clearReference();msg.textContent='';URL.revokeObjectURL(photo);photo=note='';ui()})
+   if(note)el(box,'small',note)
+  }
+ }
  if(subject===planeSubject){headControls();return}
  if(!figure()&&!part()||ready!=subject)return
  if(figure()){if(human())studyUI();section('Pose editing')}
  const editingSection=figure()?row():box
  if(figure())btn(editingSection,'Mirror pose',mirrorPose,false,'Swap the left and right sides of this pose without moving the camera').id='mirror-pose'
- if(figure()&&!/hand|elbow|shoulder/.test(joint)){el(box,'small',study?'Drag a joint handle to pose it. Tap the muscle to name it and drag the canvas to orbit.':'Tap the waist, chest or a limb to pose it. Drag empty space to orbit.');let line=row();btn(line,'Quick poses',()=>$('#quick').scrollIntoView({block:'start'}));if(!study)photoFile(line,true);btn(line,'Saved',()=>$('#book').scrollIntoView({block:'start'}))}
+ if(figure()&&!/hand|elbow|shoulder/.test(joint)){el(box,'small',study?'Drag a joint handle to pose it. Tap the muscle to name it and drag the canvas to orbit.':'Tap the waist, chest or a limb to pose it. Drag empty space to orbit.');let line=row();btn(line,'Quick poses',()=>$('#quick').scrollIntoView({block:'start'}));btn(line,'Saved',()=>$('#book').scrollIntoView({block:'start'}))}
  let p=row()
  for(let t of ['Move','Rotate'])btn(p,t,()=>{modeTool=t;handles=true;ui()},modeTool==t&&handles)
  btn(p,handles?'Hide rig':'Show rig',()=>{handles=!handles;ui()})
- if(figure()&&/hand|elbow|shoulder/.test(joint)){armTools();let line=row();btn(line,"Quick poses",()=>$("#quick").scrollIntoView({block:"start"}));if(!study)photoFile(line,true);btn(line,"Saved",()=>$("#book").scrollIntoView({block:"start"}))}
+ if(figure()&&/hand|elbow|shoulder/.test(joint)){armTools();let line=row();btn(line,"Quick poses",()=>$("#quick").scrollIntoView({block:"start"}));btn(line,"Saved",()=>$("#book").scrollIntoView({block:"start"}))}
  if(figure()&&(joint=='Waist'||joint=='Chest')){
   options(['Waist','Chest'],joint,n=>{joint=n;handles=true;modeTool='Move'})
   trunkControls()
@@ -2670,11 +2696,6 @@ function poseUI(){
  if(figure())for(let [n,a] of Object.entries(poses))btn(p,n,e=>apply(a,e.currentTarget)).dataset.quickPose=n
  else for(let [name,bend,spread] of (hand()?[['Open',0,0],['Fan',0,9],['Fist',75,0],['Point',72,0]]:[['Rest',0,0],['Spread',0,6],['Curl',38,0]]))btn(p,name,e=>{
  let a={};names().forEach((k,i)=>{let b=name=='Point'&&i==1?0:bend;a[k+' curl']=b;a[k+' tip']=b*.85;a[k+' spread']=(i-2)*spread*(hand()?1:-1)});apply(a,e.currentTarget)}).dataset.quickPose=name
- if(figure()&&!study){
- section('Pose from photo');box.id='upload';photoFile(box,false);el(box,'small','If the in-app viewer blocks files, open this page in Chrome. You can also paste a copied image here.')
- if(photo){let img=el(box,'img');img.id='thumb';img.src=photo;btn(box,'Re-analyse photo',()=>estimate(latestFile));btn(box,'Remove reference',()=>{task++;lastPose=null;outlineResult=null;compareAmount=0;overlay();clearReference();msg.textContent='';URL.revokeObjectURL(photo);photo=note='';ui()})}
- el(box,'small',note||'Choose one person. Detection runs locally.');el(box,'small','This tab keeps a reduced photo for automatic re-analysis on reload. Remove reference clears it.')
- }
  section('Saved on this device');box.id='book'
  let count=0;for(let item of saved)if(item.subject==subject||figure()&&['Male','Female'].includes(item.subject)){
  count++;let line=row();btn(line,item.n,()=>{if(human()&&item.cloth){clearCloth();Object.assign(clothing,{fit:'Slim'},item.cloth);Object.assign(pants,{fit:'Slim'},item.bottom||{cut:"Off"})}apply(item.a)});btn(line,'Delete',()=>{if(confirm('Delete '+item.n+'?')){saved.splice(saved.indexOf(item),1);persist();ui()}}).style.flex='0'
@@ -2682,17 +2703,41 @@ function poseUI(){
  if(!count)el(box,'small','Save a pose to reuse it here.')
 }
 $('#undo').onclick=undoPose
-$('#reset').onclick=()=>apply({})
+function resetHeader(){
+ const b=$('#reset')
+ b.hidden=tab==='Lights'||poseEditBlocked()||(tab==='Pose'&&!figure()&&!part()&&!studyHead())
+ b.textContent=tab==='Pose'&&!studyHead()?'Reset pose':'Reset'
+ b.title='Reset '+(tab==='Pose'&&studyHead()?subject:tab)
+ b.setAttribute('aria-label',b.title)
+}
+$('#reset').onclick=()=>{
+ if(ready!==subject||poseEditBlocked())return
+ if(tab==='Perspective'){
+  if(!lab?.reset())return
+ }else if(tab==='Studio'){
+  mode='Clay';clay='#e6d5bc';skin='#b97d5b';bg='#736864';bounce=55;rough=65;metal=0;exposure=110;shade()
+ }else if(tab==='Cloth'){
+  clearCloth();Object.assign(clothing,defaultTop);Object.assign(pants,defaultBottom)
+  wardrobe='Tops';updateCloth();ui();return
+ }else if(tab==='Lights')return
+ else if(subject===planeSubject){
+  Object.assign(headPose,{Turn:0,Nod:0,Tilt:0});showEdges=false;orientHead()
+ }else if(subject==='Expression'){
+  Object.assign(faceState,{name:'Neutral',extra:{},strength:145,Turn:0,Nod:0,Tilt:0});moveExpression()
+ }else{apply({});return}
+ selectLens('Standard');view(studyHead()?'Front':'Full');ui()
+}
 let url,file
 $('#save').onclick=async()=>{
  if(ready!==subject||!model)return
- if(subject!=='Expression'&&metal>0&&!studioMap){
+ if(!studioMap){
+  const current=model
   syncStudio();await studioReady
-  if((metal>0&&!studioMap)||ready!==subject)return
+  if(current!==model||ready!==subject)return
  }
  pose();
  renderStudio();dirty=true
- const outputCanvas=tab==="Experimental"?lab.exportCanvas():canvas
+ const outputCanvas=tab==="Perspective"?lab.exportCanvas():canvas
  outputCanvas.toBlob(blob=>{
  if(!blob){msg.textContent='PNG unavailable. Reload and try again.';return}
  if(url)URL.revokeObjectURL(url)
@@ -3114,7 +3159,7 @@ let task=0
 document.addEventListener('paste',e=>{if(poseLocked()||tab!='Pose'||!figure())return;let f=Array.from(e.clipboardData?.files||[]).find(x=>x.type.startsWith('image/'));if(f){estimate(f);$('#upload')?.scrollIntoView({block:'start'})}})
 const arrow=$('#beam'),caption=$('#bearing'),lamps=[],moves=new Map()
 function sourceDirection(i){
- return sources[i].position.clone().sub(point(0,figure()?.67:.32,0)).normalize().applyQuaternion(cam.quaternion.clone().invert())
+ return sources[i].position.clone().sub(lightCenter(lights[i])).normalize().applyQuaternion(cam.quaternion.clone().invert())
 }
 function makeLamp(i){
  const lamp=i===0?$('#lamp'):$('#lamp').cloneNode(false)

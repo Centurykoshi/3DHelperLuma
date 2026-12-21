@@ -5,7 +5,7 @@ const inspector = document.querySelector('#inspector')
 const title = document.querySelector('#tool-title')
 const expanded = new Map()
 const folded = new Set(['Anatomy', 'Ribcage', 'Fine adjustments', 'Quick poses',
- 'Pose from photo', 'Saved on this device', 'Environment', 'Camera', 'Folds'])
+ 'Saved on this device', 'Environment', 'Camera', 'Folds'])
 let previousPhoto = '', pendingJump = '', fittedPhoto = ''
 
 function disclose(section, open) {
@@ -69,9 +69,6 @@ panel.addEventListener('click', event => {
  if (button.closest('#quick, #book')) return
  if (button.textContent === 'Quick poses') jump('quick')
  if (button.textContent === 'Saved') jump('book')
-}, true)
-panel.addEventListener('change', event => {
- if (event.target.type === 'file' && event.target.accept.includes('image') && event.target.files.length) pendingJump = 'upload'
 }, true)
 new MutationObserver(arrange).observe(panel, {childList:true})
 arrange()

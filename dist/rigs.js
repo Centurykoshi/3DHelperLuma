@@ -18,7 +18,8 @@ function detect(bones){
  }
  return Object.fromEntries(slots.map((k,i)=>[k,out[i]]))
 }
-export async function decode(bytes){
+import {prepareStatic,suggest,bindStatic,fitPanel} from './fit-rig.js?v=54'
+export async function decode(bytes,fit){
  const mgr=new T.LoadingManager()
  mgr.setURLModifier(url=>{
   if(!/^(blob:|data:)/i.test(url))throw Error('Use a GLB with all textures and buffers embedded.')
@@ -38,6 +39,14 @@ export async function decode(bytes){
    for(const mat of [m].flat()){assets.add(mat);for(const t of Object.values(mat))if(t?.isTexture)assets.add(t)}
   }
   for(const a of assets){if(a.isTexture)a.image?.close?.();a.dispose()}
+ }
+ if(materials.size&&![...materials.keys()].some(n=>n.isSkinnedMesh)){
+  try{
+   const root=prepareStatic(scene,materials)
+   if(!fit)return {preview:{root,slots,fit:suggest(root),fitPanel},dispose}
+   const fitted=bindStatic(root,fit,slots)
+   return {scene:root,bones:fitted,guess:Object.fromEntries(slots.map((k,i)=>[k,i])),dispose,surface:clay=>materials.forEach((m,n)=>n.material=clay||m)}
+  }catch(e){dispose();throw e}
  }
  if(!materials.size||bones.length<16){dispose();throw Error('Choose a skinned humanoid with a full skeleton including hands and feet.')}
  return {scene,bones,guess:detect(bones),dispose,surface:clay=>materials.forEach((m,n)=>n.material=clay||m)}

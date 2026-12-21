@@ -1,4 +1,4 @@
-import {construction,createLab,makeMannequin,guidePairs} from '../dist/experimental.js'
+import {createLab} from '../dist/experimental.js'
 import {personMask,raster,refineOutline} from '../dist/silhouette.js'
 // Run from dist with Node 24. Exercise the actual CPU pose functions.
 import fs from 'node:fs'
@@ -34,18 +34,10 @@ for(const subject of ['Female','Male']){
  const rig=factory(T,base,subset,{[subject]:body},full,lite,Math.PI/180,subject,()=>true,()=>false,subject,model,new T.Object3D(),()=>{},[],()=>{},fetch,raster,refineOutline)
 
  await rig.init()
- const study=makeMannequin()
+
  for(const pose of Object.values(rig.poses)){
   rig.run(pose)
-  const joints=rig.labRig(),forms=construction(joints)
-  assert.equal(forms.length,30)
-  study.update(joints,'')
-  for(const mesh of study.root.children){
-   assert(mesh.matrixWorld.elements.every(Number.isFinite))
-   assert(mesh.scale.toArray().every(v=>v>0))
-   assert(Math.abs(mesh.quaternion.length()-1)<1e-5)
-   assert(mesh.geometry.attributes.position.array.every(Number.isFinite))
-  }
+  const joints=rig.labRig()
   for(const v of Object.values(joints).flat())assert(v.toArray().every(Number.isFinite))
   const copy=rig.labSnapshot(null)
   assert(copy.attributes.position.array.every(Number.isFinite))
@@ -56,7 +48,7 @@ for(const subject of ['Female','Male']){
  const prior=rig.labRig().Head.clone()
  rig.labSnapshot(rig.poses.Reach).dispose()
  assert(prior.equals(rig.labRig().Head))
- console.log(subject,'construction and independent copies passed')
+ console.log(subject,'pose and independent copies passed')
  await testUI(rig,model,subject)
 }
 async function testUI(rig,model,subject){
@@ -72,7 +64,7 @@ async function testUI(rig,model,subject){
  scene.add(sphere,floor,model)
  const calls=[],r={clear:noop,shadowMap:{},setViewport:noop,setScissor:noop,setScissorTest:noop,render(s,c){
   assert(c.projectionMatrix.elements.every(Number.isFinite))
-  calls.push({body:model.visible,solid:scene.children.at(-1).visible,ortho:!!c.isOrthographicCamera,ink:!!s.overrideMaterial})
+  calls.push({body:model.visible,ortho:!!c.isOrthographicCamera,ink:!!s.overrideMaterial})
  }}
  const lab=createLab({scene,canvas,ui(){panel.children=[];lab.panel(panel)},dirty:noop,rig:rig.labRig,snapshot:rig.labSnapshot,
  read:()=>({r,scene,model,cam,ctrl:{target},canvas,floor,sphere,subject,ready:subject,human:true,poses:rig.poses,saved:[]})})
@@ -80,34 +72,17 @@ async function testUI(rig,model,subject){
  const nodes=n=>[n,...n.children.flatMap(nodes)]
  const click=t=>{const b=nodes(panel).find(n=>n.textContent===t&&n.onclick);assert(b,t);b.onclick();lab.render()}
  for(const t of ['Foreshortening','Silhouette','Props','Camera','Compare views','35 mm'])assert(!nodes(panel).some(n=>n.textContent===t))
- click('Construction')
- assert(calls.at(-1).solid&&!calls.at(-1).body)
- assert(model.visible)
- const solid=scene.children.at(-1)
- const chest=solid.children[0],pixel=chest.position.clone().project(cam)
- assert(guidePairs(chest,cam,1100,860).length===2)
- const e={button:0,pointerId:1,isPrimary:true,clientX:(1+pixel.x)*550,clientY:(1-pixel.y)*430}
- canvas.pointerdown(e);canvas.pointerup(e);lab.render()
- assert(nodes(panel).some(n=>n.textContent==='Clear'&&!n.hidden))
- click('Clear')
- canvas.pointerdown(e);canvas.pointermove({...e,clientX:e.clientX+14});canvas.pointerup(e)
- assert(nodes(panel).some(n=>n.textContent==='Clear'&&n.hidden))
- const mix=nodes(panel).find(n=>n.type==='range')
- mix.value='50';mix.oninput();lab.render()
- assert(calls.at(-2).body&&!calls.at(-2).solid&&!calls.at(-1).body&&calls.at(-1).solid)
- mix.value='0';mix.oninput();lab.render()
- assert(calls.at(-1).body&&!calls.at(-1).solid)
- mix.value='100';mix.oninput();lab.render()
- click('Grid and horizon')
+ assert(!nodes(panel).some(n=>n.textContent==='Construction'))
+ click('Perspective');click('Grid');click('Horizon')
  click('Add '+subject.toLowerCase()+' figure')
- const group=scene.children.at(-2)
- assert.equal(group.children.length,4)
+ const group=scene.children.at(-1)
+ assert.equal(group.children.length,5)
  canvas.clientWidth=380;canvas.clientHeight=610
  lab.render()
  assert(!calls.at(-1).ink&&!group.visible)
  lab.exportCanvas()
- click('Remove');click('Reset Experimental')
- assert.equal(group.children.length,3)
+ click('Remove');lab.reset()
+ assert.equal(group.children.length,4)
  lab.hide()
  console.log(subject,'three lab tools and renderer state restoration passed')
 }
