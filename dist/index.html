@@ -48,7 +48,8 @@
  <button data-tool="Perspective" title="Perspective" aria-label="Perspective" aria-controls="inspector" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 5h20v14H2zM2 5l20 14M22 5 2 19M2 12h20M7 5l5 7 5-7M7 19l5-7 5 7"/></svg>Perspective</button>
 </nav>
 <aside id="inspector" class="glass" aria-labelledby="tool-title" hidden>
- <div class="inspector-head"><h2 id="tool-title">Pose</h2><button id="reset" title="Reset pose to rest">Reset pose</button><button class="icon-button" id="dismiss" title="Close panel" aria-label="Close panel"><svg aria-hidden="true"><use href="#i-close"/></svg></button></div>
+ <div class="inspector-head"><h2><button id="section-toggle" aria-expanded="false" aria-controls="section-list" title="Jump to section"><span id="tool-title">Pose</span></button></h2><div id="rotation-slot"></div><button id="reset" title="Reset pose to rest">Reset pose</button><button class="icon-button" id="dismiss" title="Close panel" aria-label="Close panel"><svg aria-hidden="true"><use href="#i-close"/></svg></button></div>
+ <nav id="section-list" aria-label="Jump to section" hidden></nav>
  <div id="panel"></div>
 </aside>
 <dialog id="export" aria-labelledby="export-title"><div class="dialog-head"><h2 id="export-title">Export PNG</h2><button class="icon-button" id="close" aria-label="Close export" title="Close export"><svg aria-hidden="true"><use href="#i-close"/></svg></button></div><img id="out" alt="Rendered reference"><div class="row"><a id="dl">Download PNG</a><button id="share">Share</button></div><small>On mobile, you can also press and hold the image to save it.</small></dialog>
