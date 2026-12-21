@@ -184,6 +184,7 @@ export function createLab(api){
   mesh.rotation.order='YXZ';mesh.rotation.x=-Math.PI/2;mesh.renderOrder=2
   root.add(mesh);return {side,mesh}
  })
+ let hiddenModel=null
  let visible=false
  function invalidate(){changed=true;api.dirty()}
  function redraw(){invalidate();api.ui()}
@@ -195,7 +196,7 @@ export function createLab(api){
   objects.splice(objects.indexOf(item),1);active=objects.at(-1)
  }
  function clear(){
-  generation++;category=choice=0;error=""
+  hiddenModel=null;generation++;category=choice=0;error=""
   while(objects.length)remove(objects.at(-1))
   Object.assign(state,defaults());serial=0;redraw()
  }
@@ -215,6 +216,7 @@ export function createLab(api){
    if(objects.length>1)item.z=-Math.min(150,Math.floor(objects.length/2)*48)
   }
   if(copy)Object.assign(item,{x:clamp(copy.x+(copy.x>0?-30:30),-160,160),y:copy.y,z:copy.z,size:copy.size,turn:copy.turn})
+  if(hiddenModel&&hiddenModel===api.read().model&&!objects.length)item.x=0
   root.add(node);objects.push(item);active=item;redraw()
   globalThis.requestAnimationFrame?.(()=>{
    const edit=document.getElementById('lab-placement')
@@ -317,6 +319,14 @@ export function createLab(api){
   }
   const note=(p,t)=>el(p,'small',t)
   const toggle=(p,k,label)=>button(p,label,()=>{state[k]=!state[k];redraw()},state[k])
+  const main=api.read().model,sceneControls=section('Scene'),controls=row(sceneControls)
+  const hidden=!!main&&hiddenModel===main
+  button(controls,hidden?'Restore model':'Hide model',()=>{hiddenModel=hidden?null:main;redraw()}).disabled=!main
+  button(controls,'Clear scene',()=>{
+   if(objects.length&&!window.confirm('Remove all added figures and objects and hide the main model?'))return
+   generation++;while(objects.length)remove(objects.at(-1))
+   hiddenModel=main;redraw()
+  }).disabled=hidden&&!objects.length&&!loading
   const ground=section('Perspective floor'),toggles=row(ground)
   toggle(toggles,'grid','Grid')
   toggle(toggles,'horizon','Horizon')
@@ -353,7 +363,8 @@ export function createLab(api){
   const {r,scene,cam,ctrl,canvas,model,floor,human,ready,subject}=api.read()
   const W=canvas.clientWidth,H=canvas.clientHeight
   if(!W||!H)return
-  const rig=human&&ready===subject?api.rig():null
+  const omit=!!model&&hiddenModel===model&&fit
+  const rig=!omit&&human&&ready===subject?api.rig():null
   const px=canvas.width/W;visible=true
   if(!grid||grid.userData.spacing!==state.spacing){
    if(grid){grid.removeFromParent();grid.geometry.dispose();grid.material.dispose()}
@@ -390,10 +401,12 @@ export function createLab(api){
   const writes=background.map(m=>m.depthWrite)
   background.forEach(m=>m.depthWrite=false)
   root.visible=true
+  const prior=model?.visible
+  if(omit)model.visible=false
   try{
    let camera=cam
    if(fit&&objects.length&&state.fit&&model){
-    const bounds=new T.Box3().setFromObject(model)
+    const bounds=omit?new T.Box3():new T.Box3().setFromObject(model)
     for(const o of objects)bounds.expandByObject(o.node)
     const target=bounds.getCenter(V()),radius=bounds.getSize(V()).length()*.52
     const aspect=W/H,span=radius/Math.min(1,aspect)
@@ -409,6 +422,7 @@ export function createLab(api){
    else paper.mesh.visible=false
    r.render(scene,camera)
   }finally{
+   if(omit)model.visible=prior
    background.forEach((m,i)=>m.depthWrite=writes[i])
    root.visible=false
   }
@@ -417,7 +431,7 @@ export function createLab(api){
   const {node}=item
   return node.localToWorld(node.geometry.boundingBox.getCenter(V()))
  }
- return {panel,render,
+ return {panel,render,emptyMain:()=>!!hiddenModel&&hiddenModel===api.read().model,
   targets:()=>objects.map(o=>({id:o.node.uuid,name:o.name})),
   target(id){
    const item=objects.find(o=>o.node.uuid===id)

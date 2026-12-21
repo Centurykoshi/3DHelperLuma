@@ -2,7 +2,7 @@ import {rotationControl} from './pivot.js?v=62'
 import {studioReflection,lightRoom} from './reflection.js?v=52'
 import {characters} from './characters.js?v=55'
 import {loadFace,faceState,presets as expressions} from './expression.js?v=41'
-import {createLab} from './experimental.js?v=54'
+import {createLab} from './experimental.js?v=65'
 import {raster,refineOutline} from './silhouette.js'
 import {importedHead} from './asaro.js?v=32'
 
@@ -84,6 +84,12 @@ function loop(){requestAnimationFrame(loop);if(dirty){cam.updateMatrixWorld();ma
 function light(type,color,power,az,el){return {type,color,power,az,el,angle:25,on:true}}
 let lightingPreset='Studio'
 const extraLighting={
+ 'Coral Horizon':{backdrop:'#9c465a',ambient:0.24,shadowRadius:3,build:()=>[light('Sun','#ff6544',492,164,5),light('Direct','#ff9697',105,-56,8),light('Direct','#8476fd',131,28,62)]},
+ 'Lavender Sky':{backdrop:'#9482bd',ambient:0.59,shadowRadius:3,build:()=>[light('Sun','#d2bcff',255,-32,40),light('Direct','#ff9bd6',183,130,18),light('Direct','#92ddff',85,61,8)]},
+ 'Golden Hour':{backdrop:'#c18454',ambient:0.38,shadowRadius:3,build:()=>[light('Sun','#ffb351',430,-60,12),light('Direct','#ffdfa2',63,10,8),light('Direct','#84baff',98,140,55)]},
+ 'Blue Hour':{backdrop:'#425789',ambient:0.32,shadowRadius:3,build:()=>[light('Sun','#879bff',240,119,20),light('Direct','#aecbff',91,-42,46),light('Direct','#ff8d70',93,-100,4)]},
+ 'Peach Dawn':{backdrop:'#e4ad91',ambient:0.63,shadowRadius:3,build:()=>[light('Sun','#ffca8e',278,65,14),light('Direct','#ffd7db',108,-28,28),light('Direct','#aedaff',77,-140,52)]},
+ 'Pink Sunset':{backdrop:'#c97c9a',ambient:0.48,shadowRadius:3,build:()=>[light('Sun','#ffad78',400,-115,10),light('Direct','#ffa5d0',96,28,24),light('Direct','#9fafff',68,92,41)]},
  'Rembrandt':{backdrop:'#433632',ambient:.15,shadowRadius:2,
   caption:'A high side light leaves a small triangle of light on the far cheek.',
   build:()=>[light('Direct','#ffdeb4',345,-49,39),light('Direct','#bcd5ff',23,53,5)]},
@@ -1708,7 +1714,7 @@ function labSnapshot(preset){
 let lab
 function renderStudio(){
  lightRoom(lights)
- if(lab&&(tab==='Perspective'||lab.targets().length)){
+ if(lab&&(tab==='Perspective'||lab.targets().length||lab.emptyMain()&&['Lights','Studio'].includes(tab))){
   lab.render(tab==='Perspective',['Perspective','Lights','Studio'].includes(tab))
  }else{
   lab?.hide();r.render(scene,cam)
@@ -1772,6 +1778,42 @@ function expressionPanel(){
  link.href='./expression-credits.txt';link.target='_blank';link.rel='noopener'
 }
 
+const lightingKey='luma.savedLighting.v1'
+let lightingSaves=[]
+try{
+ const records=JSON.parse(localStorage.getItem(lightingKey)||'[]')
+ if(Array.isArray(records))lightingSaves=records.filter(x=>x&&typeof x.name==='string'&&Array.isArray(x.items)&&x.items.length&&x.items.length<=12&&x.items.every(d=>d&&['Sun','Spot','Direct','Point'].includes(d.type)&&[d.power,d.az,d.el].every(Number.isFinite)))
+}catch{}
+function writeLighting(next){
+ try{localStorage.setItem(lightingKey,JSON.stringify(next))}
+ catch{alert('This browser could not save lighting. Check available storage.');return}
+ lightingSaves=next;ui()
+}
+function lightingLibrary(){
+ function save(single){
+  const name=prompt(single?'Name this light':'Name this lighting setup')?.trim()
+  if(!name)return
+  const item={name,single,items:(single?[lights[selected]]:lights).map(d=>({...d})),bg,lightingPreset,selected}
+  writeLighting([item,...lightingSaves])
+ }
+ const line=row()
+ btn(line,'Save light',()=>save(true))
+ btn(line,'Save setup',()=>save(false))
+ if(!lightingSaves.length)return
+ section('Saved lighting')
+ lightingSaves.forEach((item,index)=>{
+  const r=row()
+  const apply=btn(r,item.name,()=>{
+   const copy=item.items.map(d=>({...d,focus:lab?.target(d.focus)?d.focus:''}))
+   if(item.single)lights[selected]=copy[0]
+   else{lights=copy;selected=clamp(item.selected||0,0,lights.length-1);bg=item.bg;lightingPreset=item.lightingPreset}
+   relight();ui()
+  })
+  apply.style.overflowWrap='anywhere'
+  btn(r,'Delete',()=>{if(confirm('Delete “'+item.name+'”?'))writeLighting(lightingSaves.filter((_,i)=>i!==index))}).style.flex='0'
+  el(box,'small',item.single?'Replaces the selected light':'Restores all lights and backdrop')
+ })
+}
 function ui(){
  rotation.close()
  panel.replaceChildren();dirty=true;syncDock()
@@ -1817,7 +1859,8 @@ function ui(){
  options(['Rembrandt','Butterfly'],applied,preset)
  options(['Split','Top Light'],applied,preset)
  options(['Moonlight','Firelight'],applied,preset)
- if(extraLighting[applied])el(box,'small',extraLighting[applied].caption)
+ for(const pair of [['Pink Sunset','Peach Dawn'],['Blue Hour','Golden Hour'],['Lavender Sky','Coral Horizon']])options(pair,applied,preset)
+ if(extraLighting[applied]?.caption)el(box,'small',extraLighting[applied].caption)
  section('Light sources')
  const bank=el(box,'div')
  bank.style.cssText='display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px'
@@ -1844,6 +1887,7 @@ function ui(){
  d.az=Math.atan2(v.x,v.z)/rad;d.el=Math.asin(clamp(v.y,-1,1))/rad;adjustLight(d);ui()
  });btn(p,d.on?'Turn off':'Turn on',()=>{d.on=!d.on;relight();ui()});if(lights.length>1)btn(p,'Remove',()=>{lights.splice(selected,1);selected=0;relight();ui()})
  el(box,'small',manualDirect(d)?'Direct is a nearby studio key with a wide beam and distance falloff. Choose Spot for an adjustable cone.':manualSun(d)?'Sun casts parallel rays from far away, so brightness doesn’t drop with distance.':d.type==='Direct'?'This preset uses its original directional key. Choose Direct for a nearby studio key.':'The first enabled Sun, Direct or Spot casts shadows.')
+ lightingLibrary()
  }else if(tab=='Cloth'){clothUI()}else{
  poseUI()
  }
