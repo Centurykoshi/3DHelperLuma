@@ -8,7 +8,7 @@ for(let count=2;count<=32;count++)assert.equal(guideLines(c,1200,800,25,count).l
 const source=fs.readFileSync('app.js','utf8')
 const block=(a,b)=>source.slice(source.indexOf(a),source.indexOf(b,source.indexOf(a)))
 const run=new Function('tab','subject',`
-const b={setAttribute(){}},$=()=>b,ready=subject,poseEditBlocked=()=>false,figure=()=>true,planeSubject='Asaro Head',studyHead=()=>[planeSubject,'Expression'].includes(subject)
+const rotation={reset(){}},b={setAttribute(){}},$=()=>b,ready=subject,poseEditBlocked=()=>false,figure=()=>true,planeSubject='Asaro Head',studyHead=()=>[planeSubject,'Expression'].includes(subject)
 let mode,clay,skin,bg,bounce,rough,metal,exposure,showEdges,action='',frame='',lens='',wardrobe
 const headPose={Turn:20},faceState={name:'Joy'},lab={reset(){action='clear';return true}},shade=()=>{},ui=()=>{},moveExpression=()=>{},orientHead=()=>{},selectLens=n=>lens=n,view=n=>frame=n,apply=()=>action='pose'
 const clothing={},pants={},defaultTop={},defaultBottom={},clearCloth=()=>{},updateCloth=()=>action='cloth'

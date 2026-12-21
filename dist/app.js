@@ -1,3 +1,4 @@
+import {rotationControl} from './pivot.js?v=58'
 import {studioReflection,lightRoom} from './reflection.js?v=52'
 import {characters} from './characters.js?v=55'
 import {loadFace,faceState,presets as expressions} from './expression.js?v=41'
@@ -339,7 +340,7 @@ async function load(){
  g.translate(0,s=='Cube'?.265:s=='Ring'?.311:.3,0)
  }
  if(planeEdges){planeEdges.geometry.dispose();planeEdges.material.dispose();planeEdges=null}
- if(model){clearCloth();scene.remove(model);full?.dispose();lite?.dispose()}
+ if(model){clearCloth();model.removeFromParent();full?.dispose();lite?.dispose()}
  customModel?.dispose();customModel=nextModel
  full=g;lite=null;subset=null
  if(human()||part())previewBytes(human()?s.toLowerCase():s).then(bytes=>{
@@ -353,7 +354,7 @@ async function load(){
   planeEdges.scale.setScalar(1.002)
   model.add(planeEdges)
  }
- model.castShadow=model.receiveShadow=true;scene.add(model);ready=s;pose();relight();view(figure()?frame:'Full');msg.textContent='';ui()
+ model.castShadow=model.receiveShadow=true;rotation.attach(model);ready=s;pose();relight();view(figure()?frame:'Full');msg.textContent='';ui()
  }catch(e){
   if(id!==request)return
   if(imported()){subject=ready||'Female';msg.textContent='Could not open this character. Try another GLB.';ui();return}
@@ -1601,6 +1602,7 @@ function syncDock(){
  $('#undo').disabled=poseEditBlocked()
 }
 function showInspector(open,returnFocus=false){
+ if(!open)rotation.close()
  inspector.hidden=!open;document.body.classList.toggle('panel-open',open);syncDock()
  if(returnFocus)toolButtons.find(b=>b.dataset.tool===tab)?.focus({preventScroll:true})
 }
@@ -1657,6 +1659,7 @@ function labRig(){
   points[key+'toe']=footPoint(b.ankle.clone().add(point(b.a*.014,-.026,.107)))
   points[key+'ankleAxis']=footPoint(b.ankle.clone().addScaledVector(X,.03)).sub(footPoint(b.ankle.clone())).normalize()
  }
+ for(const [name,v] of Object.entries(points))if(v.isVector3&&!/palm|ankleAxis/.test(name))v.applyMatrix4(rotation.group.matrixWorld)
  return points
 }
 function labSnapshot(preset){
@@ -1737,6 +1740,7 @@ function expressionPanel(){
 }
 
 function ui(){
+ rotation.close()
  panel.replaceChildren();dirty=true;syncDock()
  document.body.classList.toggle('lab-open',tab==='Perspective')
  if(tab==='Perspective'){labPanel();return}
@@ -2128,21 +2132,44 @@ function shapeThighSection(v,x,y,z,w,b){
 const patches=new WeakMap()
 function easeShoulders(g,p){
  const power=['R','L'].map(s=>smooth((Math.max(val(s+' lift'),Math.abs(val(s+' reach')),Math.abs(val(s+' roll')))-22)/65))
- if(!power[0]&&!power[1])return
+ const bend=smooth((Math.hypot(val('Nod')+.7*val('Neck'),.65*val('Turn'),val('Tilt'),val('Forward')*.6)-12)/34)
+ if(!power[0]&&!power[1]&&!bend)return
+ power.push(bend)
  if(!patches.has(g)){
   const rows=new Map(),idx=g.index.array
   for(let i=0;i<p.length/3;i++){
    let k=(g===lite?subset[i]:i)*5,x=base[k],y=base[k+1],w=base[k+3]
    const t=smooth((y-.669)/.082)*smooth((.83-y)/.04)*smooth((Math.abs(x)-.058)/.046)*smooth((w+.035)/.26)
-   if(t>0)rows.set(i,[3*i,x>0?1:0,t,[]])
+   const n=smooth((y-.782)/.042)*smooth((.889-y)/.033)*(1-smooth((Math.abs(x)-.029)/.036))*(1-w)
+   if(n>t)rows.set(i,[3*i,2,n,[]])
+   else if(t>0)rows.set(i,[3*i,x>0?1:0,t,[]])
   }
   for(let i=0;i<idx.length;i+=3)for(let j=0;j<3;j++)rows.get(idx[i+j])?.[3].push(idx[i+(j+1)%3]*3,idx[i+(j+2)%3]*3)
+  // Short edges in the simplified neck mesh should not be pulled
+  // apart by a distant neighbour on the other side of a triangle.
+  const restIndex=i=>(g===lite?subset[i/3]:i/3)*5
+  for(const row of rows.values())if(row[1]===2){
+   const a=restIndex(row[0])
+   row[4]=row[3].map(i=>{
+    const b=restIndex(i)
+    return 1/Math.max(1e-8,(base[a]-base[b])**2+(base[a+1]-base[b+1])**2+(base[a+2]-base[b+2])**2)
+   })
+   const sum=row[4].reduce((x,y)=>x+y,0)
+   row[4]=row[4].map(x=>x/sum)
+  }
   patches.set(g,[[...rows.values()],new Float32Array(rows.size*3)])
  }
  let [rows,tmp]=patches.get(g)
  for(let pass=0;pass<(g===lite?3:10);pass++){
   let j=0
-  for(let [i,side,t,adj] of rows)for(let c=0;c<3;c++){
+  for(let [i,side,t,adj,weights] of rows)for(let c=0;c<3;c++){
+   if(side===2){
+    let delta=0
+    for(let k=0;k<adj.length;k++)delta+=weights[k]*(p[adj[k]+c]-p[i+c])
+    tmp[j++]=p[i+c]+(g===lite?.2:.4)*t*bend*delta
+    continue
+   }
+   if(!adj.length){tmp[j++]=p[i+c];continue}
    let sum=0;for(let n of adj)sum+=p[n+c]
    tmp[j++]=p[i+c]+.58*t*power[side]*(sum/(adj.length||1)-p[i+c])
   }
@@ -2157,6 +2184,7 @@ function writePoseVertices(p,indices){
  }
  if(human())for(const [b,s] of [[A,'L'],[B,'R']]){
   const elevation=val(s+' lift')
+  b.fold=smooth((Math.hypot(elevation,.82*val(s+' reach'))-27)/105)
   b.elevation=smooth((elevation-52)/52)*(1-smooth((Math.abs(val(s+' reach'))-15)/65))
   if(b.elevation){
    const angle=elevation*rad+Math.atan2(Math.abs(b.elbow.x-b.shoulder.x),b.shoulder.y-b.elbow.y)
@@ -2224,10 +2252,32 @@ for(let j=0;j<p.length;){let k=(indices?indices[j/3]:j/3)*(isDetail?8:5)
   const crest=smooth((y-.776)/.036)*smooth((.849-y)/.022)*smooth(w/.34)*smooth((.66-w)/.26)
   v.y-=fade*crest*(male?.001:.0075)
  }
+ // Anterior axillary fold. Lift the lateral chest into the pectoral
+ // insertion, retaining the hollow below the fold and the sternum at rest.
+ if(b.fold&&y>.655&&y<.812&&z>-.003&&w<.68){
+  const female=subject==='Female',ax=Math.abs(x)*(female?1:.91)
+  const outer=smooth((ax-.024)/.059)*(1-smooth((ax-.099)/.033))
+  const front=smooth((z+.003)/.032)*(1-smooth((w-.24)/.44))
+  const lift=b.fold*front*outer*smooth((y-.655)/.059)*(1-smooth((y-.756)/.056))
+  const ridge=smooth(1-Math.abs(y-(.704+.69*(ax-.026)))/.037)
+  v.y+=lift*(female?.017:.010)
+  v.x+=b.a*lift*(female?.006:.004)
+  v.z+=lift*((female?.010:.008)*ridge-.002)
+ }
  if(w>0)clavicle(v,b,s,w)
  if(headMoving&&y>.792){
   const amount=neckSurfaceWeight(x,y,w)
+  // Carry the neck centre along a smooth arc. Rotating the entire
+  // column around the skull pivot compresses one side into a bulge.
+  const blend=y<.881&&amount>0?(1-w)*(1-smooth((Math.abs(x)-.022)/.039))*smooth((y-.799)/.032)*smooth((.881-y)/.025):0
+  const axis=blend?point(0,y,0):null
   head(v,amount)
+  if(blend){
+   const partial=head(axis.clone(),amount),end=head(axis.clone(),1)
+   if(headOffset)end.add(headOffset)
+   if(headOffset)partial.addScaledVector(headOffset,amount)
+   v.addScaledVector(axis.lerp(end,amount).sub(partial),.55*blend)
+  }
   if(travel&&amount<1){
    const t=32*amount,i=Math.floor(t),f=t-i
    v.addScaledVector(travel[i],1-f).addScaledVector(travel[i+1],f)
@@ -2311,9 +2361,17 @@ function controls(j){
 const layer=$('#pins'),main=$('main'),ray=new T.Raycaster()
 let dots={},drag=null
 const bones=$('#bones')
-function screen(v){let p=v.clone().project(cam);return {x:(1+p.x)*canvas.clientWidth/2,y:(1-p.y)*canvas.clientHeight/2}}
+const rotation=rotationControl(scene,layer,()=>{dirty=true;r.shadowMap.needsUpdate=true},section=>{
+ if(tab!=='Pose'&&tab!=='Studio'){tab='Studio';ui()}
+ cameraMenu(false)
+ showInspector(true)
+ panel.prepend(section)
+ inspector.scrollTop=0
+})
+function screen(v){let p=v.clone().applyMatrix4(rotation.group.matrixWorld).project(cam);return {x:(1+p.x)*canvas.clientWidth/2,y:(1-p.y)*canvas.clientHeight/2}}
 function markers(){
  const active=tab=='Pose'&&handles&&!poseEditBlocked(),ps=active?viewportPositions():{}
+ rotation.update(cam,ready===subject&&!!model&&!poseEditBlocked()&&(tab==='Studio'||tab==='Asaro'||tab==='Expression'||(tab==='Pose'&&handles)),floor,Object.values(ps).map(screen))
  if(active&&ps.Chest){
  let pairs=[['Head','Chest'],['Chest','Waist'],['Waist','Pelvis']]
  for(let side of ['L ','R '])for(let line of [['Chest',side+'shoulder',side+'elbow',side+'hand'],['Pelvis',side+'hip',side+'knee',side+'foot']])for(let i=1;i<line.length;i++)pairs.push([line[i-1],line[i]])
@@ -2392,6 +2450,7 @@ function pick(e,x,y){
  if(height<.658)return 'Waist'
  return height>.855?'Head':'Chest'
  }
+ h.point.applyMatrix4(rotation.group.inverse)
  let list=Object.entries(positions()).sort((a,b)=>a[1].distanceTo(h.point)-b[1].distanceTo(h.point))
  if(!list.length)return
  if(human()&&Math.abs(h.point.x)<.07&&h.point.y>.57&&h.point.y<.81)return 'Chest'
@@ -2422,7 +2481,8 @@ main.addEventListener('pointerdown',e=>{
 },true)
 function planePoint(x,y,center){
  ray.setFromCamera({x:2*x/canvas.clientWidth-1,y:1-2*y/canvas.clientHeight},cam)
- return ray.ray.intersectPlane(new T.Plane().setFromNormalAndCoplanarPoint(cam.getWorldDirection(point()),center),point())
+ const pivot=center.clone().applyMatrix4(rotation.group.matrixWorld)
+ return ray.ray.intersectPlane(new T.Plane().setFromNormalAndCoplanarPoint(cam.getWorldDirection(point()),pivot),point()).applyMatrix4(rotation.group.inverse)
 }
 function solve(x,y){
  if(poseEditBlocked())return
@@ -2469,7 +2529,7 @@ function solve(x,y){
   drag.lastHandPoint={x,y}
   vars=vars.map(([k,a,b])=>k===rollKey?[k,lo,hi]:[k,a,b])
  }
- const viewDirection=keepHand?cam.getWorldDirection(point()):null,previousTip=ps[joint],
+ const viewDirection=keepHand?cam.getWorldDirection(point()).transformDirection(rotation.group.inverse):null,previousTip=ps[joint],
   reachKey=prefix+'reach',heldReach=drag?.base[reachKey]||0,
   branchWeight=keepHand?smooth((Math.abs(viewDirection.z)-.28)/.43):0
  // A roll setting can stay fixed while the palm spins through a different
@@ -2726,6 +2786,7 @@ function resetHeader(){
 }
 $('#reset').onclick=()=>{
  if(ready!==subject||poseEditBlocked())return
+ if(['Pose','Studio','Asaro','Expression'].includes(tab))rotation.reset()
  if(tab==='Perspective'){
   if(!lab?.reset())return
  }else if(tab==='Studio'){
@@ -2940,6 +3001,15 @@ function fitPhoto(p,flat=false,force=0){
   }
  }
  // Keep the head anchor. Its lower weight is anatomical, not detection uncertainty.
+ // A bent arm can project to the same pixels on either side of the skull.
+ // Use relative depths, independent of camera distance and body translation.
+ const overhead=!flat&&[0,1].every(i=>{
+  const sh=q[11+i],el=q[13+i],wr=q[15+i],nose=q[0]
+  return nose&&el.y<sh.y&&wr.y<sh.y&&wr.visibility>.27&&
+   Math.hypot(wr.x-nose.x,wr.y-nose.y)<1.3*Math.hypot(sh.x-el.x,sh.y-el.y)&&
+   [11,13,15].every(j=>Number.isFinite(p[j+i]?.z))
+ })
+ if(overhead)for(const limit of params)if(limit[0].endsWith(' roll')){limit[1]=-95;limit[2]=95}
  const cameraWeights=weights.map((w,i)=>fitIds[i]===0?w:w*w)
  let fit
  function residual(){
@@ -2999,6 +3069,13 @@ function fitPhoto(p,flat=false,force=0){
    const anchor=flat?1.7*w:w;res.push(anchor*(scale*h+dx-t.x),anchor*(scale*l+dy-t.y))
    if(!flat&&p[k])res.push(.17*w*(z+p[k].z/1.66))
   })
+  if(overhead){
+   for(const [i,j,w] of [[0,1,.72],[2,0,.44],[3,1,.44],[6,7,.4],[2,3,.34]]){
+    const depth=(p[fitIds[j]].z-p[fitIds[i]].z)/1.66
+    res.push(w*Math.min(weights[i],weights[j])*(pts[i][2]-pts[j][2]-depth))
+   }
+   res.push(.00065*angles.Twist)
+  }
   for(let [k,,,range,zero=0] of params)res.push(.009*(angles[k]-zero)/range)
   for(let s of ['L ','R ']){
    let sideIdx=s=='L '?0:1
@@ -3007,7 +3084,7 @@ function fitPhoto(p,flat=false,force=0){
     const dx=b.x-a.x,dy=b.y-a.y,ex=c.x-b.x,ey=c.y-b.y
     return clamp(((dx*ex+dy*ey)/(Math.hypot(dx,dy)*Math.hypot(ex,ey)+1e-8)-.82)/.18)
    }
-   if(face&&el.y<arm.y&&wr.y<arm.y&&Math.hypot(wr.x-face.pts[1][0],wr.y-face.pts[1][1])<.18){
+   if((face||overhead)&&el.y<arm.y&&wr.y<arm.y&&Math.hypot(wr.x-(face?.pts[1][0]??q[0].x),wr.y-(face?.pts[1][1]??q[0].y))<.18){
     res.push(.9*Math.max(0,pts[4+sideIdx][2]-pts[12][2]+.086))
     res.push(.45*Math.max(0,pts[12][2]-pts[4+sideIdx][2]-.17))
     res.push(.0015*Math.max(0,75-Math.hypot(angles[s+'bend'],angles[s+'cross'])))
@@ -3028,7 +3105,7 @@ function fitPhoto(p,flat=false,force=0){
   if(limit[0].endsWith(' knee'))limit[2]=154
   if(limit[0].endsWith(' hip'))limit[2]=135
  }
- for(let seed of (folded?[0,-38,38,-68,68,-84,84]:[0,-38,38,-68,68])){
+ for(let seed of (overhead?[0,-38,38,-68,68,46,-46,27,-27]:folded?[0,-38,38,-68,68,-84,84]:[0,-38,38,-68,68])){
   angles=Object.fromEntries(params.map(([k,,,range,zero])=>[k,zero||0]))
   angles.Yaw=center+seed
   angles['Pelvic tilt']=clamp(Math.atan2(sign*(q[24].y-q[23].y),Math.abs(q[23].x-q[24].x))/rad,-28,28)
@@ -3063,6 +3140,13 @@ function fitPhoto(p,flat=false,force=0){
    if(seed<0)angles[s+'cross']=40
    if(face&&q[13+i].y<q[11+i].y&&q[15+i].y<q[11+i].y){
     angles[s+'cross']=seed<0?90:50;angles[s+'roll']=seed>0?-60:50;angles[s+'bend']=seed>0?82:45
+   }
+   if(overhead&&[27,46].includes(Math.abs(seed))){
+    angles[s+'lift']=clamp(up-17,45,162)
+    angles[s+'reach']=i?-20:25
+    angles[s+'roll']=Math.abs(seed)===46?68:-65
+    angles[s+'cross']=95
+    angles[s+'bend']=92
    }
   }
   let lambda=.00001

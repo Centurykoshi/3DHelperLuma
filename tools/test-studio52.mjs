@@ -12,7 +12,7 @@ const test=new Function('T','studioReflection','assert','fetch',`
 let subject,ready,request=0,model,full,lite,subset,customModel,digits,base,dirty,cache={},planeEdges
 const studyHead=()=>false,figure=()=>human(),human=()=>['Female','Male'].includes(subject),part=()=>['Hand','Foot'].includes(subject),imported=()=>false
 const planeSubject='Asaro Head',noop=()=>{},previewBytes=async()=>new ArrayBuffer(4),loadLegs=noop,liftData=noop,clearCloth=noop,pose=noop,view=noop,ui=noop,frame='Full',msg={},scene=new T.Scene()
-const mat=new T.MeshStandardMaterial(),hemi=new T.HemisphereLight(),sphere={material:{uniforms:{col:{value:new T.Color()}}}},fabric=new T.MeshStandardMaterial(),textile={visible:true},lowerMaterial=textile,study=false
+const rotation={attach:m=>scene.add(m)},mat=new T.MeshStandardMaterial(),hemi=new T.HemisphereLight(),sphere={material:{uniforms:{col:{value:new T.Color()}}}},fabric=new T.MeshStandardMaterial(),textile={visible:true},lowerMaterial=textile,study=false
 let metal=0,rough=65,bg='#736864',bounce=55,clay='#e6d5bc',mode='Clay',suit='#28333e',exposure=110,lightingPreset='Studio',extraLighting={},r={},$=()=>({})
 ${block('const reflectedFill=','function syncStudio')}
 const syncStudio=noop,relight=()=>shade()

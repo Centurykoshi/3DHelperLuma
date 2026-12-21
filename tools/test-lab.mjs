@@ -16,7 +16,7 @@ ${block('function bodyOffset','let full,lite')}
 ${block('function shiftTrunk','function trunkControls')}
 ${block('function thighWeight','function positions()')}
 ${block('const poses={Rest','const storeKey')}
-const poseLocked=()=>false,remember=()=>{},alignTrunk=()=>{},view=()=>{},trunkKeys=['Waist side','Waist depth','Hip lead','Hip side','Rib side','Rib depth','Rib lift','Rib shift']
+const rotation={group:new T.Group()},poseLocked=()=>false,remember=()=>{},alignTrunk=()=>{},view=()=>{},trunkKeys=['Waist side','Waist depth','Hip lead','Hip side','Rib side','Rib depth','Rib lift','Rib shift']
 ${block('function positions()','const layer=')}
 ${block('function solveNormal','function matchCamera()')}
 ${block('function labRig()','let lab\n')}

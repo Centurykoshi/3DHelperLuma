@@ -57,6 +57,20 @@ for(const subject of ['Female','Male']){
   assert(!fit.partial&&pred.feet[0][0]>0&&pred.feet[1][0]<0&&pred.feet[1][1]>.025)
  }
 
+ if(subject==='Female'){
+  // Bent arms framing the head, without a separate face detection.
+  const p={aspect:2/3,image:[]}
+  for(const [id,x,y,z] of [[0,-1,-35,10],[11,5,-28,6],[12,-8,-31,-4],[13,9,-42,11],[14,-20,-37,-7],[15,6,-43,8],[16,-7,-44,-8],[23,3,0,5],[24,-4,1,-4],[25,5,22,4],[26,-6,23,-2],[27,4,42,3],[28,2,40,-3]]){
+   p.image[id]={x:x/100,y:y/100,visibility:id===15?.55:id===16?.71:.98}
+   p[id]={z:-z*.0166}
+  }
+  const fit=rig.fit(p),joints=rig.positions()
+  const depth=k=>joints[k].clone().applyAxisAngle(new T.Vector3(0,1,0),-fit.Yaw*Math.PI/180).applyAxisAngle(new T.Vector3(1,0,0),fit.Camera*Math.PI/180).z
+  assert(depth('L shoulder')>depth('R shoulder'))
+  assert(depth('L elbow')>depth('L hand'))
+  assert(Math.abs(fit.Twist)<35)
+  console.log('Raised arm depth passed')
+ }
  for(const sign of [-1,1]){
   const truth={Turn:sign*42,Tilt:-sign*14,Nod:16,Neck:-7,'L ankle':42,'R ankle':-12,'L toe turn':sign*18,'R toe turn':sign*16,Yaw:sign*12,Camera:6,D:2.5,scale:.78,dx:0,dy:0,matched:1}
   rig.run(truth,false)
