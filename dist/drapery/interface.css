@@ -225,27 +225,29 @@ nav button{display:inline-flex;align-items:center;justify-content:center;gap:4px
 @font-face{font-family:Geist;font-style:normal;font-weight:100 900;src:url('./geist.woff2') format('woff2');font-display:swap}
 :root,#panel{font-family:Geist,Arial,sans-serif}
 
-/* These two controls exist only when mounted by the Luma host. */
+/* Host-only chrome floats over the viewport and leaves the sidebar in flow. */
 #stage > #drapery-workspace-title{
- display:block;position:absolute;z-index:0;inset:max(11px,env(safe-area-inset-top)) 0 auto;margin:0;
+ display:block;position:absolute;z-index:1;inset:max(23px,calc(env(safe-area-inset-top) + 11px)) 0 auto;margin:0;
  color:#263431;text-shadow:0 0 2px #fff,0 1px 4px #fff;text-align:center;
  font-size:clamp(14px,1.5vw,17px);line-height:1.25;font-weight:600;pointer-events:none
 }
-#panel:has(.inspector > #leave-drapery){scroll-padding-top:180px}
-#panel #leave-drapery{
+#stage > #leave-drapery{
+ position:absolute;z-index:3;top:max(11px,env(safe-area-inset-top));left:max(11px,env(safe-area-inset-left));
  display:inline-flex;align-items:center;justify-content:center;gap:5px;min-height:44px;
- margin:8px 14px 0;padding:0 12px;border:1px solid #d7e3de;border-radius:999px;color:var(--accent);
- background:linear-gradient(150deg,#ffffffdb,#eaf2eec9);
- box-shadow:inset 0 1px 0 #fffd,0 2px 6px #203c3710;font-size:12px;font-weight:600;
- -webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)
+ padding:0 12px;border:1px solid #ffffffd9;border-radius:999px;color:#193832;
+ background:linear-gradient(150deg,#ffffffe0,#eaf2eebf);
+ box-shadow:inset 0 1px 0 #fffd,0 3px 12px #203c3730;font-size:12px;font-weight:600;
+ -webkit-backdrop-filter:blur(12px) saturate(1.15);backdrop-filter:blur(12px) saturate(1.15)
 }
-#panel #leave-drapery svg{width:15px;height:15px}
-#panel #leave-drapery:hover{background:#e9f1ee;border-color:#b8cec5}
-#panel #leave-drapery + .workspace{padding-top:7px}
+#stage > #leave-drapery svg{width:15px;height:15px}
+#stage > #leave-drapery:hover{background:#eef6f0ef;border-color:#fff}
+#stage:has(> #leave-drapery) #status.notice{top:max(64px,calc(env(safe-area-inset-top) + 53px))}
 @media(max-width:720px){
- #panel:has(.inspector > #leave-drapery){scroll-padding-top:156px}
- #panel #leave-drapery{margin-inline:10px}
- #panel #leave-drapery + .workspace{padding-top:5px}
+ #stage:has(> #leave-drapery) #local-camera{top:auto;right:6px;bottom:58px;left:auto}
+}
+@media(max-width:430px), (orientation:landscape) and (min-width:570px) and (max-width:670px) and (max-height:550px){
+ #stage > #drapery-workspace-title{top:max(59px,calc(env(safe-area-inset-top) + 48px))}
+ #stage:has(> #leave-drapery) #status.notice{top:max(83px,calc(env(safe-area-inset-top) + 72px))}
 }
 
 /* Studio shortcuts are in normal flow, not part of the sticky inspector. */
