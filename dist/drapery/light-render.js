@@ -54,7 +54,7 @@ export function prepareLighting(T,s,model,cam,defaultBg,defaultSun){
  // Neutral fill otherwise disappears in Line art's darkest flat band when
  // direct light is weak. Fade the lift out as direct light returns.
  const directPower=lights.reduce((n,l)=>n+l.power,0);
- const lineFill=s.shade===2?.22*bounce*bgLuma*(1-Math.min(1,directPower)):0;
+ const lineFill=s.shade===2?.22*bounce*bgLuma*Math.sqrt(exposure)*(1-Math.min(1,directPower)):0;
  const colorized=lineFill>0||bounceTint.some(x=>Math.abs(x)>.005)||lights.some(l=>Math.max(...l.color)-Math.min(...l.color)>.005);
  const radius=clamp(shadowSource?.manualKind==='Sun'?.72:shadowSource?.manualKind==='Direct'?4.4:rig?.shadowRadius??3,.65,12);
  // Ease into the established all-off base instead of jumping at #010101.
