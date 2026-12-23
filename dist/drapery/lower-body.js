@@ -84,11 +84,34 @@ export function skirtSurface(V,s,rig,breeze=()=>V()){
   const toe=a.clone().add(rig.feet[i].toe);
   return [[k,a,.172,.126,.184,.148],[a,toe,.124,.099,.138,.111]];
  }):[]
+ // On a freely hanging skirt the outer blade folds back over its return. Ease
+ // out before either raised thigh loads the existing lap/contact surface.
+ const free=pleat&&pose==='Stand'?smooth((min(...legs.map(([h,k])=>h.y-k.y))-.58)/.12)*
+  (1-smooth((max(...legs.map(([h,k])=>Math.hypot(k.x-h.x,k.z-h.z)))-.046)/.095)):0
  const thighTops=legs.map(([p,q])=>[p,q]),calves=legs.map(([,q,r])=>[q,q.clone().lerp(r,.73)])
  const segments=[...thighTops,...(!pleat&&!floorPose?calves:[])].map(([a,b],i)=>{
   const ab=b.clone().sub(a);return [a,b,ab,max(.001,ab.lengthSq()),i<2?.189:.15,i<2?.151:.112]
  })
  return (t,a)=>{
+  let release=smooth((t-.07)/.6),blade=0
+  if(free){
+   // Fourteen repeatable blades use eight existing mesh stations each: face,
+   // tucked return, underlay. The top edge stays on the original waist seam.
+   const pitch=turn/14,turns=a/pitch,u=turns-Math.floor(turns)
+   let sweep
+   if(u<=.625){
+    const v=u/.625,q=v+.24*sin(PI*v)
+    sweep=.88*q;blade=mix(-.43,1,q)
+   }else if(u<=.875){
+    const q=(u-.625)/.25
+    sweep=mix(.88,.79,q);blade=mix(1,-.70,q)
+   }else{
+    const q=(u-.875)/.125
+    sweep=mix(.79,1,q);blade=mix(-.70,-.43,q)
+   }
+   release=mix(release,.18*smooth((t-.04)/.14)+.82*release,free)
+   a+=free*release*((sweep-u)*pitch+.011*sin(2*a+seed)*sin(PI*t))
+  }
   const si=sin(a),co=cos(a),fore=smooth((co+.30)/1.30),aft=smooth((-co+.15)/1.15)
   const blend=smooth(.5+si*.85)
   const knee=legs[0][1].clone().lerp(legs[1][1],blend)
@@ -128,12 +151,12 @@ export function skirtSurface(V,s,rig,breeze=()=>V()){
    const u=(t-lo)/(hi-lo)
    p=p0.clone().multiplyScalar((1-u)**2).addScaledVector(lap,2*u*(1-u)).addScaledVector(p1,u*u)
   }
-  const release=smooth((t-.07)/.6),fanning=smooth((t-hinge+.08)/.38)
+  const fanning=smooth((t-hinge+.08)/.38)
   const pleats=Math.asin(.92*sin(20*a+.3*sin(PI*t)+seed))*.79
   const waves=.66*sin(8*a+.52*sin(PI*t)+seed+fanning*.9*si)+.27*sin(13*a-1.65*t+seed*.71)+.07*sin(17*a+3*t)
   const keepLap=1-.52*fore*reach*(1-fanning)
   const loose=(.4+.72*crease)*(1.16-.42*stiff)
-  const fold=release*loose*keepLap*(pleat?.037*pleats:(.05+.035*pool*fanning)*waves)
+  const fold=release*loose*keepLap*(pleat?(free?mix(.037*pleats,.043*blade,free):.037*pleats):(.05+.035*pool*fanning)*waves)
   p.add(V(si*fold,.013*crease*sin(5*a+seed)*sin(PI*t),co*fold))
   p.add(breeze(t,a).multiplyScalar(pleat?.54:.84))
   const dir=outward(V(),V,si,co)

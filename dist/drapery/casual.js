@@ -69,9 +69,31 @@ export function addCasualTrims({T,V,s,tube,stroke,mesh},body,patch,profile){
  patch(31,22,hood,0,false,true)
  patch(31,21,(u,v)=>hood(u,v,-.015),5,true,false)
  patch(31,3,(u,v)=>hood(u,1,-.015*v),3,false,false)
- for(let u of [0,1])patch(21,3,(v,w)=>hood(u,v,-.015*w),3,u===1,false)
  seam(53,u=>hood(u,1,.003),.003,2)
  seam(23,v=>hood(.5,v,.0035),.00145,7)
+
+ // The two cheeks continue the hood, not the collar binding. Each starts
+ // on the exact side edge of the rear shell and ends at the center front.
+ function cheek(side,u,v,inside=0){
+  const edge=side<0?0:1, h=1-u, turn=max(0,1-u/.32);
+  const a=side*(h*(PI-1.675)+.99*v*v*turn*turn*(3-2*turn));
+  const free=.027+.023*h*h+.035*u**5, sewn=.003+.006*h;
+  const t=sewn+(free-sewn)*v, round=sin(PI*v), swell=sin(PI*u);
+  const p=offset(t,a,.009+.014*round+.004*swell);
+  p.y+=.008+(.014+.028*swell)*round+.019*h*(1-v);
+  p.x+=side*.013*swell*round;p.z+=.005*u*round;
+  p.y-=inside*.004;p.z-=inside*.003*cos(a);p.x-=inside*.003*sin(a);
+  const w=Math.min(1,u/.18);
+  return hood(edge,v,-.015*inside).lerp(p,w*w*(3-2*w))
+ }
+ for(let side of [-1,1]){
+  const face=(u,v)=>cheek(side,u,v);
+  patch(32,22,face,0,side<0,true)
+  patch(32,21,(u,v)=>cheek(side,u,v,1),5,side>0,false)
+  patch(32,3,(u,v)=>cheek(side,u,1,v),3,side>0,false)
+  patch(32,3,(u,v)=>cheek(side,u,0,v),3,side<0,false)
+  seam(48,u=>face(u,1),.0021,2)
+ }
 
  // Rounded kangaroo pocket with true slanted openings and bound edge.
  const pocket=(u,v)=>{
@@ -83,10 +105,29 @@ export function addCasualTrims({T,V,s,tube,stroke,mesh},body,patch,profile){
  for(let u of [0,1])seam(34,v=>pocket(u,v),.005,3)
  for(let v of [0,1])seam(34,u=>pocket(u,v),.0019,7)
  for(let side of [-1,1]){
-  const base=offset(.048,side*.32,.012);
-  mesh(new T.SphereGeometry(.0105,12,8).scale(1,1,.5).translate(...base.toArray()),2,false)
-  const line=u=>offset(.048+.274*u,side*(.32-.10*u+.028*sin(u*PI)),.017+.008*sin(PI*u));
-  seam(32,line,.0055,3);
+  // Each eyelet sits in its own turned channel. Hang the tie at almost
+  // constant world X: a fixed pattern angle would fan it out over the chest.
+  const exit=.82, rim=.89;
+  const base=cheek(side,exit,rim), lip=cheek(side,exit,1);
+  const along=cheek(side,exit+.001,rim).sub(cheek(side,exit-.001,rim));
+  const across=cheek(side,exit,rim+.001).sub(cheek(side,exit,rim-.001));
+  const normal=along.cross(across).normalize().multiplyScalar(side);
+  const ring=new T.TorusGeometry(.0069,.0019,7,16);
+  ring.applyQuaternion(new T.Quaternion().setFromUnitVectors(V(0,0,1),normal));
+  mesh(ring.translate(...base.clone().addScaledVector(normal,.0015).toArray()),2,false)
+  const drop=q=>{
+   const t=.050+.278*q, x=abs(lip.x)-.013*q+.004*sin(PI*2*q), d=.014+.007*sin(PI*q);
+   let lo=0,hi=.75;
+   for(let j=0;j<11;j++){const a=.5*(lo+hi);if(abs(offset(t,side*a,d).x)<x)lo=a;else hi=a}
+   return offset(t,side*.5*(lo+hi),d)
+  };
+  const join=lip.clone().sub(drop(0));
+  const line=u=>{
+   if(u<.07)return cheek(side,exit,rim+(1-rim)*u/.07).addScaledVector(normal,.002);
+   const q=(u-.07)/.93;
+   return drop(q).addScaledVector(join,(1-q)**6).addScaledVector(normal,.002*(1-q))
+  };
+  seam(36,line,.0048,3)
   const end=line(1);
   mesh(new T.CapsuleGeometry(.0057,.018,3,7).translate(end.x,end.y-.012,end.z),5,false)
  }
