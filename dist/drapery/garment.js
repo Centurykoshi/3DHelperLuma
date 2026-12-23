@@ -210,14 +210,37 @@ export function buildGarment(ctx){
  },3,side<0)
  if(fitTrial)for(let sign of [-1,1]){
   const spread=opening(.055),turn=(sign===1?.010:-.005)*(open>0),up=reach(+(sign>0))
-  const outer=[[.035+.17*spread,.876+turn,.197],[.166+.08*spread,.775+turn,.292+.027*up],[.272,.824+turn*.25,.157],[.215,.874,0],[.173,.866,-.104],[.101,.873,-.157],[.003,.874,-.177]]
-  const leaf=(u,v)=>{let start=.12+.89*spread,aa=mix(start,PI,u),inner=V(.147*sin(aa),.943-.045*Math.max(0,cos(aa))**3,.134*cos(aa)),
-   j=Math.min(5,Math.floor(u*6)),target=V(...outer[j]).lerp(V(...outer[j+1]),u*6-j)
-   let p=inner.lerp(target,v);p.y+=(.015+.023*g((u-.088)/.170))*sin(PI*v);p.z+=.022*sin(PI*v)*g((u-.16)/.28);p.x*=sign;return p}
+  // A collar is a folded layer on the shirt, not two solids hanging off the neck.
+  // Trace the free edge on shirt pattern coordinates: front point, side roll, nape.
+  const guide=[
+   [.024,.10+spread], [.140+.006*up,.275+.075*spread], [.075,.86],
+   [.055,1.45], [.059,2.02], [.057,2.60], [.057,PI]
+  ];
+  const anchors=guide.map(([t,a],i)=>{
+   const q=body(t,sign*a),lift=i===1?.006:.008;
+   return q.add(V(sign*.003*sin(a),lift+.16*turn,.010*cos(a)))
+  });
+  const leaf=(u,v)=>{
+   const start=.12+.89*spread,aa=mix(start,PI,u),inner=V(sign*.147*sin(aa),.943-.045*Math.max(0,cos(aa))**3,.134*cos(aa));
+   const j=Math.min(5,Math.floor(u*6)),target=anchors[j].clone().lerp(anchors[j+1],u*6-j);
+   // Preserve the front point at knot 1, ease the outer shoulder contour.
+   if(j>0){
+    const h=u*6-j,h2=h*h,h3=h2*h,c=anchors[j],d=anchors[j+1];
+    const m0=j===1?d.clone().sub(c):d.clone().sub(anchors[j-1]).multiplyScalar(.50);
+    const m1=anchors[Math.min(j+2,6)].clone().sub(c).multiplyScalar(.50);
+    target.copy(c).multiplyScalar(2*h3-3*h2+1).addScaledVector(m0,h3-2*h2+h)
+      .addScaledVector(d,-2*h3+3*h2).addScaledVector(m1,h3-h2);
+   }
+   const p=inner.lerp(target,v),roll=sin(PI*v);
+   p.y+=(.015+.030*g((u-.13)/.22))*roll;
+   p.z+=(.010+.013*g((u-.15)/.23))*roll*cos(aa);
+   return p
+  }
   patch(48,8,leaf,3,sign>0)
-  patch(30,4,(u,v)=>leaf(u,v).add(V(0,-(.006+.017*g((u-.13)/.22))*v,.001)),5,sign<0)
-  patch(48,2,(u,v)=>leaf(u,1).add(V(0,-(.006+.017*g((u-.13)/.22))*v,0)),5,sign<0)
-  stroke(points(48,u=>leaf(u,1)),.003,s.shade===2?4:2)
+  // Approx. turned-fabric thickness: no broad dark vertical fascia under the tips.
+  patch(48,5,(u,v)=>leaf(u,v).add(V(0,-.0035*v,0)),5,sign<0)
+  patch(48,2,(u,v)=>leaf(u,1).add(V(0,-.0035*v,0)),3,sign<0)
+  stroke(points(48,u=>leaf(u,1)),.0018,s.shade===2?4:hemDetail)
   if(s.shade===0)stroke(points(48,u=>leaf(u,.90).add(V(0,.0009,.0006))),.0009,hemDetail)
   stroke(points(10,v=>leaf(0,v)),.002,hemDetail)
  }
@@ -239,6 +262,7 @@ export function buildGarment(ctx){
  let sign=i?1:-1,A=fitTrial?V(sign*fitForm.shoulderX,fitForm.shoulderY,fitForm.shoulderZ):V(sign*(.465+w*.8+extra*.6),.613,0);
  const {B,C,u,v,x,z,b,rot,roll}=armFrame(ctx,i,A),short=Boolean(casual?.sleeve)||s.garment==='Shirt'&&!!s.sleeve;
  const field=foldField({u,v,x,z,b},i,casual?{...s,sleeve:+short}:s),patterns=new Map()
+ const knit=casual?.knit, wristRadius=(casual?.wrist??(coat?.19:puff?.122:.092))+w*.36
  const twistAxis=(base,t)=>base.applyAxisAngle(v,roll*t)
  if(showForm){
   let axis=twistAxis(x.clone().applyQuaternion(rot),1),perp=v.clone().cross(axis);
@@ -297,8 +321,17 @@ export function buildGarment(ctx){
    rad+=k*.022*g((t-.795)/.134)*cos(3*theta+4.8*t+.88*sign)
    rad+=.011*g((t-.849)/.043)
   }
-  if(casual?.rib){rad+=.019*ss(t/.18)*sin(PI*t)-.011*ss((t-.74)/.14);}
- p.addScaledVector(radial,rad+folds)
+  if(knit){
+   // Heavier knits carry fullness down to a fixed wrist band; a cardigan hangs closer to the arm.
+   const lower=ss((t-.33)/.29), gather=ss((t-.700)/.179);
+   const rhythm=ridge(.765,.033,.062,1.1)-.46*ridge(.806,.026,.03,1.0)
+      +.44*(ridge(.831,-.021,.046,-.72)-.50*ridge(.854,-.022,.024,-.68));
+   const radialFold=folds*(1-(1-knit.creaseGain)*ss((t-.15)/.38));
+   const eased=rad*(1-(1-knit.sleeveEase)*lower*.25)+radialFold
+      +knit.fill*g((t-.665)/.206)*lower+k*knit.gather*rhythm*(.5+.5*compression);
+   const lowerRadius=mix(eased,wristRadius+.008,gather*.76);
+   p.addScaledVector(radial,lowerRadius);
+  }else p.addScaledVector(radial,rad+folds);
   let blend=ss(t/.202)
   if(blend<1){let st=socket(a).addScaledVector(u,l*.93);p.lerp(st,1-blend)}
   if(tailored){const cap=ss(t/.07)*(1-ss((t-.122)/.145));
@@ -348,7 +381,7 @@ export function buildGarment(ctx){
    drawCrease('bend-lower',.575,-.073,.05,-.81,1.17,.0046,1)
   }
  }
- let rad=short?(casual?.wrist??.139)+w*.42+extra*(casual ? .24 : .6):(casual?.wrist??(coat?.19:puff?.122:.092))+w*.36
+ let rad=short?(casual?.wrist??.139)+w*.42+extra*(casual ? .24 : .6):wristRadius
  function cuff(t,a){
  let d=short?u:v,axis=short?x:twistAxis(x.clone().applyQuaternion(rot),1)
  if(coat){
@@ -358,7 +391,7 @@ export function buildGarment(ctx){
   q.y-=.055*hang;return q
  }
  const offset=short?(casual?1.284*casual.sleeve+casual.cuff*(.18+t):.515+t*.045):(t-1)*(casual?.cuff??.121);
- const rib=casual?.rib ? .0026*(.5+.5*cos(18*a))**2 : 0, sink=casual&&short ? .006*t : 0;
+ const rib=knit ? knit.rib*(.5+.5*cos(18*a))**2-.003*ss(t) : 0, sink=casual&&short ? .006*t : 0;
  const radius=rad+rib-sink;
  return (short?A:C).clone().addScaledVector(d,offset).addScaledVector(axis,radius*sin(a)).addScaledVector(d.clone().cross(axis),radius*(short?1:.89)*cos(a))
  }

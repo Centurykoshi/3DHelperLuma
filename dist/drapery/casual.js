@@ -2,9 +2,9 @@
 // The shared sleeve/pose model remains the source of every shoulder and cuff frame.
 const profiles=Object.freeze({
  'T-shirt':Object.freeze({ease:.024,taper:.62,length:.09,neckWidth:.019,neckDrop:.075,neckPower:3,sleeve:.28,cuff:.031,wrist:.136,bodyFold:.8}),
- Sweater:Object.freeze({ease:.047,taper:.61,length:.065,neckWidth:.012,neckDrop:.061,neckPower:3,cuff:.096,wrist:.102,bodyFold:1.11,rib:true}),
- Hoodie:Object.freeze({ease:.079,taper:.29,length:.045,neckWidth:.028,neckDrop:.097,neckPower:3,cuff:.111,wrist:.107,bodyFold:1.23,rib:true}),
- Cardigan:Object.freeze({ease:.043,taper:.64,length:-.122,neckWidth:.039,neckDrop:.254,neckPower:11,cuff:.085,wrist:.101,bodyFold:.90,rib:true}),
+ Sweater:Object.freeze({ease:.047,taper:.61,length:.065,neckWidth:.012,neckDrop:.061,neckPower:3,cuff:.096,wrist:.094,bodyFold:1.11,rib:true,knit:Object.freeze({fill:.012,creaseGain:.64,sleeveEase:.89,gather:.024,rib:.0033})}),
+ Hoodie:Object.freeze({ease:.079,taper:.29,length:.045,neckWidth:.028,neckDrop:.097,neckPower:3,cuff:.111,wrist:.097,bodyFold:1.23,rib:true,knit:Object.freeze({fill:.034,creaseGain:.59,sleeveEase:.98,gather:.044,rib:.0042})}),
+ Cardigan:Object.freeze({ease:.043,taper:.64,length:-.122,neckWidth:.039,neckDrop:.254,neckPower:11,cuff:.085,wrist:.098,bodyFold:.90,rib:true,knit:Object.freeze({fill:-.021,creaseGain:.32,sleeveEase:.73,gather:.006,rib:.0017})}),
 });
 export function casualProfile(name){return Object.hasOwn(profiles,name)?profiles[name]:null}
 

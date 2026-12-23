@@ -127,7 +127,7 @@ export function createUI(ctx){
  }
  if(bottom){section('Wind');range('Speed',s,'wind',0,100,['Calm','Strong']);title('From');row(['Front','Left','Back','Right'],['Front','Left','Back','Right'].indexOf(s.windFrom||'Front'),(_,n)=>s.windFrom=n);let sw=btn(box,'Freeze',refresh(()=>s.windFreeze=!s.windFreeze),s.windFreeze??false);sw.className='toggle'}
  }
- section('Shading');const shadeOrder=[2,0,1];row(['Line art','Shaded','Notan'],shadeOrder.indexOf(s.shade),i=>s.shade=shadeOrder[i],'grid')
+ section('Shading');const shadeOrder=[2,0,1];row(['Line art','Shaded','Shadow regions'],shadeOrder.indexOf(s.shade),i=>s.shade=shadeOrder[i],'grid')
  if(s.shade===2){title('Tones',true);row(['2 tones','3 tones'],(s.tones??3)-2,i=>s.tones=i+2);range('Line width',s,'line',0,100)}
  if(s.shade===1||s.shade===2)range(s.shade===2?'Line threshold':'Shadow threshold',s,s.shade===2?'lineThreshold':'threshold',0,100,s.shade===2?['More','Fewer']:['Less','More'])
  section('Lighting');

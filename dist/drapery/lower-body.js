@@ -29,11 +29,13 @@ function legChain(V,angles,swing,pose,i){
  for(const joint of [b,c])joint.sub(a).applyAxisAngle(V(0,0,1),swing*deg).add(a)
  return [a,b,c]
 }
-function footFrame(V,ankle,angle,pose,i){
+// Supporting points of the actual sole, projected into its local pitch plane.
+const soleEdge=[[-.08877,-.05948],[-.09291,-.05473],[-.09514,-.04803],[-.09729,-.02461],[-.09755,-.01023],[-.09801,.24024],[-.09801,.26544],[-.09680,.28897],[-.09440,.30770],[-.09078,.31982]]
+function footFrame(V,ankle,angle,pose,i,fitSole=false){
  const pitch=-angle*deg,yaw=stances[pose][5]*(i?1:-1)*deg
  const rotate=v=>v.applyAxisAngle(V(1,0,0),pitch).applyAxisAngle(V(0,1,0),yaw)
  const center=rotate(V(0,-.012,.12)),toe=rotate(V(0,-.02,.295))
- const sole=ankle.y+center.y-Math.hypot(.086*cos(pitch),.205*sin(pitch))
+ const sole=ankle.y+(fitSole?Math.min(...soleEdge.map(([y,z])=>y*cos(pitch)-z*sin(pitch))):center.y-Math.hypot(.086*cos(pitch),.205*sin(pitch)))
  return {pitch,yaw,center,toe,sole}
 }
 export function lowerRig(V,s){
@@ -41,9 +43,10 @@ export function lowerRig(V,s){
  const neutral=legShapes[pose].map((a,i)=>legChain(V,a,0,pose,i))
  const legs=s.legs.map((a,i)=>legChain(V,a,s.legSwing?.[i]??0,pose,i))
  const support=(chains,feet)=>Math.min(...chains.map(([,knee],i)=>Math.min(knee.y-.145,feet[i].sole)))
- const feet=legs.map(([, ,ankle],i)=>footFrame(V,ankle,s.ankles?.[i]??0,pose,i))
+ const fitSole=pose==='Squat'&&s.bottom==='Shorts'
+ const feet=legs.map(([, ,ankle],i)=>footFrame(V,ankle,s.ankles?.[i]??0,pose,i,fitSole))
  const usual=support(neutral,neutral.map(([, ,ankle],i)=>footFrame(V,ankle,0,pose,i)))
- const hipHeight=floorY+.014-Math.min(usual,support(legs,feet))
+ const hipHeight=fitSole?floorY+.0018-support(legs,feet):floorY+.014-Math.min(usual,support(legs,feet))
  // Correct pelvis translation once, rather than cutting knee/calf lengths by
  // independently projecting each joint up out of the stage.
  for(const leg of legs)for(const p of leg)p.y+=hipHeight
@@ -73,7 +76,14 @@ function clearance(v,dir,segments){
 export function skirtSurface(V,s,rig,breeze=()=>V()){
  const {pose,legs,hipHeight:up}=rig,pleat=s.bottom==='Pleated skirt'
  const floorPose=['W-sit','Seiza','Side sit'].includes(pose)
- const floor=floorY+.018, stiff=(s.stiff??48)/100,crease=(s.crease??55)/100,seed=(s.seed??0)*.67
+ const ground=floorPose&&!pleat, floor=floorY+(ground?.0025:.018), stiff=(s.stiff??48)/100,crease=(s.crease??55)/100,seed=(s.seed??0)*.67
+ // Gravity holds the fabric above the upper surface of each splayed shin
+ // and instep. The smooth parabolic shoulder extends a little beyond skin
+ // so the side panel returns to the floor instead of pinching at the calf.
+ const rails=ground?legs.flatMap(([,k,a],i)=>{
+  const toe=a.clone().add(rig.feet[i].toe);
+  return [[k,a,.172,.126,.184,.148],[a,toe,.124,.099,.138,.111]];
+ }):[]
  const thighTops=legs.map(([p,q])=>[p,q]),calves=legs.map(([,q,r])=>[q,q.clone().lerp(r,.73)])
  const segments=[...thighTops,...(!pleat&&!floorPose?calves:[])].map(([a,b],i)=>{
   const ab=b.clone().sub(a);return [a,b,ab,max(.001,ab.lengthSq()),i<2?.189:.15,i<2?.151:.112]
@@ -96,9 +106,14 @@ export function skirtSurface(V,s,rig,breeze=()=>V()){
   const flare=pleat?.105:mix(.12,.23,1-stiff)
   const zHem=co*(.36+flare*.37)+fore*reach*(max(knee.z,ankle.z)-.14)+pool*.17*co
   const ext=pool*(.185+.062*sin(3*a+seed))
-  const hemX=shift*(floorPose?.86:.55)+(kneeWidth+flare+ext)*si
+  let hemX=shift*(floorPose?.86:.55)+(kneeWidth+flare+ext)*si
+  if(rails.length&&pose==='W-sit'){
+   const i=si<0?0:1,f=rig.feet[i],ank=legs[i][2]
+   const outer=abs(ank.x+f.toe.x)+.15
+   hemX+=si*smooth(abs(si))*max(0,outer-kneeWidth-flare-ext)
+  }
   const hemY=pleat ? max(floor+.07,knee.y+(reach?.040:-.035)-reach*fore*.09) :
-   floorPose ? floor+(.05+.060*(1-pool))*fore+(.014+.014*cos(4*a)) :
+   floorPose ? floor+.012*fore+.015*((1+cos(4*a+seed))*.5)**2 :
    max(floor+.020,min(up-.66,soleHem+.165+aft*(reach?.012:.065)))
   const hem=V(hemX,hemY,zHem)
   // A round Bézier bend wraps the knee/lap, rather than a kink halfway down.
@@ -123,10 +138,19 @@ export function skirtSurface(V,s,rig,breeze=()=>V()){
   p.add(breeze(t,a).multiplyScalar(pleat?.54:.84))
   const dir=outward(V(),V,si,co)
   if(t>.10)clearance(p,dir,segments)
+  for(const [a,b,h0,h1,w0,w1] of rails){
+   const dx=b.x-a.x,dz=b.z-a.z,rx=p.x-a.x,rz=p.z-a.z
+   const u=clamp((dx*rx+dz*rz)/max(.0001,dx*dx+dz*dz))
+   const ex=rx-u*dx,ez=rz-u*dz,h=mix(h0,h1,u),w=mix(w0,w1,u)
+   const y=mix(a.y,b.y,u)+h-.5*h*(ex*ex+ez*ez)/(w*w)
+   const seam=max(0,.032-abs(y-p.y))
+   p.y=max(y,p.y)+seam*seam/.128
+  }
   // Compression turns downward slack outwards before the hem reaches the
   // floor, and a soft unilateral contact replaces the old flat clipped rims.
   const y=p.y-floor,margin=.044+.035*pool
-  if(y<margin){
+  if(ground&&y<0){p.y=floor;p.addScaledVector(dir,-y*.72)}
+  else if(!ground&&y<margin){
    const settled=y>=0 ? (y*y/margin+margin)*.5 : margin*.5*Math.exp(-((y/margin)**2))
    p.y=floor+settled
    p.addScaledVector(dir,(settled-y)*(.52+.45*pool))
@@ -147,13 +171,14 @@ export function pantSurface(V,s,rig,i,breeze=()=>V()){
  const seed=(s.seed??0)*.9,crease=(s.crease??55)/100,stiff=(s.stiff??48)/100
  const [x,z]=axis(V,p,q),[x2,z2]=axis(V,q,r)
  if(x.dot(x2)<0){x2.negate();z2.negate()}
- const length=short?.447:.953
+ const crouch=short&&rig.pose==='Squat'?smooth((s.legs[i][0]-68)/36)*smooth((s.legs[i][1]-92)/44):0
+ const length=short?mix(.447,.375,crouch):.953
  return (u,a)=>{
-  const t=u*length,si=sin(a),co=cos(a)
-  const curl=smooth((t-.35)/.28),xx=x.clone().lerp(x2,curl).normalize(),zz=z.clone().lerp(z2,curl).normalize()
-  const cen=kneePath(p,q,r,t)
-  const width=(short?.203:.204)-.052*t+.014*expAt(t,.50,.095)
-  const depth=width*(.91+.06*sin(PI*t))
+  const si=sin(a),co=cos(a),cuff=crouch*smooth((u-.43)/.57),t=u*length-cuff*.024*co
+  const curl=smooth((t-.35)/.28)*(1-crouch),xx=x.clone().lerp(x2,curl).normalize(),zz=z.clone().lerp(z2,curl).normalize()
+  const cen=kneePath(p,q,r,t).addScaledVector(x,-sign*.013*cuff).addScaledVector(z,.006*cuff)
+  const width=(short?.203:.204)-.052*t+.014*expAt(t,.50,.095)-.028*cuff
+  const depth=width*(.91+.06*sin(PI*t))-.017*cuff
   const knee=expAt(t,.51,.095),ankle=short?0:expAt(t,.87,.11)
   const fold=(.44+.56*crease)*(1.18-.53*stiff)*
    (.008*sin(3*a+seed+2*t)+.023*knee*sin(69*t+2.7*co+seed)+.017*ankle*sin(81*t+3*co+seed))
@@ -209,8 +234,11 @@ export function buildBottomClothing(c,rig,breeze){
   tube(4,36,(t,a)=>V(.27*sin(a),seatY-.041*t,.25*cos(a)-.055),6)
   tube(5,32,(t,a)=>V(.115*sin(a),mix(seatY-.031,floorY,t),.129*cos(a)-.055),6)
  }
- const radius=Math.max(.78,...legs.flat().map(p=>abs(p.x)+.25))
+ // Size the floor platform from the pose, never from an animated wind frame.
+ const pooled=skirt&&!pleat&&['W-sit','Seiza','Side sit'].includes(pose)
+ const stageX=pooled?(legs[0][1].x+legs[1][1].x)*.43:0, room=pooled?1.23:1
+ const radius=Math.max(.78,...legs.flat().map(p=>abs(p.x-stageX)+.25))
  const rear=Math.max(.58,...legs.flat().map(p=>-p.z+.24)),front=Math.max(.72,...legs.flat().map(p=>p.z+.33))
- const object=tube(2,72,(t,a)=>V(radius*sin(a),floorY-.024*t,(front+rear)*.5*cos(a)+(front-rear)*.5),6)
+ const object=tube(2,72,(t,a)=>V(stageX+room*radius*sin(a),floorY-.024*t,room*(front+rear)*.5*cos(a)+(front-rear)*.5),6)
  if(object?.userData)object.userData.outline=false
 }

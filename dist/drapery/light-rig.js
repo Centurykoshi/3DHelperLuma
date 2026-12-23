@@ -46,7 +46,7 @@ export const LIGHT_PRESETS=Object.freeze({
 export function createLightRig(domain='Tops'){
  const top=domain==='Tops';
  return {preset:'',background:DEFAULT_BACKGROUND,bounce:0,exposure:100,ambient:.36,
-  shadowRadius:2,shadowSize:512,selected:0,lights:[source('Sun','#ffffff',100,top?-7:-38,top?68:42)]};
+  shadowRadius:2,shadowSize:512,selected:0,lights:[source('Sun','#ffffff',100,top?-28:-38,top?44:42)]};
 }
 
 export function normalizeLightSource(value,fallback=source()){

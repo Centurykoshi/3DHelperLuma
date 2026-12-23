@@ -35,9 +35,17 @@ export function createFitSurface({V,s,sampleForm,depthAt,reach,lift,followThroug
    const back=Math.max(0,-cz), arc=abs(cz)**1.65;
    // Front and back shirttails meet a raised side seam; the hem is not a
    // second hip ring and the placket runs uninterrupted to the front tail.
-   const sideRise=.017+.017*Number(cut),frontDrop=.113+.013*Number(cut),backDrop=.109;
+   // Curved shirttails: the side seam finishes above both tails; the
+   // back sits a little lower when untucked. Keep the upper block unchanged.
+   const sideRise=.064+.020*Number(cut),frontDrop=.160+.015*Number(cut),backDrop=.211;
    const hemOffset=sideRise*(1-arc)-frontDrop*front**1.65-backDrop*back**1.65;
-   const y=.89-1.551*t+hemOffset*t**5+.040*up*side**2*sin(Math.PI*t)
+   const loose=clamp(.46+.29*fit+.25*(1-s.stiff/100),.22,1.35);
+   const sweep=.013*loose*tail*(.24+side*.65)*sin(3*a+.76);
+   // The raised arm actually takes up the side seam, including the tail;
+   // the opposite fastening line stays weighted. No displacement at the neck.
+   const pickup=up*side**1.65*smooth((t-.06)/.23)*
+       (.095+.115*smooth((t-.21)/.52));
+   const y=.89-1.551*t+hemOffset*t**5+sweep+pickup
         +nudge*.008*tail*(sx+.26*cz);
    const p=sampleForm(y,a),axial=neck*room;
    const easeZ=axial+neck*(.014 + (cut?.011:.004)*bell((y-.40)/.29));
@@ -50,7 +58,11 @@ export function createFitSurface({V,s,sampleForm,depthAt,reach,lift,followThroug
    // armpit down one continuous line controls the side-seam silhouette.
    const hang=smooth((.612-y)/.27);
    const sideWidth=mix(skinWidth+axial+.028*neck,softMax(drop,skinWidth+(.006+room*.28),.038),hang);
-   const x=(sideWidth-.009*forward*hang)*sx+nudge*.009*tail*front**2;
+   // A free-hanging lower block has a little room at the hip; it is not
+   // cinched to the mannequin waist. Allow the side seams to drift independently.
+   const lower=smooth((t-.40)/.45);
+   const hipSlack=loose*lower*(.021+.012*sin(3*a+.47*t)+.005*cos(5*a));
+   const x=(sideWidth-.009*forward*hang+hipSlack)*sx+nudge*.009*tail*front**2;
    // Slack is pulled diagonally from each armhole as the elbow lifts.
    const angle=s.arms[i][0],bend=s.arms[i][2]
    const load=smooth((angle-12)/46)*smooth(bend/80)+.64*forward
@@ -61,9 +73,34 @@ export function createFitSurface({V,s,sampleForm,depthAt,reach,lift,followThroug
    const crease=bell(grain/.127)-.69*bell((grain+.127)/.09)
    const excess=Math.min(1.4,s.crease/55)*(.68+.32*fit)
    const tension=excess*seam*((.005+.021*load)*dart+.026*load*crease*bell((t-.44)/.17))
-   const z=frontBridge(y,a,p)+cz*(easeZ+tension)+can*front
+   // Broad suspended folds open below the chest and run out to the hem.
+   // Angular distances stay continuous across both side seams. Keep the
+   // closure calm; instead of mirroring a noise pattern, hang each side
+   // from a different support point with its own fullness.
+   const handed=sx>=0?1:-1;
+   const ang=Math.acos(clamp(cz,-1,1)); // center-front = 0, side seam = pi/2
+   const weight=(.63+.37*clamp(s.crease/60,0,1.6))*loose;
+   const free=smooth((t-.24)/.47);
+   const crest=(center,w)=>bell((ang-center)/w);
+   const first=(handed>0?.39:.31)+(.36+.105*handed)*t+.105*sin(4.1*t+handed*.62);
+   const second=(handed>0?1.04:1.12)+.14*t-.10*sin(3.4*t+handed*.35);
+   const topFall=free*(.81+.19*t)*(.64+.36*smooth((t-.48)/.34));
+   const flute=topFall*(.041*crest(first,.17)-.018*crest(first+.20,.128)
+      +.032*crest(second,.197)-.014*crest(second+.175,.14)
+      +.026*crest(2.47-.13*t+.07*handed,.20));
+   const gatherT=.46+.057*handed+.245*Math.max(0,.91-side)-.047*up;
+   const drag=(.009+.015*load)*bell((t-gatherT)/.049)
+            -.007*bell((t-gatherT-.058)/.041);
+   // Cloth drawn from a raised armscye develops a diagonal tension ridge,
+   // with a broader secondary plane below it rather than a mirrored wrinkle.
+   const fanPhase=t-(.303+.25*(1-side)+.044*handed);
+   const fan=up*smooth((ang-.06)/.26)*(1-smooth((ang-1.75)/.45))*
+       (.045*bell(fanPhase/.087)-.021*bell((fanPhase-.109)/.064)
+        +.028*bell((fanPhase-.21)/.12));
+   const shaping=weight*(flute+fan+drag*smooth((ang-.095)/.26)*(1-smooth((ang-1.38)/.34)));
+   const z=frontBridge(y,a,p)+cz*(easeZ+tension+shaping)+can*front
     -.017*draw*front*(cut?1:.4)+.012*tail*cz*sin(5*a+.74*t);
-   return V(x,y,z);
+   return V(x+sx*shaping*.73,y,z);
  }
  function keepClear(pos,section=null){
    // Measure actual cloth and skin at the same world-space x/y, not at two

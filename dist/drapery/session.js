@@ -11,8 +11,8 @@ const views=['yaw','pitch','zoom','x','y','panTool','shade','light','height','li
 export function snapshotView(s){return {...Object.fromEntries(views.map(key=>[key,s[key]])),lightRig:normalizeLightRig(s.lightRig,createLightRig(s.domain))}}
 export function defaultView(domain,shade=2){
  return {yaw:domain==='Bottoms'?.62:0,pitch:domain==='Bottoms'?.23:domain==='Hands'?.05:.081,
- zoom:1,x:0,y:0,panTool:false,shade,light:domain==='Tops'?-7:-38,height:domain==='Tops'?68:42,
- lightName:domain==='Tops'?'Top':'Rembrandt',threshold:30,lineThreshold:8,line:30,tones:3,lightRig:createLightRig(domain)};
+ zoom:1,x:0,y:0,panTool:false,shade,light:domain==='Tops'?-28:-38,height:domain==='Tops'?44:42,
+ lightName:domain==='Tops'?'':'Rembrandt',threshold:30,lineThreshold:8,line:30,tones:3,lightRig:createLightRig(domain)};
 }
 export function changeWorkspace(s,domain){
  if(!['Tops','Bottoms','Hands'].includes(domain)||domain===s.domain)return false;

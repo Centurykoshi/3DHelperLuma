@@ -21,8 +21,9 @@ export function prepareLighting(T,s,model,cam,defaultBg,defaultSun){
  const inverse=cam.quaternion.clone().invert();
  const up=new T.Vector3(0,1,0).applyQuaternion(inverse);
  const configured=Array.isArray(rig?.lights);
- const source=configured?rig.lights.filter(l=>l?.on&&l.power>0).slice(0,MAX_LIGHTS):[];
- const shadowSource=configured?getShadowSource(rig):null;
+ const source=configured?rig.lights.filter(l=>l?.on&&l.power>0&&l.color!=='#000000').slice(0,MAX_LIGHTS):[];
+ // A black source emits nothing: let the first remaining caster take the key.
+ const shadowSource=configured?getShadowSource({lights:source}):null;
  const keySource=shadowSource||source[0];
  const lights=source.map(l=>{
   const dir=new T.Vector3(...sourceDirection(l)).applyQuaternion(inverse).normalize();
@@ -31,13 +32,16 @@ export function prepareLighting(T,s,model,cam,defaultBg,defaultSun){
   const distance=finite?Math.max(extent*1.45,(broad?1.36:l.mount??1.5)*extent):0;
   const angle=broad?55:clamp(l.angle??25,5,80),soft=broad?.6:l.penumbra??.45;
   const p=distance?dir.clone().multiplyScalar(distance).add(center):dir.clone();
-  const color=rgb(l.color,white);
+  const rgbColor=rgb(l.color,white),value=Math.max(...rgbColor);
+  // Factor value out once. Scaling power dims the ramp; unit-value hue
+  // keeps the existing chroma term linear rather than attenuating it twice.
+  const color=value===1?rgbColor:rgbColor.map(c=>c/value);
   return {dir,p,distance,angle,inner:spot?Math.cos(angle*(1-soft)*rad):0,
-   outer:spot?Math.cos(angle*rad):-2,power:1.55*l.power/(l.power+55),color,source:l};
+   outer:spot?Math.cos(angle*rad):-2,power:value*1.55*l.power/(l.power+55),value,color,source:l};
  });
  if(!configured){
   const dir=defaultSun.clone().normalize();
-  lights.push({dir,p:dir,distance:0,angle:45,inner:0,outer:-2,power:1,color:white});
+  lights.push({dir,p:dir,distance:0,angle:45,inner:0,outer:-2,power:1,value:1,color:white});
  }
  const key=configured?lights.findIndex(l=>l.source===keySource):0;
  const shadow=configured?lights.find(l=>l.source===shadowSource):lights[0];
@@ -49,14 +53,16 @@ export function prepareLighting(T,s,model,cam,defaultBg,defaultSun){
  const bounceTint=bounce?background.map(x=>x-bgLuma):zero;
  const colorized=bounceTint.some(x=>Math.abs(x)>.005)||lights.some(l=>Math.max(...l.color)-Math.min(...l.color)>.005);
  const radius=clamp(shadowSource?.manualKind==='Sun'?.72:shadowSource?.manualKind==='Direct'?4.4:rig?.shadowRadius??3,.65,12);
- return {background,lights,key,shadow,up,ambient,exposure,bounce,bounceTint,bgLuma,colorized,radius};
+ // Ease into the established all-off base instead of jumping at #010101.
+ const lightFloor=-.52*(1-Math.max(0,...lights.map(l=>l.value)));
+ return {background,lights,key,shadow,up,ambient,exposure,bounce,bounceTint,bgLuma,colorized,radius,lightFloor};
 }
 
 const smooth=(a,b,x)=>{const t=clamp((x-a)/(b-a),0,1);return t*t*(3-2*t);};
 export function lightingAt(r,x,y,z,nx,ny,nz,shadow,out){
  const {lights,up,key,ambient,exposure,bounce,bounceTint,bgLuma}=r;
  const floor=.22+.78*Math.max(0,-(up.x*nx+up.y*ny+up.z*nz));
- let lum=lights.length?0:-.52,red=0,green=0,blue=0;
+ let lum=r.lightFloor,red=0,green=0,blue=0;
  for(let i=0;i<lights.length;i++){
   const l=lights[i];
   let vx=l.p.x,vy=l.p.y,vz=l.p.z,attenuation=1;
@@ -87,7 +93,7 @@ export function lightingUniforms(T){
   lightCones:{value:Array.from({length:MAX_LIGHTS},()=>new T.Vector4())},
   lightColors:{value:Array.from({length:MAX_LIGHTS},()=>new T.Vector4())},
   lightInner:{value:new Float32Array(MAX_LIGHTS)},lightCount:{value:0},lightKey:{value:-1},upView:{value:new T.Vector3()},
-  ambient:{value:0},exposure:{value:1},bounce:{value:0},bgLuma:{value:0},bounceTint:{value:new T.Vector3()},
+  lightFloor:{value:0},ambient:{value:0},exposure:{value:1},bounce:{value:0},bgLuma:{value:0},bounceTint:{value:new T.Vector3()},
   fabricTint:{value:new T.Vector3(1,1,1)},shadowsOn:{value:0},shadowStep:{value:.0025}};
 }
 export function applyLightingUniforms(mats,lighting,s){
@@ -97,7 +103,7 @@ export function applyLightingUniforms(mats,lighting,s){
   const u=m.uniforms;
   u.mode.value=s.shade;u.cut.value=s.shade===1?s.threshold/100:.46;u.tones.value=s.tones;
   u.lightCount.value=lights.length;u.lightKey.value=key;u.upView.value.copy(up);
-  u.ambient.value=ambient;u.exposure.value=exposure;u.bounce.value=bounce;u.bgLuma.value=bgLuma;
+  u.lightFloor.value=lighting.lightFloor;u.ambient.value=ambient;u.exposure.value=exposure;u.bounce.value=bounce;u.bgLuma.value=bgLuma;
   u.bounceTint.value.set(...bounceTint);u.fabricTint.value.set(...(garmentRole(i,s.domain)?c:white));
   u.shadowsOn.value=shadow?1:0;u.shadowStep.value=(.65+.28*radius)/512;
   for(const [j,l] of lights.entries()){
@@ -110,10 +116,10 @@ export function applyLightingUniforms(mats,lighting,s){
 }
 export const lightingGLSL=`
  uniform vec4 lightVectors[${MAX_LIGHTS}],lightCones[${MAX_LIGHTS}],lightColors[${MAX_LIGHTS}];
- uniform float lightInner[${MAX_LIGHTS}],lightCount,lightKey,ambient,exposure,bounce,bgLuma;
+ uniform float lightInner[${MAX_LIGHTS}],lightCount,lightKey,lightFloor,ambient,exposure,bounce,bgLuma;
  uniform vec3 upView,bounceTint,fabricTint;
  vec4 lightingAt(vec3 p,vec3 n,float shadow){
-  float lum=lightCount>0.?0.:-.52;vec3 tint=vec3(0.);
+  float lum=lightFloor;vec3 tint=vec3(0.);
   float floorWeight=.22+.78*max(0.,-dot(upView,n));
   for(int i=0;i<${MAX_LIGHTS};i++){
    if(float(i)>=lightCount)break;
