@@ -172,7 +172,7 @@ export function createLab(api){
   }catch{error='Object unavailable. Try again.'}
   finally{loading=false;redraw()}
  }
- let grid,active,serial=0,changed=true
+ let grid,active,fitAnchor,serial=0,changed=true
  const paper=backdrop();root.add(paper.mesh)
  const contacts=['L ','R '].map(side=>{
   const material=new T.ShaderMaterial({
@@ -412,11 +412,20 @@ export function createLab(api){
     const aspect=W/H,span=radius/Math.min(1,aspect)
     const ortho=cam.isOrthographicCamera
     const distance=ortho?Math.max(5,2*radius):span/Math.sin(cam.getEffectiveFOV()*rad/2)
-    camera=ortho?new T.OrthographicCamera(-span*aspect,span*aspect,span,-span,.005,200)
+    // Keep auto-framing in the render camera, without discarding OrbitControls'
+    // dolly and pan. Capture the source view once; gestures are relative to it.
+    const orbitDistance=cam.position.distanceTo(ctrl.target)
+    const viewScale=ortho?(cam.top-cam.bottom)/(2*cam.zoom):orbitDistance
+    if(fitAnchor?.cam!==cam)fitAnchor={cam,target:ctrl.target.clone(),scale:Math.max(1e-6,viewScale)}
+    const ratio=viewScale/fitAnchor.scale
+    const panScale=(ortho?span:distance)/fitAnchor.scale
+    target.addScaledVector(V().subVectors(ctrl.target,fitAnchor.target),panScale)
+    const half=span*ratio
+    camera=ortho?new T.OrthographicCamera(-half*aspect,half*aspect,half,-half,.005,200)
      :new T.PerspectiveCamera(cam.getEffectiveFOV(),aspect,.005,200)
-    camera.position.copy(cam.position).sub(ctrl.target).setLength(distance).add(target)
+    camera.position.copy(cam.position).sub(ctrl.target).setLength(ortho?distance:distance*ratio).add(target)
     camera.lookAt(target);camera.updateMatrixWorld()
-   }
+   }else fitAnchor=null
    camera.updateMatrixWorld()
    if(guides)paper.update(camera,W,H,px,state)
    else paper.mesh.visible=false
@@ -448,6 +457,6 @@ export function createLab(api){
   reset(){
   if(objects.length&&!window.confirm('Remove all objects and extra figures and reset the guides?'))return false
   clear();return true
- },hide(){if(visible){visible=false;api.read().r.shadowMap.needsUpdate=true;changed=true}},
+ },hide(){fitAnchor=null;if(visible){visible=false;api.read().r.shadowMap.needsUpdate=true;changed=true}},
  exportCanvas:()=>api.canvas}
 }
