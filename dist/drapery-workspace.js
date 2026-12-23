@@ -4,7 +4,7 @@ const closeButton = document.querySelector('#leave-drapery')
 const frame = document.querySelector('#drapery-frame')
 const loading = document.querySelector('#drapery-loading')
 const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)')
-const studioURL = new URL('./drapery/', import.meta.url)
+const studioURL = new URL('./drapery/index.html', import.meta.url)
 let motion
 let closing = false
 
