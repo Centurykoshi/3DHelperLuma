@@ -111,7 +111,10 @@ export function createUI(ctx){
  function selectTab(i,redraw=false){
   const changed=lastTab!==i||lastDomain!==domain;
   if(!redraw&&!changed)return;
-  if(!redraw)saveScroll(panel);
+  if(!redraw){
+   saveScroll(panel);
+   if(pages[lastTab]?.contains(document.activeElement))jumpbar.children[i].focus({preventScroll:true});
+  }
   const animate=changed&&lastTab>=0;
   panel.dataset.tab=i;
   pages.forEach((page,j)=>{
