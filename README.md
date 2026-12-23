@@ -4,7 +4,7 @@ Luma is a browser-based 3D reference studio for artists. Pose a figure, inspect 
 
 **[Open Luma](https://3dhelperluma.vercel.app/)** · Requires a browser with WebGL enabled.
 
-[Pose](#1-pose-and-frame-a-figure) · [Muscle Study](#2-turn-on-muscles-and-identify-a-structure) · [Lights](#3-use-a-lighting-preset-then-tweak-it) · [Head studies](#4-study-the-head) · [Cloth](#5-study-how-cloth-sits-on-the-figure) · [Perspective](#6-set-up-a-perspective-study) · [Export](#7-export-a-drawing-reference)
+[Pose](#1-pose-and-frame-a-figure) · [Muscle Study](#2-turn-on-muscles-and-identify-a-structure) · [Lights](#3-use-a-lighting-preset-then-tweak-it) · [Head studies](#4-study-the-head) · [Drapery](#5-study-clothing-in-drapery) · [Perspective](#6-set-up-a-perspective-study) · [Export](#7-export-a-drawing-reference)
 
 The red numbers in the screenshots match the steps below. The screenshots are from the live app; the arrows are annotations.
 
@@ -50,13 +50,11 @@ The red numbers in the screenshots match the steps below. The screenshots are fr
 2. Pick an expression from the grid and adjust **Intensity** to see how the same expression changes as it gets stronger.
 3. **Soft**, **Natural**, **Bold**, and **Extreme** are intensity shortcuts. Try Natural first, then Bold, and watch which forms change around the eyes and mouth.
 
-## 5. Study how cloth sits on the figure
+## 5. Study clothing in Drapery
 
-![Cloth panel, with arrows pointing to the tee, fit controls, and fold settings](docs/images/06-cloth.jpg)
-
-1. In **Cloth**, choose **Tops** or **Bottoms**, then pick a cut. The example uses **Tee**.
-2. Compare **Slim**, **Regular**, and **Relaxed** fit without changing the underlying pose. Try Cotton, Silk, Linen, or Denim under **Fabric** to compare surfaces.
-3. Under **Folds**, choose a pattern such as **Drape**, **Diagonal**, **Stacked**, or **Gathered**, then adjust **Depth**. Return to Pose and move the waist or elbows to study where folds bunch up.
+1. Open **Drapery** from the workspace dock. It replaces the former Cloth tool.
+2. Choose **Tops** or **Bottoms**, then use **Pose**, **Garment**, and **Studio** to set the silhouette, fabric, and lighting.
+3. Choose **Back to Luma** to return to the same figure and pose. Drapery uses its own reference mannequins and saved poses.
 
 ## 6. Set up a perspective study
 

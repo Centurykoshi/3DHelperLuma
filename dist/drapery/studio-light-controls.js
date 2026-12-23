@@ -69,7 +69,7 @@ export function createLightingControls({s,box,btn,range,ui,renderOnly,lightViewN
   b.dataset.focus='Lighting:source-'+i;
   b.dataset.lightIndex=String(i);
  }
- const add=btn(box,'Add light',()=>{if(addLight(rig))redraw();});
+ const add=btn(box,'Add light',()=>{if(addLight(rig,lightViewNormal?.()))redraw();});
  add.className='wide';
  add.disabled=rig.lights.length>=MAX_LIGHTS;
  add.setAttribute('aria-description',rig.lights.length+' of '+MAX_LIGHTS+' lights added');

@@ -101,19 +101,31 @@ export function applyLightPreset(rig,name){
  return true;
 }
 
-export function addLight(rig){
+export function addLight(rig,viewNormal=[0,0,1]){
  if(!rig||!Array.isArray(rig.lights)||rig.lights.length>=MAX_LIGHTS)return false;
- const azimuths=rig.lights.map(light=>light.az).sort((a,b)=>a-b);
- let gap=-1,az=0;
- for(let i=0;i<azimuths.length;i++){
-  const start=azimuths[i],span=(azimuths[i+1]??azimuths[0]+360)-start;
-  if(span>gap){gap=span;az=wrap(start+span/2)}
+ // Start a new lamp where its output is immediately visible. A whole-circle
+ // gap search could put the first fill behind the model and seemingly do nothing.
+ const normal=Array.isArray(viewNormal)&&viewNormal.length===3&&viewNormal.every(Number.isFinite)?viewNormal:[0,0,1];
+ const [nx,ny,nz]=normal,length=Math.hypot(nx,ny,nz)||1;
+ const heading=Math.atan2(nx,nz)/RAD,tilt=Math.asin(clamp(ny/length,-1,1))/RAD;
+ const lit=rig.lights.filter(l=>l.on&&l.power>0&&l.color!=='#000000').map(sourceDirection);
+ const dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
+ const view=[nx/length,ny/length,nz/length];
+ let best=null;
+ for(const offset of [34,-34,52,-52,17,-17,0]){
+  for(const rise of [20,4,36]){
+   const az=wrap(heading+offset),el=clamp(tilt+rise,-76,76),dir=sourceDirection({az,el});
+   const separation=lit.length?1-Math.max(...lit.map(other=>dot(dir,other))):1;
+   const score=separation+.55*dot(dir,view)-.003*Math.abs(rise-20);
+   if(!best||score>best.score)best={az,el,score};
+  }
  }
  rig.selected=rig.lights.length;
- rig.lights.push(source('Spot','#ffffff',180,az,[25,48,-15][rig.selected%3]));
+ rig.lights.push(source('Spot','#ffffff',180,best.az,best.el));
  rig.preset='';
  return true;
 }
+
 export function removeLight(rig,index=rig?.selected){
  if(!Array.isArray(rig?.lights)||rig.lights.length<=1||!Number.isInteger(index)||!rig.lights[index])return false;
  rig.lights.splice(index,1);rig.selected=clamp(index,0,rig.lights.length-1);rig.preset='';

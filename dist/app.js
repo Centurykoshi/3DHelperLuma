@@ -1932,7 +1932,7 @@ function ui(){
  });btn(p,d.on?'Turn off':'Turn on',()=>{d.on=!d.on;relight();ui()});if(lights.length>1)btn(p,'Remove',()=>{lights.splice(selected,1);selected=0;relight();ui()})
  el(box,'small',manualDirect(d)?'Direct is a nearby studio key with a wide beam and distance falloff. Choose Spot for an adjustable cone.':manualSun(d)?'Sun casts parallel rays from far away, so brightness doesn’t drop with distance.':d.type==='Direct'?'This preset uses its original directional key. Choose Direct for a nearby studio key.':'The first enabled Sun, Direct or Spot casts shadows.')
  lightingLibrary()
- }else if(tab=='Cloth'){clothUI()}else{
+ }else{
  poseUI()
  }
 }
@@ -3036,14 +3036,14 @@ function poseUI(){
  let input=box.lastChild.querySelector('input');input.dataset.angle=k;input.onpointerdown=remember
  }
  p=row();btn(p,'Reset joint',()=>{remember();for(let [k] of controls(joint))delete angles[k];if(/hand|elbow|shoulder/.test(joint)){for(let a of ['depth','neutral','cross'])delete angles[joint[0]+' '+a]}refresh()})
- if(figure())p=editingSection;btn(p,'Save pose',()=>{let n=prompt('Name this pose',(library.get(subject)?.name||subject)+' '+(saved.length+1));if(n?.trim()){saved.push({n:n.trim(),subject,a:{...angles},bottom:human()?{...pants}:undefined,cloth:human()?{...clothing}:undefined});persist();ui()}})
+ if(figure())p=editingSection;btn(p,'Save pose',()=>{let n=prompt('Name this pose',(library.get(subject)?.name||subject)+' '+(saved.length+1));if(n?.trim()){saved.push({n:n.trim(),subject,a:{...angles}});persist();ui()}})
  section('Quick poses');box.id='quick';p=row();p.className='grid'
  if(figure())for(let [n,a] of Object.entries(poses))btn(p,n,e=>apply(a,e.currentTarget)).dataset.quickPose=n
  else for(let [name,bend,spread] of (hand()?[['Open',0,0],['Fan',0,9],['Fist',75,0],['Point',72,0]]:[['Rest',0,0],['Spread',0,6],['Curl',38,0]]))btn(p,name,e=>{
  let a={};names().forEach((k,i)=>{let b=name=='Point'&&i==1?0:bend;a[k+' curl']=b;a[k+' tip']=b*.85;a[k+' spread']=(i-2)*spread*(hand()?1:-1)});apply(a,e.currentTarget)}).dataset.quickPose=name
  section('Saved on this device');box.id='book'
  let count=0;for(let item of saved)if(item.subject==subject||figure()&&['Male','Female'].includes(item.subject)){
- count++;let line=row();btn(line,item.n,()=>{if(human()&&item.cloth){clearCloth();Object.assign(clothing,{fit:'Slim'},item.cloth);Object.assign(pants,{fit:'Slim'},item.bottom||{cut:"Off"})}apply(item.a)});btn(line,'Delete',()=>{if(confirm('Delete '+item.n+'?')){saved.splice(saved.indexOf(item),1);persist();ui()}}).style.flex='0'
+ count++;let line=row();btn(line,item.n,()=>apply(item.a));btn(line,'Delete',()=>{if(confirm('Delete '+item.n+'?')){saved.splice(saved.indexOf(item),1);persist();ui()}}).style.flex='0'
  }
  if(!count)el(box,'small','Save a pose to reuse it here.')
 }
@@ -3062,9 +3062,6 @@ $('#reset').onclick=()=>{
   if(!lab?.reset())return
  }else if(tab==='Studio'){
   mode='Clay';clay='#e6d5bc';skin='#b97d5b';bg='#736864';bounce=55;rough=65;metal=0;exposure=110;shade()
- }else if(tab==='Cloth'){
-  clearCloth();Object.assign(clothing,defaultTop);Object.assign(pants,defaultBottom)
-  wardrobe='Tops';updateCloth();ui();return
  }else if(tab==='Lights')return
  else if(subject===planeSubject){
   Object.assign(headPose,{Turn:0,Nod:0,Tilt:0});showEdges=false;orientHead()
