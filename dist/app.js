@@ -1,4 +1,5 @@
 import {rotationControl} from './pivot.js?v=62'
+import {anatomyPose,sculptSurface} from './anatomy-detail.js?v=1'
 import {studioReflection,lightRoom} from './reflection.js?v=52'
 import {characters} from './characters.js?v=55'
 import {loadFace,faceState,presets as expressions} from './expression.js?v=41'
@@ -42,6 +43,7 @@ let customModel=null
 const imported=()=>subject.startsWith('rig-'),figure=()=>human()
 const library=characters({ui,btn,el,current:()=>subject,choose:switchTo,blocked:()=>poseLocked(),update:()=>shade()})
 let study=null,studyPending=null,studyError='',detecting=0
+const anatomyPaused=()=>!!(poseLocked()||detecting||angles.matched)
 const studyCache=new Map(),studyGesture=studyTap()
 // Study lifecycle still owns subject/Photo Match and loading cancellation.
 const poseLocked=()=>!!(study||studyPending)
@@ -403,6 +405,7 @@ async function load(){
 const clamp=(x,l=0,h=1)=>Math.max(l,Math.min(h,x)),smooth=x=>{x=clamp(x);return x*x*(3-2*x)}
 async function estimate(file,restored=false){
  if(!file||poseLocked())return;latestFile=file;if(!restored)try{sessionStorage.removeItem(sessionKey)}catch{};const ticket=++task;detecting=ticket;msg.textContent='Detecting pose on this device…'
+ if(human())pose()
  lastPose=null;outlineResult=null;compareAmount=0;overlay();if(photo)URL.revokeObjectURL(photo);photo=URL.createObjectURL(file);note='Reading pose on this device…';ui()
  try{
  let img=new Image();img.src=photo;await img.decode()
@@ -431,7 +434,7 @@ async function estimate(file,restored=false){
  p.aspect=img.width/img.height;facing='Auto';cropMode='Auto';fitPhoto(p,!!p.flatPose)
  note=(retained?'':'Refresh unavailable in this browser. ')+(p.flatPose?'Pose matched on device in 2D. Adjust depth if needed.':'Pose matched on device in 3D.')
  }catch(e){if(ticket!=task)return;note=e.message.startsWith('No pose')?e.message:'Detection unavailable. Try a smaller JPEG or PNG in Chrome.';console.error(e)}
- finally{if(detecting===ticket)detecting=0;if(ticket===task){msg.textContent='';ui()}}
+ finally{if(detecting===ticket)detecting=0;if(ticket===task){if(human()&&!angles.matched)pose();msg.textContent='';ui()}}
 }
 function el(parent,tag,text='',cls=''){let n=document.createElement(tag);n.textContent=text;n.className=cls;parent.append(n);return n}
 function btn(p,t,f,active=false,title=''){let n=el(p,'button',t,active?'active':'');n.onclick=f;n.title=title||t;return n}
@@ -560,6 +563,7 @@ function clearStudyStatus(){
 function endMuscleStudy(){
  if(!poseLocked())return
  releaseStudySource();study=null;studyPending=null;studyError='';clearStudyStatus()
+ if(human())pose()
  studyGesture.cancel();shade();overlay();refreshMuscleReadout();ui();focusStudy()
 }
 function confirmStudyRendering(state){
@@ -581,6 +585,7 @@ function confirmStudyRendering(state){
 }
 function failMuscleStudy(message){
  releaseStudySource();study=null;studyPending=null;studyError=message
+ if(human()&&!r.getContext().isContextLost())pose()
  studyGesture.cancel();shade();overlay();refreshMuscleReadout();msg.textContent=message
  ui();focusStudy();dirty=true
 }
@@ -589,7 +594,7 @@ canvas.addEventListener('webglcontextlost',()=>{
 })
 canvas.addEventListener('webglcontextrestored',()=>{
  if(studyError!==studyContextError)return
- studyError='';clearStudyStatus();shade();refreshMuscleReadout();ui();dirty=true
+ studyError='';clearStudyStatus();if(human())pose();shade();refreshMuscleReadout();ui();dirty=true
 })
 const flankDeadlineMs=8000
 // Bound both headers and body; racing the signal also guards a fetch backend
@@ -2444,7 +2449,7 @@ function easeShoulders(g,p){
  }
 }
 // Sample the same rig for display, silhouette rendering and sparse derivatives.
-function writePoseVertices(p,indices){
+function writePoseVertices(p,indices,detail=null){
  let v=point(),A=bind('L'),B=bind('R')
  if(part()){
  dn=names();pivs=digits.piv.map(a=>point(...a));tips=digits.tip.map(a=>point(...a));mids=pivs.map((p,i)=>p.clone().lerp(tips[i],.52))
@@ -2476,6 +2481,7 @@ for(let j=0;j<p.length;){let k=(indices?indices[j/3]:j/3)*(isDetail?8:5)
  for(let i=0;i<5;i++){let w=base[k+3+i]*smooth((y-pivs[i].y+.028)/.05);if(w>.0001)digit(v,i,w)}
  }else{
  let s=x>0?'L':'R',b=x>0?A:B,w=base[k+3]
+ if(detail)sculptSurface(v,x,y,z,w,x>0?detail.positive:detail.negative)
  if(w>0){
  // Use distances along each limb rather than world height for articulated joints.
  const axial=(x-b.elbow.x)*b.axis.x+(y-b.elbow.y)*b.axis.y+(z-b.elbow.z)*b.axis.z
@@ -2582,7 +2588,10 @@ function pose(preview=false){
  }
  dirty=true;model.position.copy(human()?bodyOffset():point());model.updateMatrixWorld();if(!human()&&!part()){floor.position.y=-.004;if(subject===planeSubject)orientHead();else if(subject==='Expression')moveExpression();return}
  let reduced=!!(preview&&lite),g=model.geometry=reduced?lite:full,p=g.attributes.position.array
- writePoseVertices(p,reduced?subset:null)
+ // The simplified drag triangles are too coarse for the skin refinement.
+ // Use the exact stock drag surface, then refine the full mesh on settle.
+ const detail=!reduced&&human()&&!anatomyPaused()?anatomyPose(subject,angles):null
+ writePoseVertices(p,reduced?subset:null,detail)
  if(human())easeShoulders(g,p)
  g.attributes.position.needsUpdate=true;g.computeVertexNormals();g.computeBoundingSphere();updateCloth()
  if(!preview){g.computeBoundingBox();floor.position.y=angles.matched&&human()?g.boundingBox.min.y-.002:-.004}

@@ -210,7 +210,8 @@ export function createUI(ctx){
  section('Garment');let clothes=bottom?['Pleated skirt','Long skirt','Trousers','Shorts']:['Shirt','Coat','Down jacket','T-shirt','Sweater','Hoodie','Cardigan'];const cards=row(clothes,clothes.indexOf((bottom?s.bottom:s.garment)??clothes[0]),(_,n)=>actions.selectGarment(n),'wardrobe')
  Array.from(cards.children).forEach((b,i)=>{b.setAttribute('aria-label',tr(clothes[i]));b.prepend(garmentIcon(bottom,i))})
  if(!bottom){if(['Shirt','Coat','Down jacket'].includes(s.garment??'Shirt')){title('Cut',true);const cut=row(['Men’s','Women’s'],s.cut??1,i=>s.cut=i);if(shirt){const note=tr('Changes shirt tailoring, not the form.');cut.title=note;cut.setAttribute('role','group');cut.setAttribute('aria-label',tr('Cut'));cut.setAttribute('aria-description',note)}}
- title('Fit',true);row(['Slim','Regular','Loose'],s.fit,i=>s.fit=i)
+ title('Fit',true);row(ctx.fitChoiceNames?.(s)??['Slim','Regular','Loose'],s.fit,i=>s.fit=i)
+ if(shirt){const message=ctx.fitChoiceNotice?.(s);if(message){const hint=E('p','field-note');hint.dataset.fitStatus='';hint.textContent=message;box.append(hint);}}
  if(s.garment==='Coat'){const belt=btn(box,'Belt',refresh(()=>s.belt=!s.belt),s.belt);belt.className='toggle belt'}
  if(s.garment==='Down jacket')range('Down fill',s,'loft',0,100,['Light','Plush'])
  if(shirt){title('Sleeves');row(['Long','Short'],s.sleeve,i=>s.sleeve=i);title('Unbutton (collar to hem)');row(['1','2','3','4','5','6','7'],i=>i<(s.open??2),i=>s.open=i+1===s.open?i:i+1,'grid')}}
