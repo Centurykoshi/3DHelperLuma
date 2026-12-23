@@ -2,6 +2,7 @@
 export const MAX_LIGHTS=12;
 export const LIGHT_TYPES=Object.freeze(['Sun','Direct','Spot','Point']);
 export const LIGHT_LIBRARY_KEY='luma-drapery.savedLighting.v1';
+export const LUMA_LIGHT_LIBRARY_KEY='luma.savedLighting.v1';
 const MAX_SAVED=60;
 const RAD=Math.PI/180;
 const DEFAULT_BACKGROUND='#f4f0ea';
@@ -183,6 +184,18 @@ export function parseLightLibrary(serialized){
   if(value.single===false&&record(value.rig)&&Array.isArray(value.rig.lights)&&value.rig.lights.some(record))return [{name,single:false,rig:normalizeLightRig(value.rig)}];
   return [];
  });
+}
+// Luma's saved individual lights use the same units and source types.
+// Model-specific focus targets and Luma-only rendering state are not portable.
+export function parseLumaSavedLights(serialized){
+ let input;try{input=JSON.parse(serialized||'[]')}catch{return []}
+ if(!Array.isArray(input))return [];
+ return input.flatMap(value=>{
+  const name=nameOf(value?.name),light=value?.items?.[0];
+  if(!name||value.single!==true||!Array.isArray(value.items)||value.items.length!==1||
+   !record(light)||!LIGHT_TYPES.includes(light.type)||![light.power,light.az,light.el].every(Number.isFinite))return [];
+  return [{name,single:true,source:normalizeLightSource(light)}];
+ }).slice(0,MAX_SAVED);
 }
 export function applyLightRecord(rig,value){
  if(!record(rig)||!record(value))return false;

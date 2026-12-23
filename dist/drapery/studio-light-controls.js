@@ -1,8 +1,13 @@
 import {
  LIGHT_PRESETS,LIGHT_TYPES,MAX_LIGHTS,createLightRig,applyLightPreset,
  addLight,removeLight,editLight,flipLight,LIGHT_LIBRARY_KEY,parseLightLibrary,
- makeLightRecord,applyLightRecord,
+ makeLightRecord,applyLightRecord,LUMA_LIGHT_LIBRARY_KEY,parseLumaSavedLights,
 } from './light-rig.js';
+
+let refreshVisibleLibrary;
+window.addEventListener('storage',event=>{
+ if(event.key===LUMA_LIGHT_LIBRARY_KEY||event.key===LIGHT_LIBRARY_KEY||event.key===null)refreshVisibleLibrary?.();
+});
 
 const QUICK_PRESETS=['Studio','Rembrandt','Overcast','Hard Window','Golden Hour','Moonlight'];
 const BACKDROPS=[
@@ -131,8 +136,9 @@ export function createLightingControls({s,box,btn,range,ui,renderOnly,lightViewN
 }
 
 function createLibrary({box,btn,rig,redraw,grid}){
- let entries=[];
- try{entries=parseLightLibrary(localStorage.getItem(LIGHT_LIBRARY_KEY));}catch{}
+ function read(key,parse){
+  try{return parse(localStorage.getItem(key));}catch{return [];}
+ }
  const actions=grid('Save lighting');
  const formSlot=element('div','studio-library-form'),list=element('div','studio-library-list'),status=element('p','studio-tip');
  status.setAttribute('role','status');
@@ -142,7 +148,7 @@ function createLibrary({box,btn,rig,redraw,grid}){
  for(const b of [saveSetup,saveLight])b.setAttribute('aria-expanded','false');
  box.append(formSlot,list,status);
  function store(updated){
-  try{localStorage.setItem(LIGHT_LIBRARY_KEY,JSON.stringify(updated));entries=updated;return true;}
+  try{localStorage.setItem(LIGHT_LIBRARY_KEY,JSON.stringify(updated));return true;}
   catch{status.textContent='Lighting could not be saved on this device.';return false;}
  }
  function closeForm(restoreFocus){
@@ -171,24 +177,60 @@ function createLibrary({box,btn,rig,redraw,grid}){
    event.preventDefault();
    const record=makeLightRecord(input.value,rig,single);
    if(!record){input.setCustomValidity('Enter a name for this '+kind.toLowerCase()+'.');input.reportValidity();return;}
-   if(store([record,...entries].slice(0,40))){closeForm(true);renderList();status.textContent='Saved on this device.';}
+   if(store([record,...read(LIGHT_LIBRARY_KEY,parseLightLibrary)].slice(0,40))){closeForm(true);renderList();status.textContent='Saved on this device.';}
   });
   input.addEventListener('input',()=>input.setCustomValidity(''));
   form.append(label,submit,cancel);formSlot.append(form);input.focus();
  }
  function renderList(){
+  const previous=list.querySelector('select');
+  const previousID=previous?.selectedOptions[0]?.dataset.identity;
+  const hadListFocus=list.contains(document.activeElement);
   list.replaceChildren();
-  if(!entries.length)return;
+  const entries=read(LIGHT_LIBRARY_KEY,parseLightLibrary);
+  const shared=read(LUMA_LIGHT_LIBRARY_KEY,parseLumaSavedLights);
+  if(!entries.length&&!shared.length)return;
   const pick=element('select'),label=element('label','studio-select'),caption=element('span'),ops=element('div','grid studio-grid');
   caption.textContent='Saved light or setup';
   pick.setAttribute('aria-label','Saved light or setup');
   pick.dataset.focus='Lighting:saved-choice';
-  entries.forEach((entry,i)=>pick.append(new Option((entry.single?'Light: ':'Setup: ')+entry.name,String(i))));
+  function group(name,kind,items){
+   if(!items.length)return;
+   const group=element('optgroup');group.label=name;
+   items.forEach((entry,i)=>{
+    const option=new Option((entry.single?'Light: ':'Setup: ')+entry.name,kind+':'+i);
+    option.dataset.identity=kind+JSON.stringify(entry);group.append(option);
+   });
+   pick.append(group);
+  }
+  group('Drapery saves','local',entries);
+  group('From Luma Studio','luma',shared);
+  const previousOption=Array.from(pick.options).find(option=>option.dataset.identity===previousID);
+  if(previousOption)pick.value=previousOption.value;
   label.append(caption,pick);
-  const load=btn(ops,'Apply saved lighting',()=>{if(applyLightRecord(rig,entries[+pick.value]))redraw();});
+  const load=btn(ops,'Apply saved lighting',()=>{
+   const [kind,i]=pick.value.split(':');
+   if(applyLightRecord(rig,(kind==='luma'?shared:entries)[+i]))redraw();
+  });
   load.dataset.focus='Lighting:apply-saved';
-  btn(ops,'Delete saved item',()=>{if(store(entries.filter((_,i)=>i!==+pick.value))){renderList();status.textContent='Deleted from this device.';list.querySelector('select')?.focus();}});
-  list.append(label,ops);
+  const del=btn(ops,'Delete saved item',()=>{
+   if(del.disabled)return;
+   const i=+pick.value.split(':')[1],target=entries[i];
+   const latest=read(LIGHT_LIBRARY_KEY,parseLightLibrary);
+   if(JSON.stringify(latest[i])!==JSON.stringify(target)){renderList();return;}
+   if(store(latest.filter((_,index)=>index!==i))){
+    renderList();status.textContent='Deleted from this device.';list.querySelector('select')?.focus();
+   }
+  });
+  const help=element('p','studio-tip');help.textContent='Shared from Luma Studio. Manage this saved light in Luma.';
+  function syncActions(){
+   del.disabled=pick.value.startsWith('luma:');
+   help.hidden=!del.disabled;
+  }
+  pick.addEventListener('change',syncActions);syncActions();
+  list.append(label,ops,help);
+  if(hadListFocus)pick.focus({preventScroll:true});
  }
+ refreshVisibleLibrary=()=>{if(list.isConnected)renderList();};
  renderList();
 }
