@@ -43,9 +43,9 @@ export const LIGHT_PRESETS=Object.freeze({
  'Coral Horizon':recipe('#9c465a',.24,3,[source('Sun','#ff6544',492,164,5),source('Direct','#ff9697',105,-56,8),source('Direct','#8476fd',131,28,62)]),
 });
 
-export function createLightRig(domain='Tops'){
+export function createLightRig(domain='Tops',bounce=35){
  const top=domain==='Tops';
- return {preset:'',background:DEFAULT_BACKGROUND,bounce:0,exposure:100,ambient:.36,
+ return {preset:'',background:DEFAULT_BACKGROUND,bounce,exposure:100,ambient:.36,
   shadowRadius:2,shadowSize:512,selected:0,lights:[source('Sun','#ffffff',100,top?-28:-38,top?44:42)]};
 }
 
@@ -69,9 +69,9 @@ export function normalizeLightSource(value,fallback=source()){
  return out;
 }
 
-export function normalizeLightRig(value,fallback=createLightRig()){
+export function normalizeLightRig(value,fallback=createLightRig('Tops',0)){
  const v=record(value)?value:{};
- const baseline=createLightRig();
+ const baseline=createLightRig('Tops',0);
  if(!record(fallback))fallback=baseline;
  const preset=[v.preset,fallback.preset,''].find(x=>x===''||Object.hasOwn(LIGHT_PRESETS,x));
  const old=Array.isArray(fallback.lights)?fallback.lights.filter(record):[];
@@ -88,7 +88,7 @@ export function normalizeLightRig(value,fallback=createLightRig()){
 
 // Legacy saved angle/height values can keep the neutral one-source rig.
 export function legacyLightRig(domain,az,el){
- const rig=createLightRig(domain);
+ const rig=createLightRig(domain,0);
  const first=rig.lights[0];
  first.az=bounded(az,-180,180,first.az);first.el=bounded(el,-90,90,first.el);
  return rig;

@@ -45,14 +45,15 @@ export function changeGarment(s,value){
 }
 
 function restoredRig(value,domain,shade){
- const fallback=createLightRig(domain);
+ // Older saved poses had no backdrop fill unless it was explicitly stored.
+ const fallback=createLightRig(domain,0);
  if(value.lightRig&&typeof value.lightRig==='object')return normalizeLightRig(value.lightRig,fallback);
  if(Number.isFinite(value.light)&&Number.isFinite(value.height)&&fallback.lights.length){
   fallback.lights[0].az=value.light;
   fallback.lights[0].el=value.lightName==='Top'&&value.height===68?76:value.height;
  }
  fallback.background=shade===2?'#f4f0ea':'#f1f2f5';
- return normalizeLightRig(fallback,createLightRig(domain));
+ return normalizeLightRig(fallback);
 }
 
 export function restoreLocalState(makeDefaults,value){

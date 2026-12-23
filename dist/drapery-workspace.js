@@ -3,6 +3,8 @@ const openButton = document.querySelector('#open-drapery')
 const closeButton = document.querySelector('#leave-drapery')
 const frame = document.querySelector('#drapery-frame')
 const loading = document.querySelector('#drapery-loading')
+const loadingChrome = loading.parentElement
+const title = document.querySelector('#drapery-workspace-title')
 const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)')
 const studioURL = new URL('./drapery/index.html', import.meta.url)
 let motion
@@ -51,8 +53,22 @@ function returnToLuma() {
 
 frame.addEventListener('load', () => {
  if (!frame.hasAttribute('src')) return
+ const hadFocus = document.activeElement === closeButton
+ const studio = frame.contentDocument
+ const stage = studio?.querySelector('#stage')
+ const inspector = studio?.querySelector('#panel > .inspector')
  loading.hidden = true
  frame.hidden = false
+ // Move the existing close button and listener into the actual studio sidebar.
+ if (stage && inspector) {
+  stage.append(title)
+  inspector.prepend(closeButton)
+  loadingChrome.hidden = true
+ } else {
+  loading.before(closeButton, title)
+  loadingChrome.hidden = false
+ }
+ if (hadFocus && dialog.open && !closing) closeButton.focus({ preventScroll: true })
 })
 closeButton.addEventListener('click', returnToLuma)
 dialog.addEventListener('cancel', event => {
