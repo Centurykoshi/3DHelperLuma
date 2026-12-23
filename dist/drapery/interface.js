@@ -18,6 +18,37 @@ const icons={
 const E=(tag,cls='')=>{const e=document.createElement(tag);if(cls)e.className=cls;return e}
 function glyph(name){const ns='http://www.w3.org/2000/svg',v=document.createElementNS(ns,'svg'),p=document.createElementNS(ns,'path');v.setAttribute('viewBox','0 0 24 24');v.setAttribute('aria-hidden','true');v.setAttribute('fill','none');v.setAttribute('stroke','currentColor');v.setAttribute('stroke-width','1.6');p.setAttribute('d',icons[name]);v.append(p);return v}
 let fine=false,stream=null,request=0,cameraNote='',lastDomain='',pendingCamera=false
+// Navigation is independent of rendering: an inspector edit is not a page transition.
+let lastTab=-1,entrance=null;
+const scrollPositions=new Map(),lightingEdits=new Map();
+const reducedMotion=window.matchMedia('(prefers-reduced-motion: reduce)');
+const motionPreferenceChanged=()=>{if(reducedMotion.matches)entrance?.cancel()};
+if(reducedMotion.addEventListener)reducedMotion.addEventListener('change',motionPreferenceChanged);
+else reducedMotion.addListener?.(motionPreferenceChanged);
+function saveScroll(panel){if(lastTab>=0)scrollPositions.set(lastDomain+':'+lastTab,panel.scrollTop)}
+function captureEdit(panel){
+ const form=panel.querySelector('.studio-library-form form'),input=form?.querySelector('input');
+ const choice=panel.querySelector('[data-focus="Lighting:saved-choice"] option:checked');
+ return {
+  draft:input&&{name:form.getAttribute('aria-label'),value:input.value,start:input.selectionStart,end:input.selectionEnd,direction:input.selectionDirection},
+  choice:choice&&{value:choice.value,label:choice.textContent}
+ };
+}
+function restoreEdit(page,{draft,choice}){
+ const pick=page.querySelector('[data-focus="Lighting:saved-choice"]');
+ if(pick&&choice){
+  const options=Array.from(pick.options);
+  const match=options.find(o=>o.value===choice.value&&o.textContent===choice.label)||options.find(o=>o.textContent===choice.label);
+  if(match)pick.value=match.value;
+ }
+ if(!draft)return;
+ // The page is detached here. Reopen the matching editor without stealing focus.
+ const buttons=page.querySelector('[aria-label="Save lighting"]')?.children;
+ const trigger=draft.name==='Save setup'?'Save setup':'Save selected light';
+ Array.from(buttons||[]).find(b=>b.textContent===trigger)?.click();
+ const input=page.querySelector('.studio-library-form input');
+ if(input){input.value=draft.value;input.setSelectionRange(draft.start,draft.end,draft.direction)}
+}
 function stopCam(){request++;pendingCamera=false;stream?.getTracks().forEach(t=>t.stop());stream=null;document.querySelector('#local-camera')?.remove()}
 window.addEventListener('pagehide',stopCam)
 export function suspendCameraPreview(){
@@ -36,43 +67,83 @@ export function createUI(ctx){
  const {s,ui,update,renderOnly=update,presets,actions={}}=ctx, panel=document.getElementById('panel'),views=document.getElementById('views'),tools=document.getElementById('tools');const domain=s.domain||'Tops',hands=domain==='Hands',bottom=domain==='Bottoms',tr=n=>n
  const shirt=domain==='Tops'&&(!s.garment||s.garment==='Shirt');
  if(hands)fine=!!s.joints
- const scroll=lastDomain===domain?panel.scrollTop:0,focus=document.activeElement?.dataset.focus
- if(!hands&&(stream||cameraNote)){stopCam();cameraNote=''}lastDomain=domain
- panel.replaceChildren();tools.replaceChildren();views.replaceChildren();tools.classList.toggle('hand-tools',hands);
- const switcher=E('div','workspace')
- switcher.setAttribute('role','group');switcher.setAttribute('aria-label','Reference type')
- for(const name of ['Tops','Bottoms','Hands']){
-  const b=btn(switcher,name,refresh(()=>{
-   if(name!==domain){stopCam();cameraNote='';actions.selectWorkspace(name);panel.dataset.tab=name==='Hands'?0:1}
-  }),domain===name,{Tops:'Garment',Bottoms:'Bottoms',Hands:'Pan'}[name])
-  b.setAttribute('aria-label',name)
+ saveScroll(panel);
+ const active=document.activeElement,focus=active?.dataset.focus,oldSection=active?.closest('section')?.dataset.name;
+ const inPanel=panel.contains(active),form=active?.closest('.studio-library-form form'),formIndex=form?Array.from(form.elements).indexOf(active):-1;
+ const openGuides=lastDomain===domain?Array.from(panel.querySelectorAll('details.guide[open]'),el=>el.closest('section').dataset.name):[];
+ if(lastDomain)lightingEdits.set(lastDomain,captureEdit(panel));
+ if(!hands&&(stream||cameraNote)){stopCam();cameraNote=''}
+ tools.replaceChildren();views.replaceChildren();tools.classList.toggle('hand-tools',hands);
+ const bar=panel.querySelector('.inspector')||E('div','inspector');
+ const switcher=bar.querySelector('.workspace')||E('div','workspace');
+ switcher.setAttribute('role','group');switcher.setAttribute('aria-label','Reference type');
+ for(const [i,name] of ['Tops','Bottoms','Hands'].entries()){
+  const b=switcher.children[i]||btn(switcher,name,null,null,{Tops:'Garment',Bottoms:'Bottoms',Hands:'Pan'}[name]);
+  b.setAttribute('aria-label',name);b.setAttribute('aria-pressed',domain===name);
+  b.onclick=()=>{if(name!==domain){stopCam();cameraNote='';actions.selectWorkspace(name);panel.dataset.tab=name==='Hands'?0:1;ui();update()}};
  }
- const bar=E('div','inspector');bar.append(switcher);panel.append(bar)
- const jumpbar=E('nav','work-tabs')
- jumpbar.setAttribute('aria-label','Workspace settings')
- const groups=hands?[['Pose'],['Model','Camera'],['Shading','Lighting']]:[['Pose'],['Garment','Wind'],['Shading','Lighting']]
- const names=['Pose',hands?'Model':'Garment','Studio']
- const selectTab=i=>{
-  panel.dataset.tab=i
-  for(const el of panel.querySelectorAll('section'))el.hidden=!groups[i].includes(el.dataset.name)
-  Array.from(jumpbar.children).forEach((button,j)=>button.setAttribute('aria-pressed',i===j))
-  panel.scrollTop=0
+ const jumpbar=bar.querySelector('.work-tabs')||E('nav','work-tabs');
+ jumpbar.setAttribute('role','tablist');jumpbar.setAttribute('aria-label','Workspace settings');
+ if(!bar.isConnected){bar.append(switcher,jumpbar);panel.append(bar)}
+ const groups=hands?[['Pose'],['Model','Camera'],['Shading','Lighting']]:[['Pose'],['Garment','Wind'],['Shading','Lighting']];
+ const names=['Pose',hands?'Model':'Garment','Studio'],contents=groups.map(()=>document.createDocumentFragment());
+ const pages=names.map((n,i)=>{
+  const id='drapery-page-'+i,page=document.getElementById(id)||E('div','inspector-page');
+  page.id=id;page.setAttribute('role','tabpanel');page.setAttribute('aria-labelledby','drapery-tab-'+i);
+  if(!page.isConnected){page.hidden=true;panel.append(page)}
+  const button=jumpbar.children[i]||E('button');
+  button.type='button';button.id='drapery-tab-'+i;button.dataset.focus='tab:'+i;
+  button.setAttribute('role','tab');button.setAttribute('aria-controls',page.id);
+  if(button.getAttribute('aria-label')!==n){
+   button.setAttribute('aria-label',n);button.replaceChildren(glyph(['Pose',hands?'Model':'Garment','Lighting'][i]),tr(n));
+  }
+  if(!button.isConnected)jumpbar.append(button);
+  button.onclick=()=>selectTab(i);
+  return page;
+ });
+ jumpbar.onkeydown=e=>{
+  if(!e.target.matches('[role=tab]')||e.altKey||e.ctrlKey||e.metaKey)return;
+  const i=Array.from(jumpbar.children).indexOf(e.target);
+  const next={ArrowLeft:(i+2)%3,ArrowRight:(i+1)%3,Home:0,End:2}[e.key];
+  if(next===undefined)return;
+  e.preventDefault();jumpbar.children[next].focus({preventScroll:true});selectTab(next);
+ };
+ function selectTab(i,redraw=false){
+  const changed=lastTab!==i||lastDomain!==domain;
+  if(!redraw&&!changed)return;
+  if(!redraw)saveScroll(panel);
+  const animate=changed&&lastTab>=0;
+  panel.dataset.tab=i;
+  pages.forEach((page,j)=>{
+   const chosen=i===j,button=jumpbar.children[j];
+   page.hidden=!chosen;
+   // The stage overlay also reads the visibility of the Lighting section itself.
+   for(const section of page.children)section.hidden=!chosen;
+   button.tabIndex=chosen?0:-1;button.setAttribute('aria-selected',chosen);
+  });
+  jumpbar.style.setProperty('--tab-index',i);
+  const scroll=scrollPositions.get(domain+':'+i)||0;
+  if(panel.scrollTop!==scroll)panel.scrollTop=scroll;
+  lastDomain=domain;lastTab=i;
+  if(animate){
+   entrance?.cancel();
+   if(!reducedMotion.matches)entrance=pages[i].animate?.(
+    [{opacity:.88,transform:'translateY(3px)'},{opacity:1,transform:'none'}],
+    {id:'drapery-section-enter',duration:150,easing:'cubic-bezier(.2,.7,.25,1)'});
+  }
  }
- names.forEach((n,i)=>{const button=E('button');button.type='button';button.append(glyph(['Pose',hands?'Model':'Garment','Lighting'][i]),tr(n));button.onclick=()=>selectTab(i);jumpbar.append(button)})
- bar.append(jumpbar)
  let box=null
  function refresh(f){return ()=>{f();ui();update()}}
  function btn(el,n,f,selected,icon=null,onlyIcon=false){let b=E('button');b.type='button';b.dataset.focus=(el.closest('section')?.dataset.name||el.id||'')+':'+n;b.title=tr(n);if(icon)b.append(glyph(icon));if(!onlyIcon)b.append(tr(n));else b.setAttribute('aria-label',tr(n));if(selected!==null&&selected!==undefined)b.setAttribute('aria-pressed',!!selected);b.onclick=f;el.append(b);return b}
- function section(n,aside){box=E('section');box.dataset.name=n;let h=E('h2');h.append(glyph(n),tr(n));if(aside){let a=E('small');a.textContent=tr(aside);h.append(a)}box.append(h);panel.append(box)
-
+ function section(n,aside){box=E('section');box.dataset.name=n;let h=E('h2');h.append(glyph(n),tr(n));if(aside){let a=E('small');a.textContent=tr(aside);h.append(a)}box.append(h);contents[groups.findIndex(group=>group.includes(n))].append(box)
  }
  function row(names,active,set,kind='seg'){let el=E('div',kind);box.append(el);names.forEach((n,i)=>btn(el,n,refresh(()=>set(i,n)),typeof active==='function'?active(i,n):i===active));return el}
  function grouped(names,active,set,cols=3,pose=false){for(let i=0;i<names.length;i+=cols){
  let r=row(names.slice(i,i+cols),(j,n)=>n===active,(_,n)=>set(n),'grid');if(pose)[...r.children].forEach((b,j)=>b.dataset.pose=names[i+j]);
  }}
  function title(t,spaced=false){let p=E('span','field-title'+(spaced?' spaced':''));p.textContent=tr(t);box.append(p)}
- function guide(t){const help=E('details','guide'),head=E('summary'),p=E('p');head.textContent='How to pose';p.textContent=tr(t);help.append(head,p);box.append(help)}
- function range(n,obj,key,min=0,max=100,ends=[],onInput,wide=false,render=update){let lab=E('label','range'+(ends.length?' paired':'')+(wide?' wide-label':'')),cap=E('span');cap.textContent=tr(n);lab.append(cap);const hint=v=>{let t=E('small');t.textContent=tr(v);lab.append(t)};if(ends[0])hint(ends[0]);let input=E('input');input.type='range';input.min=min;input.max=max;input.step=1;input.value=obj[key]??min;input.setAttribute('aria-label',tr(n));let pct=()=>{input.style.setProperty('--fill',(100*(input.value-min)/(max-min))+'%');if(ends.length)cap.dataset.amount=input.value};pct();input.refreshDraperyValue=()=>{input.value=obj[key]??min;pct()};lab.append(input);if(ends[1])hint(ends[1]);box.append(lab);if(shirt&&onInput===poseClear)input.dataset.poseDirect='';input.oninput=()=>{const value=+input.value;if(input.hasAttribute('data-pose-direct'))actions.interruptPose?.();obj[key]=value;input.value=value;pct();onInput?.();render()};return input}
+ function guide(t){const help=E('details','guide'),head=E('summary'),p=E('p');head.textContent='How to pose';head.dataset.focus=box.dataset.name+':guide';help.open=openGuides.includes(box.dataset.name);p.textContent=tr(t);help.append(head,p);box.append(help)}
+ function range(n,obj,key,min=0,max=100,ends=[],onInput,wide=false,render=update){let lab=E('label','range'+(ends.length?' paired':'')+(wide?' wide-label':'')),cap=E('span');cap.textContent=tr(n);lab.append(cap);const hint=v=>{let t=E('small');t.textContent=tr(v);lab.append(t)};if(ends[0])hint(ends[0]);let input=E('input');input.type='range';input.min=min;input.max=max;input.step=1;input.value=obj[key]??min;input.setAttribute('aria-label',tr(n));input.dataset.focus=box.dataset.name+':range:'+n;let pct=()=>{input.style.setProperty('--fill',(100*(input.value-min)/(max-min))+'%');if(ends.length)cap.dataset.amount=input.value};pct();input.refreshDraperyValue=()=>{input.value=obj[key]??min;pct()};lab.append(input);if(ends[1])hint(ends[1]);box.append(lab);if(shirt&&onInput===poseClear)input.dataset.poseDirect='';input.oninput=()=>{const value=+input.value;if(input.hasAttribute('data-pose-direct'))actions.interruptPose?.();obj[key]=value;input.value=value;pct();onInput?.();render()};return input}
  function wideButton(n,f,active){btn(box,n,f,active).classList.add('wide')}
  function applyPreset(n){if(hands||bottom){actions.setStudyPose(s,n);return}if(actions.setTopPose){actions.setTopPose(n);return}s.pose=n;s.topPoseFrame=n;s.arms=structuredClone(presets[n]);s.pronation=[0,0];s.twist=n==='Twist'?38:0;s.lean=0}
  const poseClear=()=>{if(bottom)s.legPose='';else s.pose='';syncControls(s)}
@@ -91,7 +162,7 @@ export function createUI(ctx){
    for(const track of next.getVideoTracks())track.addEventListener('ended',()=>{if(stream===next){stopCam();cameraNote='This browser could not open the camera. Check site permission, or use the manual hand poses.';ui()}});
    ui();
   }catch{if(id===request){pendingCamera=false;cameraNote='This browser could not open the camera. Check site permission, or use the manual hand poses.';ui()}}
- },!!stream);cameraButton.classList.add('wide','camera-primary');if(!stream)cameraButton.setAttribute('aria-description',tr('Preview only · no pose tracking'));cameraButton.disabled=pendingCamera;if(cameraNote)guide(cameraNote);
+ },!!stream);cameraButton.dataset.focus='Camera:preview';cameraButton.classList.add('wide','camera-primary');if(!stream)cameraButton.setAttribute('aria-description',tr('Preview only · no pose tracking'));cameraButton.disabled=pendingCamera;if(cameraNote)guide(cameraNote);
  section('Model');row(['One hand','Both hands'],(s.handCount??2)-1,i=>s.handCount=i+1);title('Style',true);row(['Realistic','BJD','Planar'],['Realistic','BJD','Planar'].indexOf(s.handStyle??'Realistic'),(_,n)=>s.handStyle=n);range('Boniness',s,'boniness')
  section('Pose');row(['Left','Right'],s.handSide??1,i=>s.handSide=i,'underline');grouped(['Relaxed','Open','Flat','Fist','Point','Victory','OK','Like','Rock','Gun','Call me','Pinch','Claw','Cup grip','Pen grip','Blade'],s.handPoses?.[s.handSide??1],applyPreset,4,true);let fold=btn(box,'Fine-tune joints',()=>{s.joints=!fine;ui();update()},null);fold.className='fine';fold.setAttribute('aria-expanded',fine);if(fine){['Thumb','Index','Middle','Ring','Pinky'].forEach((n,i)=>range(n,s.fingers[s.handSide],i,0,100,[],()=>{s.handPoses[s.handSide]='';boxInPose().querySelectorAll('.grid button').forEach(b=>b.setAttribute('aria-pressed','false'))}));range('Spread',s,'spread')}
  }else{
@@ -143,6 +214,28 @@ export function createUI(ctx){
   const view=btn(views,n,()=>ctx.setView(n),null);
   if(n==='3/4'){view.className='three-quarter';view.title=tr('Three-quarter view');view.setAttribute('aria-label',tr('Three-quarter view'))}
  });divide();btn(views,'Save PNG',ctx.savePNG,null,'Camera',true)
- selectTab(Number(panel.dataset.tab||0))
- panel.scrollTop=scroll;if(focus)Array.from(document.querySelectorAll('[data-focus]')).find(e=>e.dataset.focus===focus)?.focus({preventScroll:true})
+ const edit=lightingEdits.get(domain);
+ if(edit)restoreEdit(contents[2],edit);
+ pages.forEach((page,i)=>page.replaceChildren(contents[i]));
+ const targetTab=Number(panel.dataset.tab||0);
+ selectTab(Number.isInteger(targetTab)&&pages[targetTab]?targetTab:0,true);
+ if(active&&!active.isConnected){
+  const visible=el=>el&&!el.closest('[hidden]')&&!el.disabled;
+  let target=formIndex>=0?panel.querySelector('.studio-library-form form')?.elements[formIndex]:null;
+  if(!visible(target)&&focus)target=Array.from(document.querySelectorAll('[data-focus]')).find(el=>
+   el.dataset.focus===focus&&el.closest('section')?.dataset.name===oldSection&&visible(el));
+  let reveal=false;
+  if(!visible(target)&&active.classList.contains('pose-enable')){
+   target=pages[0].querySelector('.underline button[aria-pressed=true]');reveal=visible(target);
+  }
+  if(!visible(target)&&inPanel)target=jumpbar.children[lastTab];
+  if(visible(target)){
+   target.focus({preventScroll:true});
+   if(reveal){
+    const rect=target.getBoundingClientRect(),top=bar.getBoundingClientRect().bottom+4,bottom=panel.getBoundingClientRect().bottom-4;
+    if(rect.top<top)panel.scrollTop+=rect.top-top;
+    else if(rect.bottom>bottom)panel.scrollTop+=rect.bottom-bottom;
+   }
+  }
+ }
 }
