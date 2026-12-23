@@ -234,13 +234,13 @@ nav button{display:inline-flex;align-items:center;justify-content:center;gap:4px
 #stage > #leave-drapery{
  position:absolute;z-index:3;top:max(11px,env(safe-area-inset-top));left:max(11px,env(safe-area-inset-left));
  display:inline-flex;align-items:center;justify-content:center;gap:5px;min-height:44px;
- padding:0 12px;border:1px solid #6c827b;border-radius:999px;color:#193832;
+ padding:0 12px;border:1px solid #ffffffd9;border-radius:999px;color:#193832;
  background:linear-gradient(150deg,#ffffffe0,#eaf2eebf);
  box-shadow:inset 0 1px 0 #fffd,0 3px 12px #203c3730;font-size:12px;font-weight:600;
  -webkit-backdrop-filter:blur(12px) saturate(1.15);backdrop-filter:blur(12px) saturate(1.15)
 }
 #stage > #leave-drapery svg{width:15px;height:15px}
-#stage > #leave-drapery:hover{background:#eef6f0ef;border-color:#4a6760}
+#stage > #leave-drapery:hover{background:#eef6f0ef;border-color:#fff}
 #stage:has(> #leave-drapery) #status.notice{top:max(64px,calc(env(safe-area-inset-top) + 53px))}
 @media(max-width:720px){
  #stage:has(> #leave-drapery) #local-camera{top:auto;right:6px;bottom:58px;left:auto}
@@ -297,8 +297,9 @@ nav button{display:inline-flex;align-items:center;justify-content:center;gap:4px
 .light-handle-overlay{position:absolute;inset:0;z-index:1;pointer-events:none}
 .light-handle-overlay[hidden],.light-handle-overlay button[hidden]{display:none}
 .light-handle-overlay svg{position:absolute;inset:0;width:100%;height:100%;overflow:hidden;pointer-events:none;fill:none;stroke-width:2;opacity:.65;filter:drop-shadow(0 0 1px #162024aa)}
-.light-handle-overlay button{position:absolute;transform:translate(-50%,-50%);width:36px;height:36px;display:grid;place-items:center;touch-action:none;pointer-events:auto;cursor:grab;border-radius:50%;background:#fff;color:#142d2a;border:3px solid var(--lamp-color,#fff);font:650 13px/1 system-ui,sans-serif;box-shadow:0 1px 6px #0a211b70}
+.light-handle-overlay button{position:absolute;transform:translate(-50%,-50%);width:36px;height:36px;display:grid;place-items:center;touch-action:none;pointer-events:auto;cursor:grab;border-radius:50%;background:#fff;color:#142d2a;border:3px solid var(--lamp-color,#fff);font:650 13px/1 system-ui,sans-serif;box-shadow:0 0 0 1px #fff,0 0 0 2px #38504a,0 2px 7px #0a211b70}
 .light-handle-overlay button[aria-pressed=true]{background:#244641;color:#fff;outline:1px solid white;outline-offset:1px}
+@media(forced-colors:active){.light-handle-overlay button{outline:1px solid ButtonText;outline-offset:1px}}
 .light-handle-overlay button:active{cursor:grabbing}
 .light-handle-overlay button:focus-visible{outline:2px solid #2375ca;outline-offset:2px}
 @media(pointer:coarse){.light-handle-overlay button{width:44px;height:44px}}
