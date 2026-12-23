@@ -56,11 +56,13 @@ frame.addEventListener('load', () => {
  const hadFocus = document.activeElement === closeButton
  const studio = frame.contentDocument
  const stage = studio?.querySelector('#stage')
+ const inspector = studio?.querySelector('#panel > .inspector')
  loading.hidden = true
  frame.hidden = false
- // Keep the existing return action on the viewport without adding a header row.
- if (stage) {
-  stage.prepend(closeButton, title)
+ // Move the existing close button and listener into the actual studio sidebar.
+ if (stage && inspector) {
+  stage.append(title)
+  inspector.prepend(closeButton)
   loadingChrome.hidden = true
  } else {
   loading.before(closeButton, title)
