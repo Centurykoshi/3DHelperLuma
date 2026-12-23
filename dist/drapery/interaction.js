@@ -1,42 +1,10 @@
 import {poseHand,poseLegs} from './anatomy.js'
+import {legShapes,lowerRig,buildBottomClothing} from './lower-body.js'
+export {lowerRig} from './lower-body.js'
 // Projected interaction layer and articulated alternative drawing studies.
 export const studyDefaults={legPose:'Knees together',legBasePose:'Knees together',legs:[[88,89],[88,89]],legSide:0,legPart:1,legSwing:[0,0],ankles:[0,0],bottom:'Long skirt',handCount:2,handSide:1,handPoses:['Open','Claw'],handPose:'Claw',fingers:[[36,6,7,8,12],[49,55,56,54,53]],spread:45,boniness:32,wind:42,windFrom:'Front',windFreeze:false,handStyle:'Realistic',jointPart:0}
 const handShapes={Relaxed:[20,15,22,27,35],Open:[12,6,7,8,12],Flat:[9,0,0,0,0],Fist:[77,96,100,100,97],Point:[60,0,90,97,95],Victory:[62,0,3,94,96],OK:[68,72,10,16,22],Like:[0,98,98,98,96],Rock:[53,0,98,98,0],Gun:[4,0,98,98,92],'Call me':[2,97,98,98,2],Pinch:[78,63,47,40,40],Claw:[49,55,56,54,53],'Cup grip':[45,44,49,54,60],'Pen grip':[75,67,69,88,87],Blade:[29,1,2,4,7]}
-const legShapes={'Stand':[[2,4],[2,4]],'Side sit':[[76,118],[70,125]],'Knees together':[[88,89],[88,89]],'Squat':[[103,140],[103,140]],'W-sit':[[54,142],[54,142]],'Seiza':[[55,145],[55,145]]}
 export function setStudyPose(s,name){if(s.domain==='Hands'&&handShapes[name]){s.handPose=name;s.handPoses[s.handSide]=name;s.fingers[s.handSide]=[...handShapes[name]]}if(s.domain==='Bottoms'&&legShapes[name]){s.legPose=name;s.legBasePose=name;s.legs=structuredClone(legShapes[name]);s.legSwing=[0,0];s.ankles=[0,0]}}
-const floorY=-1.077,d2r=Math.PI/180;
-const sines=(x)=>[Math.sin(x),Math.cos(x)];
-const cfg=(pose,i)=>{const sign=i?1:-1;
- return {sign,slide:pose==='Side sit'?.42:0,spread:pose==='W-sit'?.29:pose==='Squat'?.15:.015,flared:pose==='W-sit'?sign*.29:0};
-};
-function rawLeg(V,angles,swing,pose,i){
- const {sign,slide,spread,flared}=cfg(pose,i);
- const [hip,knee]=angles.map(a=>a*d2r),[sy,cy]=sines(hip),[sz,cz]=sines(hip-knee);
- const p=V(sign*.207,0,0),q=p.clone().add(V(sign*spread+slide,-cy*.80,sy*.80)),r=q.clone().add(V(flared+slide*.23,-cz*.74,sz*.74));
- for(const j of [q,r])j.sub(p).applyAxisAngle(V(0,0,1),swing*d2r).add(p);
- return [p,q,r];
-}
-function sole(V,r,angle){
- const pitch=-angle*d2r,center=V(0,-.012,.12).applyAxisAngle(V(1,0,0),pitch);
- return {pitch,center,sole:r.y+center.y-Math.hypot(.086*Math.cos(pitch),.205*Math.sin(pitch))};
-}
-export function lowerRig(V,s){
- const pose=legShapes[s.legBasePose]?s.legBasePose:(legShapes[s.legPose]?s.legPose:'Knees together');
- const neutral=legShapes[pose].map((a,i)=>rawLeg(V,a,0,pose,i));
- const skirt=s.bottom!=='Trousers';
- const support=Math.min(...neutral.map(([,q,r])=>Math.min(q.y-.147,sole(V,r,0).sole)));
- const hipHeight=floorY-support+.001;
- const legs=s.legs.map((a,i)=>rawLeg(V,a,s.legSwing?.[i]??0,pose,i));
- const feet=legs.map(([,q,r],i)=>{
-  const f=sole(V,r,s.ankles?.[i]??0);
-  const kneeFloor=q.y+hipHeight-(skirt?.085:.148);
-  if(kneeFloor<floorY)q.y+=floorY-kneeFloor;
-  const lift=Math.max(0,floorY+.001-(f.sole+hipHeight));r.y+=lift;
-  return {...f,sole:f.sole+hipHeight+lift};
- });
- for(const leg of legs)for(const pt of leg)pt.y+=hipHeight;
- return {pose,legs,feet,hipHeight};
-}
 export function buildStudy(c){const {s,T,V,tube,mesh,stroke,rig,handles,D}=c,pi=Math.PI,cs=Math.cos,sn=Math.sin;
 const mark=(p,i,n)=>{if(!s.joints)return;let o=new T.Object3D();o.position.copy(p);rig.add(o);handles.push({o,i,n})};
 // Lightweight position anchors survive both the software and WebGL render paths.
@@ -71,116 +39,13 @@ if(s.domain==='Hands'){
  const moving=!s.windFreeze&&!globalThis.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
  if(moving||!Number.isFinite(s.windPhase))s.windPhase=performance.now()/1000;
  let wind=(s.wind??0)/100,from=({Front:[0,-1],Left:[1,0],Back:[0,1],Right:[-1,0]})[s.windFrom]||[0,-1];function breeze(t,a){let f=wind*t*t*(.12+.034*sn(4*a+s.windPhase*2.4)+.018*sn(8*a-3*t+s.windPhase*3));return V(from[0]*f,.024*wind*t*t*sn(3*a+s.windPhase),from[1]*f)}
- let {pose,legs,feet,hipHeight:up}=lowerRig(V,s),short=s.bottom==='Shorts',skirt=s.bottom!=='Trousers'&&!short,pleat=s.bottom==='Pleated skirt';
- poseLegs(c,{legs,feet,hipHeight:up},skirt)
- let crisp=(1.36-.0073*(s.stiff??48)),seed=s.seed??0,plinth=floorY;
- for(let i=0;i<2;i++){let [p,q,r]=legs[i];
- [p,q,r].forEach((v,n)=>mark(v,i,n));
- let {pitch,center}=feet[i],foot=r.clone().add(center),toe=r.clone().add(V(0,-.02,.295).applyAxisAngle(V(1,0,0),pitch));
- mark(toe,i,3);if(skirt)continue
- // Blend cross-section frames across each knee instead of intersecting two cylinders.
- let [d,x,z]=axis(p,q),[d2,x2,z2]=axis(q,r),end=short?.58:1;
-
- if(x.dot(x2)<0){x2.negate();z2.negate()}
- tube(35,42,(tt,a)=>{let t=tt*end,f=Math.min(1,t*2),g=Math.max(0,t*2-1),cen=t<.5?p.clone().lerp(q,f):q.clone().lerp(r,g),bt=Math.max(0,Math.min(1,(t-.37)/.26)),w=(skirt?.122-.044*t+.015*sn(pi*t): .231-.058*t+.017*sn(t*2*pi)),fold=skirt?0:(s.crease??55)/100*crisp*(.012*sn(a*5+t*9+seed)+.021*Math.exp(-(((t-.51)/.12)**2))*sn(50*t+3*sn(a+seed*.57))+.013*Math.exp(-(((t-.90)/.1)**2))*sn(t*65+2*cs(a)));return cen.addScaledVector(x.clone().lerp(x2,bt).normalize(),sn(a)*(w+fold)).addScaledVector(z.clone().lerp(z2,bt).normalize(),cs(a)*(w*.95+fold)).add(breeze(t,a).multiplyScalar(.44))},skirt?1:0);
+ const lower=lowerRig(V,s),{legs,feet}=lower
+ poseLegs(c,lower,s.bottom)
+ for(let i=0;i<2;i++){
+  const [hip,knee,ankle]=legs[i]
+  ;[hip,knee,ankle,ankle.clone().add(feet[i].toe)].forEach((p,index)=>mark(p,i,index))
  }
- function pelvis(t,a){return V((.425+.041*sn(pi*t))*sn(a),up+.33-t*.46,(.246+.04*sn(pi*t))*cs(a))}
- if(!skirt)tube(14,54,pelvis,0);
- tube(4,54,(t,a)=>pelvis(t*.12,a).multiply(new T.Vector3(1.021,1,1.022)),2);
- // Cropped dress form ending at the waistband, visible above every garment.
-
- if(skirt){
- // Continuous horizontal sections over both thighs, then down to the
- // shins. Blend at centre front so opposing leg angles cannot split the hem.
- const clamp01=x=>Math.min(1,Math.max(0,x)),ease=x=>{let v=clamp01(x);return v*v*(3-2*v)}
- const path=(t,a)=>{
-  const si=sn(a),co=cs(a),front=Math.max(0,co),rear=Math.max(0,-co)
-  const left=legs[0],right=legs[1],u=ease(.5+si*1.24)
-  const knee=left[1].clone().lerp(right[1],u),ankle=left[2].clone().lerp(right[2],u)
-  const lap=ease((knee.z-.05)/.63)
-
-  const waist=V(.414*si,up+.312,.243*co)
-  const outer=Math.max(.45,Math.abs(knee.x)+.208)
-  const width=outer+.043*lap
-  const frontLap=ease((co+.31)/1.22)
-  const support=frontLap*(.88+.12*co)
-  const across=si*(1+.36*co*co*lap)
-  const midY=knee.y+.153+.022*lap
-  const kneeRing=V(width*si,midY-.13*rear*lap,(knee.z+.167)*support-.29*rear+.063*co)
-  const sideShift=(left[1].x+right[1].x)*.5
-  kneeRing.x=(width-Math.abs(sideShift)*.55)*across+sideShift*(.55+.45*frontLap)
-
-  const seated=pose==='Knees together'&&!pleat
-  const drape=pleat?.02:seated?.285:.18
-  const hemY=pleat?Math.max(plinth+.032,knee.y+.075-.18*lap):Math.max(plinth+.02,Math.min(ankle.y+.021+(seated?.10*front-.13*rear:0),knee.y-.18))
-  const pool=ease((plinth+.25-hemY)/.24)
-  const hemWidth=Math.max(width+.032,Math.max(Math.abs(left[2].x),Math.abs(right[2].x))+.18+wind*.12)
-  const hem=V((hemWidth+pool*drape)*across+sideShift*.45,
-   hemY+.022*sn(a*4+.6*seed)+.014*sn(7*a+seed),
-   (Math.max(knee.z+.206,ankle.z+.186)*support+.096*front)-(Math.max(.32,-ankle.z+.24)*rear+rear*drape*pool))
-  if(seated){
-   hem.z-=.37*(1-frontLap)*(.56+.44*rear)+.075*frontLap
-   hem.x+=.08*si*si*si
-  }
-  // A supported lap curves around the front of the knee. Back panels
-  // descend freely and gather on the floor when seated.
-  const m=(pleat?.81:.55)+.04*lap*sn(3*a+.3)
-  const f=t<m?t/m:(t-m)/(1-m)
-  let v
-  if(t<m){
-   v=waist.clone().lerp(kneeRing,f)
-   v.x+=si*.028*sn(f*pi)
-   v.z+=co*.048*sn(f*pi)
-   v.y+=frontLap*lap*.092*sn(f*pi)
-   if(lap>.1)v.z+=frontLap*lap*.092*sn(f*pi)
-  }else{
-   v=kneeRing.clone().lerp(hem,f)
-   if(seated){
-    v.z+=.24*si*si*f*(1-f)
-    v.y-=.075*si*si*sn(pi*f)
-   }
-   v.z+=frontLap*.035*sn(f*pi)*lap
-   v.y-=rear*pool*.091*sn(f*pi)
-  }
-  const wave=pleat?Math.asin(.95*sn(22*a+.31*sn(pi*t)+.29*seed)):.72*sn(9*a+.72*sn(pi*t)+.25*seed)+.28*sn(14*a-2*t+.45*seed)
-  const amp=(pleat?.034:.062)*crisp*(.3+1.2*s.crease/100)*ease(t/.54)*(1-.64*frontLap*lap*(1-ease((t-m)/.14)))
-  // Creases fan from the knees and open into wider folds at the floor.
-  const drop=ease((t-m+.09)/.33)
-  const fan=sn(13*a+1.55*sn(3*a)*(1-drop)+.34*seed+(seated?3.1*si*drop:0))
-  const fold=amp*wave+(pleat?0:crisp*(s.crease/100)*lap*(
-    .105*fan*drop*(.52+.48*front)+.048*sn(18*t+5*co)*sn(pi*t)*si*si))
-  v.x+=si*fold;v.z+=co*fold;v.y+=.018*sn(4*a+seed)*lap*sn(pi*t)
-  v.add(breeze(t,a));v.y=Math.max(plinth+.008,v.y)
-  return v
- }
- tube(52,176,path,0,false);stroke(Array.from({length:89},(_,k)=>path(1,k*pi/44)),.0026,2);
- if(!pleat&&s.shade===2&&s.line>0&&pose==='Knees together'){
-  for(const sign of [-1,1])for(const [a0,t0,t1] of [[.56,.53,.91],[.83,.5,.82],[1.15,.56,.97],[1.23,.6,.88],[1.7,.48,.95],[1.93,.62,.92]]){
-   const line=Array.from({length:28},(_,i)=>{
-    const u=i/27,t=t0+(t1-t0)*u,a=sign*(a0+.28*u*u)
-    return path(t,a).add(V(.005*sn(a),.001,.005*cs(a)))
-   })
-   stroke(line,.0018*s.line/48,4)
-  }
- }
- if(!pleat&&s.crease>25)for(let [th,start,len] of [[.73,.43,.32],[1.08,.49,.38],[1.52,.59,.29],[-.63,.41,.27],[-1.38,.56,.24],[2.13,.60,.25]]){let pts=Array.from({length:20},(_,j)=>{let u=j/19,ang=th+(th>0?1:-1)*(.22*u+.065*sn(u*pi))+.03*sn(seed);let p=path(start+len*u,ang);p.x+=.004*sn(ang);p.z+=.004*cs(ang);return p});stroke(pts,.0018*(.55+s.crease/100),s.shade===2?4:2)}
- }else{
- // Front closure, side pockets and broken vertical creases anchor the trousers at the waist.
- let fly=Array.from({length:11},(_,k)=>pelvis(.15+.67*k/10,.035).add(V(.023*sn(k*pi/10),0,.004)));stroke(fly,.0034,2);
- for(let sign of [-1,1])stroke(Array.from({length:14},(_,k)=>pelvis(.115+k*.041,sign*(.83+k*.036)).add(V(sign*.002,0,.003))),.0033,2);
- tube(7,70,(t,a)=>pelvis(.012+.19*t,a).multiply(V(1.037,1,1.064)),5,false)
-  const buckle=[[-.08,.312],[.08,.312],[.08,.249],[-.08,.249],[-.08,.312]]
-  stroke(buckle.map(([x,y])=>V(x,up+y,.294)),.009,4)
-  stroke([V(.008,up+.28,.294),V(.083,up+.28,.294)],.007,4)
- }
- // Support the draped fabric under the hips.
- if(skirt&&(pose==='Knees together'||pose==='Side sit')){
-  const seatH=up-.16;
-  tube(4,48,(t,a)=>V(.245*sn(a),seatH-.035*t,.237*cs(a)-.035),6);
-  tube(6,36,(t,a)=>V(.116*sn(a),seatH-.03-(seatH-.03-plinth)*t,.13*cs(a)-.035),1);
- }
- // Low circular drawing stand from the reference.
- tube(3,72,(t,a)=>V((pose==='Stand'?.80:pose==='W-sit'||pose==='Side sit'?1.32:.94)*sn(a),-1.077-.041*t,(pose==='Stand'?.69:1.03)*cs(a)+(pose==='Stand'?.025:.15)),6);
+ buildBottomClothing(c,lower,breeze)
 }
 
 export function installInteractions(c){
@@ -211,7 +76,7 @@ export function installInteractions(c){
  function refresh(){let s=c.getPaintState?.()??state();svg.replaceChildren();paths=[];dots=[];if(!s.joints)return;let entries=c.handles;for(let {o,i,n} of entries){let world=o.getWorldPosition(V());dots.push({i,n,world,p:screen(world)})}
  for(let i of [0,1]){let chain=dots.filter(d=>d.i===i).sort((a,b)=>a.n-b.n);if(s.domain==='Hands'){for(let j=0;j<5;j++){let f=chain.filter(d=>Math.floor(d.n/4)===j);if(f.length)seg(f.map(d=>d.p),'#418bbc',1,{opacity:'.65'})}}else if(chain.length){for(let n=1;n<chain.length;n++){let back=(chain[n].p[2]+chain[n-1].p[2])/2>screen(V(0,0,0))[2]+.002;seg([chain[n-1].p,chain[n].p],'#2485c4',1.25,back?{'stroke-dasharray':'4 3',opacity:'.67'}:{opacity:'.87'})}}}
  if(s.domain==='Bottoms'&&s.legSide>=0){let i=s.legSide,n=(s.legPart??0)+1,h=dots.find(d=>d.i===i&&d.n===n),p=dots.find(d=>d.i===i&&d.n===n-1),hip=dots.find(d=>d.i===i&&d.n===0);
- if(h&&p&&hip){for(let [pivot,axis,index,col,label] of (n===3?[[p.world,V(-1,0,0),3,'#c74b63','Tilt']]:[[p.world,V(1,0,0),n-1,'#c74b63',n===2?'Bend':'Raise'],[hip.world,V(0,0,1),2,'#419753','Swing']])){let path=[],wide=index===2?23:index===3?35:49,ax=axis.applyQuaternion(rig.getWorldQuaternion(new T.Quaternion()));for(let k=0;k<=32;k++){let v=(k/16-1)*wide,wp=h.world.clone().sub(pivot).applyAxisAngle(ax,v*D).add(pivot);path.push({p:screen(wp),v})}seg(path.map(o=>o.p),col,.95,{opacity:'.60'});let at=path[23].p;el('text',{x:at[0]+3,y:at[1]-3,'font-size':'9','font-family':'Arial,sans-serif','font-weight':'600',stroke:'#fff','stroke-width':'2','paint-order':'stroke',fill:col}).textContent=label;paths.push({i,n,index,path,lower:true})}}
+ if(h&&p&&hip){for(let [pivot,axis,index,col,label] of (n===3?[[p.world,V(-1,0,0),3,'#c74b63','Tilt']]:[[p.world,V(1,0,0),n-1,'#c74b63',n===2?'Bend':'Raise'],[hip.world,V(0,0,1),2,'#419753','Swing']])){let path=[],wide=index===2?23:index===3?35:49;if(index===3)axis.applyAxisAngle(V(0,1,0),lowerRig(V,s).feet[i].yaw);let ax=axis.applyQuaternion(rig.getWorldQuaternion(new T.Quaternion()));for(let k=0;k<=32;k++){let v=(k/16-1)*wide,wp=h.world.clone().sub(pivot).applyAxisAngle(ax,v*D).add(pivot);path.push({p:screen(wp),v})}seg(path.map(o=>o.p),col,.95,{opacity:'.60'});let at=path[23].p;el('text',{x:at[0]+3,y:at[1]-3,'font-size':'9','font-family':'Arial,sans-serif','font-weight':'600',stroke:'#fff','stroke-width':'2','paint-order':'stroke',fill:col}).textContent=label;paths.push({i,n,index,path,lower:true})}}
  }
  if(s.domain==='Tops'||!s.domain){let i=s.side,n=s.jointPart?2:1,h=dots.find(d=>d.i===i&&d.n===n);if(h){if(n===1){arc(s,h,0,'#2584be','Raise side',43);arc(s,h,1,'#d94f65','Raise front',46);let end=dots.find(d=>d.i===i&&d.n===2);if(end)arc(s,end,3,'#409b55','Inward turn',34)}else{arc(s,h,2,'#c7546a','Bend',38);rollRing(i)}}}
  for(let d of dots){let select=s.domain==='Hands'?s.handSide===d.i&&d.n%4===3:s.domain==='Bottoms'?d.i===s.legSide&&d.n===(s.legPart??0)+1:d.i===s.side&&d.n===(s.jointPart?2:1);el('circle',{cx:d.p[0],cy:d.p[1],r:s.domain==='Hands'?(d.n%4===3?3.4:2.4):4.8,fill:select?'#2281bc':'#fff',stroke:select?'#fff':'#167abe','stroke-width':select?1.8:1.65,'data-joint':d.i+'-'+d.n})}}
@@ -219,7 +84,7 @@ export function installInteractions(c){
  function hit(p,touch=false){let d=dots.map(h=>({h,dist:Math.hypot(h.p[0]-p[0],h.p[1]-p[1])})).sort((a,b)=>Math.abs(a.dist-b.dist)<.75?a.h.p[2]-b.h.p[2]:a.dist-b.dist)[0];if(d&&d.dist<(touch?19:12))return {h:d.h};let nearest=touch?14:8,ret=null;for(let a of paths)for(let q of a.path){let dist=Math.hypot(q.p[0]-p[0],q.p[1]-p[1]);if(dist<nearest){nearest=dist;ret={axis:a,index:a.index,startValue:q.v}}}return ret??{}}
  function redraw(full){if(full){c.update();c.syncControls?.()}else c.renderOnly()}
  function moved(s,d,dx,dy){let n=d.h?.n??d.axis.n,i=d.h?.i??d.axis.i;if(s.domain==='Hands'){let j=Math.floor(n/4);s.fingers[i][j]=clamp(s.fingers[i][j]+dy*.75+dx*(i?-.3:.3),0,100);s.handPoses[i]='';s.handPose='';return}
- if(s.domain==='Bottoms'){let key=n===2?1:0;if(d.axis?.lower){let g=d.axis.path,mid=16,xx=(g[mid+1].p[0]-g[mid-1].p[0])/(g[mid+1].v-g[mid-1].v),yy=(g[mid+1].p[1]-g[mid-1].p[1])/(g[mid+1].v-g[mid-1].v),delta=(xx*dx+yy*dy)/(xx*xx+yy*yy+.09);if(d.axis.index===3)s.ankles[i]=clamp(s.ankles[i]+delta,-45,45);else if(d.axis.index===2)s.legSwing[i]=clamp(s.legSwing[i]+delta,-40,40);else s.legs[i][key]=clamp(s.legs[i][key]+delta*(key?1:-1),...(key?[0,145]:[-45,110]));s.legPose='';return}if(n===3){const tip=dots.find(o=>o.i===i&&o.n===3),pivot=dots.find(o=>o.i===i&&o.n===2);if(tip&&pivot){let ax=V(-1,0,0).applyQuaternion(rig.getWorldQuaternion(new T.Quaternion())),next=screen(tip.world.clone().sub(pivot.world).applyAxisAngle(ax,D).add(pivot.world)),x=next[0]-tip.p[0],y=next[1]-tip.p[1],delta=(x*dx+y*dy)/(x*x+y*y+.08);s.ankles[i]=Math.round(clamp(s.ankles[i]+delta,-45,45)*10)/10;}s.legPose='';return}s.legs[i][key]=clamp(s.legs[i][key]-dy*.65+dx*(i?1:-1)*.4,...(key?[0,145]:[-45,110]));s.legPose='';return}
+ if(s.domain==='Bottoms'){let key=n===2?1:0;if(d.axis?.lower){let g=d.axis.path,mid=16,xx=(g[mid+1].p[0]-g[mid-1].p[0])/(g[mid+1].v-g[mid-1].v),yy=(g[mid+1].p[1]-g[mid-1].p[1])/(g[mid+1].v-g[mid-1].v),delta=(xx*dx+yy*dy)/(xx*xx+yy*yy+.09);if(d.axis.index===3)s.ankles[i]=clamp(s.ankles[i]+delta,-45,45);else if(d.axis.index===2)s.legSwing[i]=clamp(s.legSwing[i]+delta,-40,40);else s.legs[i][key]=clamp(s.legs[i][key]+delta*(key?1:-1),...(key?[0,145]:[-45,110]));s.legPose='';return}if(n===3){const tip=dots.find(o=>o.i===i&&o.n===3),pivot=dots.find(o=>o.i===i&&o.n===2);if(tip&&pivot){let ax=V(-1,0,0).applyAxisAngle(V(0,1,0),lowerRig(V,s).feet[i].yaw).applyQuaternion(rig.getWorldQuaternion(new T.Quaternion())),next=screen(tip.world.clone().sub(pivot.world).applyAxisAngle(ax,D).add(pivot.world)),x=next[0]-tip.p[0],y=next[1]-tip.p[1],delta=(x*dx+y*dy)/(x*x+y*y+.08);s.ankles[i]=Math.round(clamp(s.ankles[i]+delta,-45,45)*10)/10;}s.legPose='';return}s.legs[i][key]=clamp(s.legs[i][key]-dy*.65+dx*(i?1:-1)*.4,...(key?[0,145]:[-45,110]));s.legPose='';return}
  if(d.axis?.roll){
   let span=d.axis.path,angle=d.rollAngle??d.startValue??0;
   let closest=span.reduce((best,q)=>Math.hypot(q.p[0]-d.p[0],q.p[1]-d.p[1])<Math.hypot(best.p[0]-d.p[0],best.p[1]-d.p[1])?q:best);

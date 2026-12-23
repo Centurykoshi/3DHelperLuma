@@ -3,6 +3,7 @@ import {downTrims} from './outerwear.js';
 import {buildCoatTrims} from './coat.js';
 import {getBodyForm,torsoPoint,torsoSection,torsoDepth,buildTorso} from './torso.js';
 import {createFitSurface} from './fit-shape.js';
+import {casualProfile,addCasualTrims} from './casual.js';
 // Shared analytic arm frames for the resting garment, moving mesh and live gizmos.
 function armFrame({T,V,D,s}, i, A){
  const [raise,front,bend,turn]=s.arms[i],sign=i?1:-1,r=raise*D,h=front*D,b=bend*D,j=turn*D;
@@ -13,7 +14,7 @@ function armFrame({T,V,D,s}, i, A){
 }
 export function shirtFrames(ctx){
  if(ctx.s.garment!=='Shirt'){
-  const shoulder=.465+(ctx.s.fit-1)*.039*.8+(ctx.s.garment==='Coat'?.036:.055)*.6
+  const shoulder=.465+(ctx.s.fit-1)*.039*.8+(casualProfile(ctx.s.garment)?.ease??(ctx.s.garment==='Coat'?.036:.055))*.6
   return [0,1].map(i=>armFrame(ctx,i,ctx.V((i?1:-1)*shoulder,.613,0)))
  }
  const form=getBodyForm(String(ctx.s.bodyShape).toLowerCase());
@@ -24,7 +25,7 @@ export function shirtFrames(ctx){
 export function buildGarment(ctx){
  const {T,V,s,model,mesh,tube,profile,stroke,bone,rig,handles,mats,D,clamp,mix,sag}=ctx
  const {sin,cos,PI,exp,abs,sqrt}=Math, tau=2*PI, w=(s.fit-1)*.039, female=s.cut!==0,
- coat=s.garment==='Coat',puff=s.garment==='Down jacket',extra=coat?.036:puff?.055:0,
+ coat=s.garment==='Coat',puff=s.garment==='Down jacket',casual=casualProfile(s.garment),extra=casual?.ease??(coat?.036:puff?.055:0),
  k=(.2+.83*s.crease/100)*(1.24-.006*s.stiff), seed=s.seed||0, g=x=>exp(-x*x),
  ss=x=>{x=clamp(x,0,1);return x*x*(3-2*x)},points=(n,f)=>Array.from({length:n+1},(_,i)=>f(i/n))
  function patch(N,M,fn,mat,reverse=false,outline=false,clothNormals=false){
@@ -62,7 +63,7 @@ export function buildGarment(ctx){
   }
  }
  else {
- profile([[1.09,.124,.12],[.83,.127,.124],[.46,.26,.17]],1)
+ profile(casual?[[1.09,.124,.12],[.93,.124,.125],[.83,.139,.129],[.72,.219,.172],[.52,.273,.197],[.40,.245,.168]]:[[1.09,.124,.12],[.83,.127,.124],[.46,.26,.17]],1)
  // Hip block tucked under the hem; a rounded crotch separates the two leg stubs.
  if(!coat)for(let leg of [-1,1])tube(28,64,(t,a)=>{
   let sx=sin(a),cz=cos(a),inside=Math.max(0,-leg*sx),reachIn=ss((s.arms[+(leg>0)][1]-4)/68),
@@ -77,7 +78,7 @@ export function buildGarment(ctx){
  const trim=t=>{let q=(t-top)/(bot-top);return q>0&&q<1?.54*sqrt(4*q*(1-q)):0}
  // The sleeve head and bodice share this armhole instead of overlapping two capped primitives.
  const reach=i=>ss((s.arms[i][1]-4)/68), lift=i=>ss((s.arms[i][0]-20)/130)
- const moving=fitTrial&&ctx.quality==='moving', followThrough=fitTrial?clamp(Number(ctx.followThrough)||0,-1,1):0;
+ const moving=(fitTrial||casual)&&ctx.quality==='moving', followThrough=fitTrial?clamp(Number(ctx.followThrough)||0,-1,1):0;
  const tailored=fitTrial?createFitSurface({V,s,followThrough,moving,
   sampleForm:(y,a)=>torsoPoint(fitForm,y,a),depthAt:(y,x,isFront,section)=>torsoDepth(fitForm,y,x,isFront,section),reach,lift}):null;
  function body(t,a){
@@ -93,7 +94,7 @@ export function buildGarment(ctx){
  let flare=1-(1-clamp(t/.146,0,1))**1.65
  let waist=g((t-.65)/.26), hip=ss((t-.68)/.32)
  let armholeEase=.042*g((t-.19)/.079)*side**5;
- let width=.145+flare*(.344+w+extra+.014*(1-female)-.040*pull -(female?.069:.037)*waist+.009*hip+armholeEase)
+ let width=.145+flare*(.344+w+extra+.014*(1-female)-.040*pull -(female?.069:.037)*waist*(casual?.taper??1)+.009*hip+armholeEase)
  let y=.89-1.576*t-(coat?.70*ss((t-.52)/.48):0)-(coat?.028:.012)*cz**2*t**6+.06*up*side**2*sin(PI*t)+.012*sin(3*a+.3)*t**8
  // Project the front over the bust before dropping almost vertically to the hem.
  let drapeLine=.313+.039*side+.009*sx+.047*g((side-(sx<0?.44:.49))/.28)-.027*g(side/.22),column=g((side-.46)/.33)
@@ -135,6 +136,17 @@ export function buildGarment(ctx){
    depth+=pleats*ss((distance-.018)/.042)*(1-ss((distance-.107)/.155))*ss(side/.18)*(.42+k)
   }
   depth+=.074*skirt-(belt?.05:.008)*g((t-.612)/.14)+pleat
+ }
+ if(casual){
+  const shoulder=1-ss(t/.21), edge=1-ss(t/(s.garment==='Cardigan'?.326:.241));
+  width+=casual.neckWidth*shoulder;
+  depth+=casual.neckWidth*.58*shoulder;
+  y+=casual.length*ss((t-.22)/.78)-casual.neckDrop*front**casual.neckPower*edge;
+  if(casual.rib){const draw=g((t-.98)/.092);width-=.032*draw;depth-=.022*draw;}
+  // Hang the knit body from the shoulders, with longer, lower-weight folds
+  // spreading across the side of the torso rather than a crease pattern decal.
+  const hangGain=casual.bodyFold;
+  hang=hang*hangGain+(.013+.009*hangGain)*ss((t-.32)/.24)*(1-.45*front)*cos(5*a+.84*sin(2.3*t+side*.8)+.35*seed);
  }
  let z=(depth+quilt+flare*((.52*relief+.62*canopy)*front+k*(.68*dart+.65*hang+.66*fan)))*cz
  let tailoredX=sx*(1+.036*g((t-.195)/.105)*side**2)
@@ -222,10 +234,11 @@ export function buildGarment(ctx){
   }
  }
  if(coat)buildCoatTrims(ctx,body,patch);
+ if(casual)addCasualTrims(ctx,body,patch,casual);
  s.arms.forEach((_,i)=>{
  let sign=i?1:-1,A=fitTrial?V(sign*fitForm.shoulderX,fitForm.shoulderY,fitForm.shoulderZ):V(sign*(.465+w*.8+extra*.6),.613,0);
- const {B,C,u,v,x,z,b,rot,roll}=armFrame(ctx,i,A),short=s.garment==='Shirt'&&!!s.sleeve;
- const field=foldField({u,v,x,z,b},i,s),patterns=new Map()
+ const {B,C,u,v,x,z,b,rot,roll}=armFrame(ctx,i,A),short=Boolean(casual?.sleeve)||s.garment==='Shirt'&&!!s.sleeve;
+ const field=foldField({u,v,x,z,b},i,casual?{...s,sleeve:+short}:s),patterns=new Map()
  const twistAxis=(base,t)=>base.applyAxisAngle(v,roll*t)
  if(showForm){
   let axis=twistAxis(x.clone().applyQuaternion(rot),1),perp=v.clone().cross(axis);
@@ -284,7 +297,8 @@ export function buildGarment(ctx){
    rad+=k*.022*g((t-.795)/.134)*cos(3*theta+4.8*t+.88*sign)
    rad+=.011*g((t-.849)/.043)
   }
-  p.addScaledVector(radial,rad+folds)
+  if(casual?.rib){rad+=.019*ss(t/.18)*sin(PI*t)-.011*ss((t-.74)/.14);}
+ p.addScaledVector(radial,rad+folds)
   let blend=ss(t/.202)
   if(blend<1){let st=socket(a).addScaledVector(u,l*.93);p.lerp(st,1-blend)}
   if(tailored){const cap=ss(t/.07)*(1-ss((t-.122)/.145));
@@ -306,8 +320,8 @@ export function buildGarment(ctx){
   }
   return p
  }
- let end=short?.400:.879
- const rows=moving?48:76,columns=moving?42:56;tagged(tube(rows,columns,(t,a)=>sleeve(t*end,a),0,false),'sleeve',i,{rows:rows+1,columns,end,material:{garment:s.garment,stiff:s.stiff,crease:s.crease,fit:s.fit,seed}})
+ let end=short?(casual?.sleeve??.400):.879
+ const rows=moving?48:76,columns=moving?42:56;tagged(tube(rows,columns,(t,a)=>sleeve(t*end,a),0,false),'sleeve',i,{rows:rows+1,columns,end,material:{garment:s.garment,stiff:s.stiff,crease:s.crease,fit:s.fit,seed,...(casual?{sleeve:+short}:{})}})
  stroke(points(moving?48:80,t=>socket(t*tau)),.0022,hemDetail)
  // Tapering traces sit on the compressed flanks of the actual folds.
  // In Line art they describe the direction of shorter folds without an all-over outline grid.
@@ -334,7 +348,7 @@ export function buildGarment(ctx){
    drawCrease('bend-lower',.575,-.073,.05,-.81,1.17,.0046,1)
   }
  }
- let rad=short?.139+w*.42+extra*.6:(coat?.19:puff?.122:.092)+w*.36
+ let rad=short?(casual?.wrist??.139)+w*.42+extra*(casual ? .24 : .6):(casual?.wrist??(coat?.19:puff?.122:.092))+w*.36
  function cuff(t,a){
  let d=short?u:v,axis=short?x:twistAxis(x.clone().applyQuaternion(rot),1)
  if(coat){
@@ -343,14 +357,17 @@ export function buildGarment(ctx){
   const q=C.clone().addScaledVector(d,(t-1)*.155).addScaledVector(edge,rad+.004*t+hang*(.018-.058*edge.y))
   q.y-=.055*hang;return q
  }
- return (short?A:C).clone().addScaledVector(d,short?.515+t*.045:(t-1)*.121).addScaledVector(axis,rad*sin(a)).addScaledVector(d.clone().cross(axis),rad*(short?1:.89)*cos(a))
+ const offset=short?(casual?1.284*casual.sleeve+casual.cuff*(.18+t):.515+t*.045):(t-1)*(casual?.cuff??.121);
+ const rib=casual?.rib ? .0026*(.5+.5*cos(18*a))**2 : 0, sink=casual&&short ? .006*t : 0;
+ const radius=rad+rib-sink;
+ return (short?A:C).clone().addScaledVector(d,offset).addScaledVector(axis,radius*sin(a)).addScaledVector(d.clone().cross(axis),radius*(short?1:.89)*cos(a))
  }
  // Ease gathered sleeve fabric into the narrower cuff opening.
  tagged(tube(moving?4:6,moving?42:56,(t,a)=>sleeve(end,a).lerp(cuff(0,a),t),0,false),'join',i)
  tagged(tube(4,48,cuff,puff?5:coat?0:3,!coat),'cuff',i)
  if(coat)tube(5,48,(t,a)=>cuff(1-t,a).lerp(C,.023).addScaledVector(v,-.01*t),5,false)
  for(let t of coat?[.97]:[.04,.96])tagged(stroke(points(48,u=>cuff(t,u*tau)),.0022,hemDetail),'cuff',i)
- if(!short&&!puff&&!coat){
+ if(!short&&!puff&&!coat&&!casual){
   let seamAngle=sign*1.1;
   tagged(stroke(points(10,t=>cuff(t,seamAngle)),.002,hemDetail),'cuff',i);
   let p=cuff(.48,seamAngle-.15*sign);tagged(mesh(new T.SphereGeometry(.008,10,6).translate(...p.toArray()),2,false),'cuff',i)

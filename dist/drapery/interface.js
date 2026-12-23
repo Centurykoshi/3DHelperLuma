@@ -1,4 +1,5 @@
 import {garmentIcon} from './garment-icons.js';
+import {colorControl,createLightingControls} from './studio-light-controls.js';
 const icons={
  Bottoms:'M6 3h12l1 18h-5l-2-11-2 11H5L6 3z M6 6h12 M12 6v4',
 
@@ -32,7 +33,7 @@ export function syncControls(s){
  panel?.querySelectorAll('[data-pose]').forEach(e=>e.setAttribute('aria-pressed',e.dataset.pose===name));
 }
 export function createUI(ctx){
- const {s,ui,update,presets,actions={}}=ctx, panel=document.getElementById('panel'),views=document.getElementById('views'),tools=document.getElementById('tools');const domain=s.domain||'Tops',hands=domain==='Hands',bottom=domain==='Bottoms',tr=n=>n
+ const {s,ui,update,renderOnly=update,presets,actions={}}=ctx, panel=document.getElementById('panel'),views=document.getElementById('views'),tools=document.getElementById('tools');const domain=s.domain||'Tops',hands=domain==='Hands',bottom=domain==='Bottoms',tr=n=>n
  const shirt=domain==='Tops'&&(!s.garment||s.garment==='Shirt');
  if(hands)fine=!!s.joints
  const scroll=lastDomain===domain?panel.scrollTop:0,focus=document.activeElement?.dataset.focus
@@ -63,15 +64,7 @@ export function createUI(ctx){
  function refresh(f){return ()=>{f();ui();update()}}
  function btn(el,n,f,selected,icon=null,onlyIcon=false){let b=E('button');b.type='button';b.dataset.focus=(el.closest('section')?.dataset.name||el.id||'')+':'+n;b.title=tr(n);if(icon)b.append(glyph(icon));if(!onlyIcon)b.append(tr(n));else b.setAttribute('aria-label',tr(n));if(selected!==null&&selected!==undefined)b.setAttribute('aria-pressed',!!selected);b.onclick=f;el.append(b);return b}
  function section(n,aside){box=E('section');box.dataset.name=n;let h=E('h2');h.append(glyph(n),tr(n));if(aside){let a=E('small');a.textContent=tr(aside);h.append(a)}box.append(h);panel.append(box)
-   if(n==='Pose'){
-    const picker=E('select','study-picker')
-    picker.setAttribute('aria-label','Video reference poses')
-    picker.add(new Option('Video reference poses…','',true,true))
-    picker.options[0].disabled=true
-    ctx.studies.forEach(({label},i)=>picker.add(new Option(label,i)))
-    picker.onchange=refresh(()=>{stopCam();cameraNote='';ctx.applyStudy(+picker.value)})
-    h.replaceWith(picker)
-   }
+
  }
  function row(names,active,set,kind='seg'){let el=E('div',kind);box.append(el);names.forEach((n,i)=>btn(el,n,refresh(()=>set(i,n)),typeof active==='function'?active(i,n):i===active));return el}
  function grouped(names,active,set,cols=3,pose=false){for(let i=0;i<names.length;i+=cols){
@@ -79,7 +72,7 @@ export function createUI(ctx){
  }}
  function title(t,spaced=false){let p=E('span','field-title'+(spaced?' spaced':''));p.textContent=tr(t);box.append(p)}
  function guide(t){const help=E('details','guide'),head=E('summary'),p=E('p');head.textContent='How to pose';p.textContent=tr(t);help.append(head,p);box.append(help)}
- function range(n,obj,key,min=0,max=100,ends=[],onInput,wide=false){let lab=E('label','range'+(ends.length?' paired':'')+(wide?' wide-label':'')),cap=E('span');cap.textContent=tr(n);lab.append(cap);const hint=v=>{let t=E('small');t.textContent=tr(v);lab.append(t)};if(ends[0])hint(ends[0]);let input=E('input');input.type='range';input.min=min;input.max=max;input.step=1;input.value=obj[key]??min;input.setAttribute('aria-label',tr(n));let pct=()=>{input.style.setProperty('--fill',(100*(input.value-min)/(max-min))+'%');if(ends.length)cap.dataset.amount=input.value};pct();input.refreshDraperyValue=()=>{input.value=obj[key]??min;pct()};lab.append(input);if(ends[1])hint(ends[1]);box.append(lab);if(shirt&&onInput===poseClear)input.dataset.poseDirect='';input.oninput=()=>{const value=+input.value;if(input.hasAttribute('data-pose-direct'))actions.interruptPose?.();obj[key]=value;input.value=value;pct();onInput?.();update()};return input}
+ function range(n,obj,key,min=0,max=100,ends=[],onInput,wide=false,render=update){let lab=E('label','range'+(ends.length?' paired':'')+(wide?' wide-label':'')),cap=E('span');cap.textContent=tr(n);lab.append(cap);const hint=v=>{let t=E('small');t.textContent=tr(v);lab.append(t)};if(ends[0])hint(ends[0]);let input=E('input');input.type='range';input.min=min;input.max=max;input.step=1;input.value=obj[key]??min;input.setAttribute('aria-label',tr(n));let pct=()=>{input.style.setProperty('--fill',(100*(input.value-min)/(max-min))+'%');if(ends.length)cap.dataset.amount=input.value};pct();input.refreshDraperyValue=()=>{input.value=obj[key]??min;pct()};lab.append(input);if(ends[1])hint(ends[1]);box.append(lab);if(shirt&&onInput===poseClear)input.dataset.poseDirect='';input.oninput=()=>{const value=+input.value;if(input.hasAttribute('data-pose-direct'))actions.interruptPose?.();obj[key]=value;input.value=value;pct();onInput?.();render()};return input}
  function wideButton(n,f,active){btn(box,n,f,active).classList.add('wide')}
  function applyPreset(n){if(hands||bottom){actions.setStudyPose(s,n);return}if(actions.setTopPose){actions.setTopPose(n);return}s.pose=n;s.topPoseFrame=n;s.arms=structuredClone(presets[n]);s.pronation=[0,0];s.twist=n==='Twist'?38:0;s.lean=0}
  const poseClear=()=>{if(bottom)s.legPose='';else s.pose='';syncControls(s)}
@@ -107,14 +100,18 @@ export function createUI(ctx){
  if(s.joints){guide(bottom?'Drag the knee to move the thigh, the ankle to move the shin, or the toes to tilt the foot. Select the ankle and drag the red arc to bend the knee or the green arc to swing the leg sideways. The seat stays at the same height.':'Drag a dot to pose, along an arc to turn one way, or along a ring to twist; they end where the joint does. The wrist moves the forearm, the elbow moves the upper arm. Dashed means behind the body')
  if(bottom){row(['Torso','R leg','L leg'],s.legSide+1,i=>s.legSide=i-1,'underline');if(s.legSide>=0){let legJoint=s.legPart??1;row(['Hip','Knee','Ankle'],legJoint,i=>s.legPart=i);if(legJoint===2){s.ankles??=[0,0];range('Flex',s.ankles,s.legSide,-45,45,[],poseClear)}else{range(legJoint===1?'Bend':'Raise front',s.legs[s.legSide],legJoint,legJoint===1?0:-45,legJoint===1?145:110,[],poseClear);if(legJoint===0)range('Swing',s.legSwing,s.legSide,-40,40,[],poseClear)}}else{range('Twist',s,'twist',-80,80,[],poseClear);range('Lean',s,'lean',-35,35,[],poseClear)}}
  else{row(['Torso','R arm','L arm'],s.side+1,i=>s.side=i-1,'underline');if(s.side<0){range('Twist',s,'twist',-80,80,[],poseClear);range('Lean',s,'lean',-35,35,[],poseClear)}else{row(['Shoulder','Elbow'],s.jointPart??0,i=>s.jointPart=i);let a=s.arms[s.side];if(!s.jointPart){range('Raise front',a,1,-60,90,[],poseClear,true);range('Raise side',a,0,0,170,[],poseClear,true);range('Inward turn',a,3,-110,110,[],poseClear,true)}else{range('Bend',a,2,0,145,[],poseClear,true);range('Pronation',s.pronation,s.side,-90,90,[],poseClear,true)}}}}
- section('Garment');let clothes=bottom?['Pleated skirt','Long skirt','Trousers']:['Shirt','Coat','Down jacket'];const cards=row(clothes,clothes.indexOf((bottom?s.bottom:s.garment)??clothes[0]),(_,n)=>actions.selectGarment(n),'wardrobe')
+ section('Garment');let clothes=bottom?['Pleated skirt','Long skirt','Trousers','Shorts']:['Shirt','Coat','Down jacket','T-shirt','Sweater','Hoodie','Cardigan'];const cards=row(clothes,clothes.indexOf((bottom?s.bottom:s.garment)??clothes[0]),(_,n)=>actions.selectGarment(n),'wardrobe')
  Array.from(cards.children).forEach((b,i)=>{b.setAttribute('aria-label',tr(clothes[i]));b.prepend(garmentIcon(bottom,i))})
- if(!bottom){title('Cut',true);const cut=row(['Men’s','Women’s'],s.cut??1,i=>s.cut=i);if(shirt){const note=tr('Changes shirt tailoring, not the form.');cut.title=note;cut.setAttribute('role','group');cut.setAttribute('aria-label',tr('Cut'));cut.setAttribute('aria-description',note)}
+ if(!bottom){if(['Shirt','Coat','Down jacket'].includes(s.garment??'Shirt')){title('Cut',true);const cut=row(['Men’s','Women’s'],s.cut??1,i=>s.cut=i);if(shirt){const note=tr('Changes shirt tailoring, not the form.');cut.title=note;cut.setAttribute('role','group');cut.setAttribute('aria-label',tr('Cut'));cut.setAttribute('aria-description',note)}}
  title('Fit',true);row(['Slim','Regular','Loose'],s.fit,i=>s.fit=i)
  if(s.garment==='Coat'){const belt=btn(box,'Belt',refresh(()=>s.belt=!s.belt),s.belt);belt.className='toggle belt'}
  if(s.garment==='Down jacket')range('Down fill',s,'loft',0,100,['Light','Plush'])
  if(shirt){title('Sleeves');row(['Long','Short'],s.sleeve,i=>s.sleeve=i);title('Unbutton (collar to hem)');row(['1','2','3','4','5','6','7'],i=>i<(s.open??2),i=>s.open=i+1===s.open?i:i+1,'grid')}}
  const divider=E('div','fabric-label');divider.textContent=tr('Fabric');box.append(divider)
+ const fabric=colorControl(box,'Fabric color',s.fabricColor,'#dcd2c4',value=>{s.fabricColor=value;resetFabric.disabled=false;renderOnly();});
+ const resetFabric=btn(box,'Restore default fabric color',()=>{s.fabricColor=null;fabric.paint(null);resetFabric.disabled=true;renderOnly();});
+ resetFabric.className='studio-fabric-reset';
+ resetFabric.disabled=!s.fabricColor;
  range('Stiffness',s,'stiff',0,100,['Soft','Crisp']);range('Creases',s,'crease',0,100,['Round','Sharp']);wideButton('Redrape',refresh(()=>s.seed+=1.75))
  if(shirt){
   const body=E('div','body-controls'),header=E('div','body-controls-header'),label=E('span','field-title'),options=E('div','seg');
@@ -130,20 +127,22 @@ export function createUI(ctx){
  }
  if(bottom){section('Wind');range('Speed',s,'wind',0,100,['Calm','Strong']);title('From');row(['Front','Left','Back','Right'],['Front','Left','Back','Right'].indexOf(s.windFrom||'Front'),(_,n)=>s.windFrom=n);let sw=btn(box,'Freeze',refresh(()=>s.windFreeze=!s.windFreeze),s.windFreeze??false);sw.className='toggle'}
  }
- section('Shading');row(['Default','Notan','Line art'],s.shade,i=>s.shade=i,'grid')
+ section('Shading');const shadeOrder=[2,0,1];row(['Line art','Shaded','Notan'],shadeOrder.indexOf(s.shade),i=>s.shade=shadeOrder[i],'grid')
  if(s.shade===2){title('Tones',true);row(['2 tones','3 tones'],(s.tones??3)-2,i=>s.tones=i+2);range('Line width',s,'line',0,100)}
  if(s.shade===1||s.shade===2)range(s.shade===2?'Line threshold':'Shadow threshold',s,s.shade===2?'lineThreshold':'threshold',0,100,s.shade===2?['More','Fewer']:['Less','More'])
- section('Lighting');const lights={'Rembrandt':[-38,42],Side:[85,10],Front:[0,8],Top:[-7,68],Under:[5,-45],Backlight:[160,28]};grouped(Object.keys(lights),s.lightName??'Top',n=>{s.lightName=n;[s.light,s.height]=lights[n]});range('Direction',s,'light',-180,180,[],()=>{s.lightName='';panel.querySelectorAll('[data-name="Lighting"] .grid button').forEach(b=>b.setAttribute('aria-pressed','false'))});range('Elevation',s,'height',-60,90,[],()=>{s.lightName='';panel.querySelectorAll('[data-name="Lighting"] .grid button').forEach(b=>b.setAttribute('aria-pressed','false'))})
+ section('Lighting');
+ createLightingControls({s,box,btn,ui,renderOnly,lightViewNormal:ctx.lightViewNormal,
+  range:(label,obj,key,min,max,ends)=>range(label,obj,key,min,max,ends,null,false,renderOnly)});
  if(ctx.reset)wideButton('Reset workspace',ctx.reset)
  const divide=()=>views.append(E('i'))
  if(!hands){btn(views,'Joints',refresh(()=>{s.joints=!s.joints;panel.dataset.tab=0}),s.joints,'Joints');divide();}
  btn(tools,'Pan',refresh(()=>s.panTool=!s.panTool),!!s.panTool,'Pan',true);
  if(!hands){btn(tools,'Save pose locally',ctx.savePose,null,'Save',true);btn(tools,'Restore saved pose',ctx.restorePose,null,'Open',true);}
  btn(tools,'Fit view',()=>{ctx.fitView();},null,'Fit',true).classList.add('phone-fit');
- ;(hands?['Palm','Back','Thumb','Pinky']:shirt?['Front','3/4','Back','Left','Right']:['Front','Back','Left','Right']).forEach(n=>{
+ ;(hands?['Palm','Back','Thumb','Pinky']:['Front','3/4','Back','Left','Right']).forEach(n=>{
   const view=btn(views,n,()=>ctx.setView(n),null);
   if(n==='3/4'){view.className='three-quarter';view.title=tr('Three-quarter view');view.setAttribute('aria-label',tr('Three-quarter view'))}
  });divide();btn(views,'Save PNG',ctx.savePNG,null,'Camera',true)
  selectTab(Number(panel.dataset.tab||0))
- panel.scrollTop=scroll;if(focus)Array.from(document.querySelectorAll('button[data-focus]')).find(e=>e.dataset.focus===focus)?.focus({preventScroll:true})
+ panel.scrollTop=scroll;if(focus)Array.from(document.querySelectorAll('[data-focus]')).find(e=>e.dataset.focus===focus)?.focus({preventScroll:true})
 }

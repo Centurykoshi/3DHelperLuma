@@ -73,7 +73,7 @@ export function poseHand(ctx,wp,mark,i){
  bake(ctx,hand,frames,v=>wp(v.x,v.y,v.z),0,!i)
 }
 
-export function poseLegs(ctx,rig,skirt){
+export function poseLegs(ctx,rig,garment){
  const {V,T}=ctx,frames=[]
  const frame=(origin,target,rotation,scale)=>({origin,target,rotation,scale})
  frames[0]=frame(V(0,.88,.018),V(0,rig.hipHeight,0),new T.Quaternion(),V(2.18,1.9,1.92))
@@ -83,9 +83,10 @@ export function poseLegs(ctx,rig,skirt){
   const along=(p,q)=>new T.Quaternion().setFromUnitVectors(V(0,-1,0),q.clone().sub(p).normalize())
   frames[base]=frame(V(.091*sign,.88,.01),hip,along(hip,knee),V(1.73,hip.distanceTo(knee)/.41,1.65))
   frames[base+1]=frame(V(.068*sign,.47,0),knee,along(knee,ankle),V(1.87,knee.distanceTo(ankle)/.389,1.85))
-  frames[base+2]=frame(V(.07*sign,.081,0),ankle,new T.Quaternion().setFromAxisAngle(V(1,0,0),rig.feet[i].pitch),V(1.94,1.21,1.68))
+  frames[base+2]=frame(V(.07*sign,.081,0),ankle,new T.Quaternion().setFromAxisAngle(V(0,1,0),rig.feet[i].yaw??0)
+   .multiply(new T.Quaternion().setFromAxisAngle(V(1,0,0),rig.feet[i].pitch)),V(1.94,1.21,1.68))
  }
- bake(ctx,legs,frames,v=>v,1,false,v=>v.y>.985||v.y<(skirt?.62:.17))
+ bake(ctx,legs,frames,v=>v,1,false,v=>v.y>.985||v.y<(garment==='Shorts'?.63:garment.endsWith('skirt')?.62:.136))
  // Close the open waist plane independently to keep its normals flat.
  const rim=[]
  for(let i=0;i<legs.pos.length;i+=3){
