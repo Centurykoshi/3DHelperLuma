@@ -47,20 +47,24 @@ export function prepareLighting(T,s,model,cam,defaultBg,defaultSun){
  const shadow=configured?lights.find(l=>l.source===shadowSource):lights[0];
  const ambient=configured?clamp(rig.ambient??.44,0,2):0;
  const exposure=configured?clamp((rig.exposure??100)/100,.1,2.5):1;
- const lightPower=lights.reduce((n,l)=>n+l.power,0);
- const bounce=configured?clamp((rig.bounce??0)/100,0,1)*Math.min(1,lightPower):0;
+ // Like Luma's hemisphere fill, the backdrop is independent of the direct lamps.
+ const bounce=configured?clamp((rig.bounce??0)/100,0,1):0;
  const bgLuma=.21*background[0]+.72*background[1]+.07*background[2];
  const bounceTint=bounce?background.map(x=>x-bgLuma):zero;
- const colorized=bounceTint.some(x=>Math.abs(x)>.005)||lights.some(l=>Math.max(...l.color)-Math.min(...l.color)>.005);
+ // Neutral fill otherwise disappears in Line art's darkest flat band when
+ // direct light is weak. Fade the lift out as direct light returns.
+ const directPower=lights.reduce((n,l)=>n+l.power,0);
+ const lineFill=s.shade===2?.22*bounce*bgLuma*(1-Math.min(1,directPower)):0;
+ const colorized=lineFill>0||bounceTint.some(x=>Math.abs(x)>.005)||lights.some(l=>Math.max(...l.color)-Math.min(...l.color)>.005);
  const radius=clamp(shadowSource?.manualKind==='Sun'?.72:shadowSource?.manualKind==='Direct'?4.4:rig?.shadowRadius??3,.65,12);
  // Ease into the established all-off base instead of jumping at #010101.
  const lightFloor=-.52*(1-Math.max(0,...lights.map(l=>l.value)));
- return {background,lights,key,shadow,up,ambient,exposure,bounce,bounceTint,bgLuma,colorized,radius,lightFloor};
+ return {background,lights,key,shadow,up,ambient,exposure,bounce,bounceTint,bgLuma,colorized,radius,lightFloor,lineFill};
 }
 
 const smooth=(a,b,x)=>{const t=clamp((x-a)/(b-a),0,1);return t*t*(3-2*t);};
 export function lightingAt(r,x,y,z,nx,ny,nz,shadow,out){
- const {lights,up,key,ambient,exposure,bounce,bounceTint,bgLuma}=r;
+ const {lights,up,key,ambient,exposure,bounce,bounceTint,bgLuma,lineFill}=r;
  const floor=.22+.78*Math.max(0,-(up.x*nx+up.y*ny+up.z*nz));
  let lum=r.lightFloor,red=0,green=0,blue=0;
  for(let i=0;i<lights.length;i++){
@@ -83,8 +87,8 @@ export function lightingAt(r,x,y,z,nx,ny,nz,shadow,out){
  }
  lum+=.21*ambient+.46*bounce*floor*bgLuma;
  out[0]=lum+(Math.sqrt(exposure)-1)*(Math.max(0,lum+.9)+.22);
- const t=.28*bounce*floor;
- out[1]=red+t*bounceTint[0];out[2]=green+t*bounceTint[1];out[3]=blue+t*bounceTint[2];
+ const t=.28*bounce*floor,fill=lineFill*floor;
+ out[1]=red+t*bounceTint[0]+fill;out[2]=green+t*bounceTint[1]+fill;out[3]=blue+t*bounceTint[2]+fill;
  return out;
 }
 
@@ -93,7 +97,7 @@ export function lightingUniforms(T){
   lightCones:{value:Array.from({length:MAX_LIGHTS},()=>new T.Vector4())},
   lightColors:{value:Array.from({length:MAX_LIGHTS},()=>new T.Vector4())},
   lightInner:{value:new Float32Array(MAX_LIGHTS)},lightCount:{value:0},lightKey:{value:-1},upView:{value:new T.Vector3()},
-  lightFloor:{value:0},ambient:{value:0},exposure:{value:1},bounce:{value:0},bgLuma:{value:0},bounceTint:{value:new T.Vector3()},
+  lightFloor:{value:0},lineFill:{value:0},ambient:{value:0},exposure:{value:1},bounce:{value:0},bgLuma:{value:0},bounceTint:{value:new T.Vector3()},
   fabricTint:{value:new T.Vector3(1,1,1)},shadowsOn:{value:0},shadowStep:{value:.0025}};
 }
 export function applyLightingUniforms(mats,lighting,s){
@@ -103,7 +107,7 @@ export function applyLightingUniforms(mats,lighting,s){
   const u=m.uniforms;
   u.mode.value=s.shade;u.cut.value=s.shade===1?s.threshold/100:.46;u.tones.value=s.tones;
   u.lightCount.value=lights.length;u.lightKey.value=key;u.upView.value.copy(up);
-  u.lightFloor.value=lighting.lightFloor;u.ambient.value=ambient;u.exposure.value=exposure;u.bounce.value=bounce;u.bgLuma.value=bgLuma;
+  u.lightFloor.value=lighting.lightFloor;u.lineFill.value=lighting.lineFill;u.ambient.value=ambient;u.exposure.value=exposure;u.bounce.value=bounce;u.bgLuma.value=bgLuma;
   u.bounceTint.value.set(...bounceTint);u.fabricTint.value.set(...(garmentRole(i,s.domain)?c:white));
   u.shadowsOn.value=shadow?1:0;u.shadowStep.value=(.65+.28*radius)/512;
   for(const [j,l] of lights.entries()){
@@ -116,7 +120,7 @@ export function applyLightingUniforms(mats,lighting,s){
 }
 export const lightingGLSL=`
  uniform vec4 lightVectors[${MAX_LIGHTS}],lightCones[${MAX_LIGHTS}],lightColors[${MAX_LIGHTS}];
- uniform float lightInner[${MAX_LIGHTS}],lightCount,lightKey,lightFloor,ambient,exposure,bounce,bgLuma;
+ uniform float lightInner[${MAX_LIGHTS}],lightCount,lightKey,lightFloor,lineFill,ambient,exposure,bounce,bgLuma;
  uniform vec3 upView,bounceTint,fabricTint;
  vec4 lightingAt(vec3 p,vec3 n,float shadow){
   float lum=lightFloor;vec3 tint=vec3(0.);
@@ -138,5 +142,5 @@ export const lightingGLSL=`
   }
   lum+=.21*ambient+.46*bounce*floorWeight*bgLuma;
   lum+=(sqrt(exposure)-1.)*(max(0.,lum+.9)+.22);
-  return vec4(tint+.28*bounce*floorWeight*bounceTint,lum);
+  return vec4(tint+.28*bounce*floorWeight*bounceTint+vec3(lineFill*floorWeight),lum);
  }`;

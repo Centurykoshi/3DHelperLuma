@@ -123,7 +123,7 @@ export function createLightingControls({s,box,btn,range,ui,renderOnly,lightViewN
  box.append(swatches);
  range('Bounce light',rig,'bounce',0,100,['None','Strong']);
  range('Exposure',rig,'exposure',10,250,['Darker','Brighter']);
- tip('Bounce reflects the background color onto the model when at least one light is on. Set Bounce to 0 for background color only.');
+ tip('Bounce adds soft fill tinted by the backdrop, even when the direct lights are off. Set Bounce to 0 to change only the background.');
 
  const savedLighting=heading('Saved lighting');
  createLibrary({box,btn,rig,redraw,grid});
