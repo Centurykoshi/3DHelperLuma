@@ -126,7 +126,7 @@ nav button{display:inline-flex;align-items:center;justify-content:center;gap:4px
 #panel{font:13px/1.4 Arial,Helvetica,sans-serif;scrollbar-gutter:auto;scroll-padding-top:60px}
 .work-tabs{position:sticky;top:0;z-index:5;display:grid;grid-template-columns:repeat(3,1fr);padding:9px 14px 0;gap:3px;border:0;border-radius:0;border-bottom:1px solid #e5e5e5;box-shadow:none;background:white}
 .work-tabs button{height:40px;border-radius:0;font-weight:500;font-size:13px;color:#656565;border-bottom:2px solid transparent}
-.work-tabs button[aria-pressed=true]{border-color:#191919;color:#141414;font-weight:600;background:white}
+.work-tabs button[aria-selected=true]{border-color:transparent;color:#141414;font-weight:600;background:white}
 #panel section{padding:20px 18px 24px}
 #panel section[hidden]{display:none}
 #panel h2{font-size:14px;gap:8px;line-height:20px;margin-bottom:16px}
@@ -191,7 +191,12 @@ nav button{display:inline-flex;align-items:center;justify-content:center;gap:4px
 #panel .workspace button[aria-pressed=true]{background:var(--accent);color:white}
 .work-tabs{position:relative;top:auto;gap:0;padding:3px 12px 0;border-bottom-color:var(--rule)}
 #panel .work-tabs button{font-size:12px;gap:5px}
-#panel .work-tabs button[aria-pressed=true]{border-color:var(--accent);color:var(--accent)}
+#panel .work-tabs button[aria-selected=true]{color:var(--accent)}
+/* A single marker follows the active page. Its movement never changes layout. */
+.work-tabs::after{content:"";position:absolute;pointer-events:none;left:12px;bottom:0;width:calc((100% - 24px)/3);height:2px;background:var(--accent);transform:translateX(calc(var(--tab-index,0)*100%))}
+@media(prefers-reduced-motion:no-preference){.work-tabs::after{transition:transform 150ms cubic-bezier(.2,.7,.25,1)}}
+#panel :is(button,select,input,summary):focus-visible{outline:2px solid #2776c9;outline-offset:1px}
+@media(forced-colors:active){.work-tabs::after{background:Highlight;forced-color-adjust:none}#panel :is(button,select,input,summary):focus-visible{outline-color:Highlight}}
 #panel .work-tabs svg{width:15px;height:15px}
 .seg{background:#f2f4f3}
 .seg button{color:#444;background:transparent;border:0}
@@ -219,6 +224,20 @@ nav button{display:inline-flex;align-items:center;justify-content:center;gap:4px
 .study-picker:focus-visible{outline:2px solid #40736b}
 @font-face{font-family:Geist;font-style:normal;font-weight:100 900;src:url('./geist.woff2') format('woff2');font-display:swap}
 :root,#panel{font-family:Geist,Arial,sans-serif}
+
+/* Studio shortcuts are in normal flow, not part of the sticky inspector. */
+#panel .studio-jump{padding:4px 18px;border-bottom:1px solid var(--rule)}
+#panel .studio-jump summary{padding:6px 2px;min-height:32px;cursor:pointer;color:var(--accent);font-weight:600}
+#panel .studio-jump-links{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;padding:3px 0 8px}
+#panel .studio-jump:not([open]) .studio-jump-links{display:none}
+#panel .studio-jump-links button{min-height:34px;padding:5px 4px}
+#panel .studio-jump-target:focus{outline:2px solid #2776c9;outline-offset:3px;border-radius:2px}
+@media(forced-colors:active){#panel .studio-jump-target:focus{outline-color:Highlight}}
+@media(max-width:720px){
+ #panel .studio-jump{padding-inline:16px}
+ #panel .studio-jump summary{padding-block:12px;min-height:44px}
+ #panel .studio-jump-links button{min-height:44px}
+}
 
 /* Studio lighting uses the same panel rhythm, palette and controls as Garment. */
 #panel .studio-subheading{margin:17px 0 7px;font-size:12px;line-height:1.25;font-weight:650;color:#263532}

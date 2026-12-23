@@ -104,7 +104,7 @@ export function createLightingControls({s,box,btn,range,ui,renderOnly,lightViewN
  toggle.dataset.focus='Lighting:toggle-source';
  if(rig.lights.length>1)btn(ops,'Remove',()=>{removeLight(rig,i);redraw();});
 
- heading('Environment');
+ const environment=heading('Environment');
  const bg=colorControl(box,'Background color',rig.background,'#f4f0ea',value=>{rig.background=value;renderOnly();});
  const swatches=element('div','studio-swatches');
  swatches.setAttribute('role','group');
@@ -125,8 +125,9 @@ export function createLightingControls({s,box,btn,range,ui,renderOnly,lightViewN
  range('Exposure',rig,'exposure',10,250,['Darker','Brighter']);
  tip('Bounce adds soft fill tinted by the background.');
 
- heading('Saved lighting');
+ const savedLighting=heading('Saved lighting');
  createLibrary({box,btn,rig,redraw,grid});
+ return {environment,savedLighting};
 }
 
 function createLibrary({box,btn,rig,redraw,grid}){

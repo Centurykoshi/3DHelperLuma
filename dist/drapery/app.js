@@ -59,6 +59,18 @@ function interruptPose(){
  if(!motion||!topMode())return;
  holdPose(s,painted);finishMotion();dirty=true;
 }
+function mirrorTopArm(){
+ const from=s.side;
+ if(!topMode()||!s.joints||(from!==0&&from!==1)||posePointers.size)return;
+ interruptPose();
+ finishMotion();
+ const to=1-from;
+ s.arms[to].splice(0,s.arms[to].length,...s.arms[from]);
+ s.pronation[to]=s.pronation[from];
+ s.pose='';
+ syncControls(s);
+ update();
+}
 function setTopPose(name){
  if(!Object.hasOwn(presets,name))return;
  cancelJointSettle();
@@ -256,7 +268,7 @@ function savePNG(){
  }catch{note('Could not make a PNG. Try resetting the view and exporting again.')}
 }
 function reset(){finishMotion();Object.assign(s,makeDefaults());fitView();ui();update();note('Workspace reset.')}
-const ctx={T,V,D,s,model,mesh,tube,profile,stroke,bone,rig,handles,mats,clamp,mix,camera,canvas,stage,ui,update,renderOnly,lightViewNormal:()=>camera.getWorldDirection(V()).negate().toArray(),fitView,setView,savePNG,savePose,restorePose,reset,syncControls:()=>syncControls(s),presets,getState:()=>s,getPaintState:()=>renderState,interruptPose,markPosePointer:beginPosePointer,cancelPosePointers:()=>{posePointers.clear();cancelJointSettle();dirty=true},get quality(){return quality},get followThrough(){return followThrough},get sag(){return .021*(1-s.stiff/125)},studies,applyStudy(index){finishMotion();loadStudy(s,studies[index],presets,ctx.actions,defaultView);dirty=true},actions:{setStudyPose,setTopPose,interruptPose,selectWorkspace,selectGarment}};
+const ctx={T,V,D,s,model,mesh,tube,profile,stroke,bone,rig,handles,mats,clamp,mix,camera,canvas,stage,ui,update,renderOnly,lightViewNormal:()=>camera.getWorldDirection(V()).negate().toArray(),fitView,setView,savePNG,savePose,restorePose,reset,syncControls:()=>syncControls(s),presets,getState:()=>s,getPaintState:()=>renderState,interruptPose,markPosePointer:beginPosePointer,cancelPosePointers:()=>{posePointers.clear();cancelJointSettle();dirty=true},get quality(){return quality},get followThrough(){return followThrough},get sag(){return .021*(1-s.stiff/125)},studies,applyStudy(index){finishMotion();loadStudy(s,studies[index],presets,ctx.actions,defaultView);dirty=true},actions:{setStudyPose,setTopPose,interruptPose,selectWorkspace,selectGarment,mirrorTopArm}};
 interaction=installInteractions(ctx);
 lightHandles=installLightHandles(ctx);
 document.addEventListener('pointerdown',e=>{if(e.target===canvas||e.target.matches?.('input[type=range]')){
