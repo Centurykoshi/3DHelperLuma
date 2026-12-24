@@ -177,7 +177,12 @@ function transfer(points,panels,state,weight,chains,stats){
     const bind=b=>(1-v)*((1-w)*D[b]+w*D[b+3])+v*((1-w)*D[b+step]+w*D[b+step+3])
     let dx=bind(i),dy=bind(i+1),dz=bind(i+2)
     const out=(a[k]-cx)*n[k]+(a[k+1]-cy)*n[k+1]+(a[k+2]-cz)*n[k+2]>=0?1:-1
-    const edge=smooth(Math.min(u,rows-u,p.wrapped?rows:h,p.wrapped?rows:cols-h)/1.5)
+    let edge=smooth(Math.min(u,rows-u,p.wrapped?rows:h,p.wrapped?rows:cols-h)/1.5)
+    // Keep the waist facing, pockets and turned hem attached to their trims.
+    if(kind==='leg'||kind==='skirt'){
+     const t=r/(R-1)
+     edge*=smooth((t-.092)/.135)*smooth((.956-t)/.09)
+    }
     const normal=n[k]*dx+n[k+1]*dy+n[k+2]*dz
     const slide=kind==='panel'?.36:.57
     const push=out*clamp(out*normal,-gap,limit)-slide*normal
@@ -197,6 +202,7 @@ function transfer(points,panels,state,weight,chains,stats){
       dx+=ax*f;dy+=ay*f;dz+=az*f;hits++
      }
     }
+    if(kind==='skirt'||kind==='leg')dy=Math.max(dy,-1.075-a[k+1])
     a[k]+=dx;a[k+1]+=dy;a[k+2]+=dz
     peak=Math.max(peak,dx*dx+dy*dy+dz*dz)
    }

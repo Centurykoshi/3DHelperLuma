@@ -73,17 +73,83 @@ function clearance(v,dir,segments){
  }
  return shift
 }
+// Waist measured on the posed lower mannequin. All garments and their facing
+// use the same curve so the waistband and cloth share a seam.
+function waistPoint(V,up,a,t=0){
+ const si=sin(a),co=cos(a)
+ return V((.321+.023*t)*si,up+.323-.065*t+.009*si*si-.011*co,
+  .022-.013*t+(.193+.017*t)*co+.009*si*si)
+}
+const softMax=(a,b,w)=>max(a,b)+max(0,w-abs(a-b))**2/(4*w)
+const ridge=x=>Math.exp(-x*x)
+// Radial sections from the waist to the floor. Support is sampled vertically
+// over tapered limbs so knee edits never eject a vertex across the skirt.
+function floorSkirt(V,s,rig,breeze){
+ const {legs,feet,hipHeight:up,pose}=rig
+ const floor=floorY+.003,side=pose==='Side sit',wide=pose==='W-sit'
+ const seed=(s.seed||0)*.39
+ const softness=(1.18-.005*(s.stiff??48))*(.56+.008*(s.crease??55))
+ const supports=[]
+ function support(p,q,r0,r1,reach){
+  const x=q.x-p.x,z=q.z-p.z,inv=1/max(.0001,x*x+z*z)
+  supports.push({p,x,z,inv,dy:q.y-p.y,r0,r1,reach})
+ }
+ legs.forEach(([h,k,a],i)=>{
+  support(h,k,.209,.164,1.26)
+  support(k,a,.168,.133,1.12)
+  support(a,a.clone().add(feet[i].toe),.137,.098,1.16)
+ })
+ const shift=(legs[0][1].x+legs[1][1].x)*.5
+ const depth=max(.76,...legs.map(l=>l[1].z))+.452
+ const width=wide?1.24:side?1.07:.914
+ return (t,a)=>{
+  const si=sin(a),co=cos(a),w=waistPoint(V,up,a)
+  const loose=smooth(t/.42),fall=smooth((t-.58)/.42)
+  const theta=a+.062*sin(3*a+seed+t*2.6)+.085*sin(a-.52)*t
+  const peak=ridge(2.2*sin(5.5*theta+.33*seed))
+  const fan=(.048*sin(7*theta+.8)+.026*cos(13*theta+seed)+.024*peak)*softness
+  const lip=.055*sin(5*a+seed)+.04*sin(9*a+.56)+.029*cos(14*a)
+  const u=max(0,t-.073)/.927*(.58+.42*t)
+  const spread=width+lip
+  const hemX=si*spread+shift*(.79+.32*co)
+  const hemZ=.24+co*(depth-.24+lip)+.028*sin(3*a)
+  const band=waistPoint(V,up,a,min(1,t/.073))
+  const p=V(mix(band.x,hemX,u),0,mix(band.z,hemZ,u))
+  const drift=breeze(t,a)
+  p.x+=si*loose*fan*.52+drift.x*.42
+  p.z+=co*loose*fan*.52+drift.z*.42
+  const reach=Math.hypot(p.x-w.x,p.z-w.z)
+  // A snug yoke rolls into the lap. Keep a soft hollow between the knees.
+  const front=smooth((co+.35)/1.35)
+  let y=floor+(w.y-.038-floor)*Math.exp(-max(0,reach-.019)*(5.9-2.35*front))
+  const hip=up+.143-.78*reach
+  y=softMax(y,hip,.082)
+  for(const o of supports){
+   const dx=p.x-o.p.x,dz=p.z-o.p.z
+   const v=clamp((dx*o.x+dz*o.z)*o.inv)
+   const r=mix(o.r0,o.r1,v),dist2=(dx-v*o.x)**2+(dz-v*o.z)**2
+   const surface=o.p.y+v*o.dy+r-.5*dist2/(r*o.reach**2)
+   y=softMax(y,surface,.082)
+  }
+  // Tension radiates from the two knees. Slack gathers into offset ridges
+  // along the floor, with a small turned edge instead of a flat disc.
+  const cross=t-.37-.13*si-.044*sin(4*a+seed)
+  const lap=front*(.055*ridge(cross/.056)+.028*ridge((cross-.124+.078*si)/.044))
+  const gathering=.034*ridge((t-.23-.071*cos(3*a+seed))/.047)*sin(4*a+.5)**2
+  const ripple=.056*peak+.017*(1+sin(7*theta-1.25))+.017*ridge((t-.76-.09*cos(4*a))/.065)
+  const tuck=.053*ridge((t-.86-.061*sin(6*a+seed))/.057)*(.55+.45*cos(5*a))
+  y+=softness*loose*(lap+gathering+ripple*(.4+.6*fall)+tuck)*(1-.72*smooth((t-.89)/.11))
+  const hemLift=.022*peak**2+.009*max(0,sin(7*a+seed))**2
+  y=mix(y,floor+hemLift,smooth((t-.82)/.18))
+  p.y=mix(band.y,y,smooth((t-.073)/.115))
+  return p
+ }
+}
 export function skirtSurface(V,s,rig,breeze=()=>V()){
  const {pose,legs,hipHeight:up}=rig,pleat=s.bottom==='Pleated skirt'
  const floorPose=['W-sit','Seiza','Side sit'].includes(pose)
- const ground=floorPose&&!pleat, floor=floorY+(ground?.0025:.018), stiff=(s.stiff??48)/100,crease=(s.crease??55)/100,seed=(s.seed??0)*.67
- // Gravity holds the fabric above the upper surface of each splayed shin
- // and instep. The smooth parabolic shoulder extends a little beyond skin
- // so the side panel returns to the floor instead of pinching at the calf.
- const rails=ground?legs.flatMap(([,k,a],i)=>{
-  const toe=a.clone().add(rig.feet[i].toe);
-  return [[k,a,.172,.126,.184,.148],[a,toe,.124,.099,.138,.111]];
- }):[]
+ const floor=floorY+.018, stiff=(s.stiff??48)/100,crease=(s.crease??55)/100,seed=(s.seed??0)*.67
+ if(floorPose&&!pleat)return floorSkirt(V,s,rig,breeze)
  // On a freely hanging skirt the outer blade folds back over its return. Ease
  // out before either raised thigh loads the existing lap/contact surface.
  const free=pleat&&pose==='Stand'?smooth((min(...legs.map(([h,k])=>h.y-k.y))-.58)/.12)*
@@ -117,28 +183,23 @@ export function skirtSurface(V,s,rig,breeze=()=>V()){
   const knee=legs[0][1].clone().lerp(legs[1][1],blend)
   const ankle=legs[0][2].clone().lerp(legs[1][2],blend)
   const reach=smooth((knee.z-.10)/.57)
-  const hipZ=0,shift=(legs[0][1].x+legs[1][1].x)*.5
+  const shift=(legs[0][1].x+legs[1][1].x)*.5
   const kneeWidth=max(.454,abs(legs[0][1].x-shift)+.166,abs(legs[1][1].x-shift)+.166)
-  const waist=V(.412*si,up+.312,.246*co+hipZ)
-  const yLap=knee.y+.16
+  const waist=waistPoint(V,up,a)
+  // Only the front rides over raised knees. The back hangs from the pelvis.
+  const crouch=smooth((knee.y-up+.055)/.29)
+  const unloaded=crouch*(1-smooth((co-.08)/.61))
+  const yLap=knee.y+.16-.28*unloaded
   const lap=V(shift*(.45+.55*fore)+kneeWidth*si,
    mix(yLap-.07,yLap+.012,fore)-aft*reach*.22,
    .32*co+fore*reach*(knee.z-.113))
   const soleHem=Math.min(...rig.feet.map(f=>f.sole))
-  const pool=floorPose&&!pleat?smooth((.57-(up-floor))/.33):0
   const flare=pleat?.105:mix(.12,.23,1-stiff)
-  const zHem=co*(.36+flare*.37)+fore*reach*(max(knee.z,ankle.z)-.14)+pool*.17*co
-  const ext=pool*(.185+.062*sin(3*a+seed))
-  let hemX=shift*(floorPose?.86:.55)+(kneeWidth+flare+ext)*si
-  if(rails.length&&pose==='W-sit'){
-   const i=si<0?0:1,f=rig.feet[i],ank=legs[i][2]
-   const outer=abs(ank.x+f.toe.x)+.15
-   hemX+=si*smooth(abs(si))*max(0,outer-kneeWidth-flare-ext)
-  }
-  const hemY=pleat ? max(floor+.07,knee.y+(reach?.040:-.035)-reach*fore*.09) :
-   floorPose ? floor+.012*fore+.015*((1+cos(4*a+seed))*.5)**2 :
+  const zHem=co*(.36+flare*.37)+fore*reach*(max(knee.z,ankle.z)-.14)
+  const hemX=shift*(floorPose?.86:.55)+(kneeWidth+flare-.161*unloaded)*si
+  const hemY=pleat ? max(floor+.07,knee.y+(reach?.040:-.035)-reach*fore*.09-.423*unloaded) :
    max(floor+.020,min(up-.66,soleHem+.165+aft*(reach?.012:.065)))
-  const hem=V(hemX,hemY,zHem)
+  const hem=V(hemX,hemY,zHem+.125*unloaded*aft)
   // A round Bézier bend wraps the knee/lap, rather than a kink halfway down.
   const hinge=mix(.46,.68,pleat?.68:reach*.85)
   const lerp1=(p,q,u)=>p.clone().lerp(q,u)
@@ -156,27 +217,42 @@ export function skirtSurface(V,s,rig,breeze=()=>V()){
   const waves=.66*sin(8*a+.52*sin(PI*t)+seed+fanning*.9*si)+.27*sin(13*a-1.65*t+seed*.71)+.07*sin(17*a+3*t)
   const keepLap=1-.52*fore*reach*(1-fanning)
   const loose=(.4+.72*crease)*(1.16-.42*stiff)
-  const fold=release*loose*keepLap*(pleat?(free?mix(.037*pleats,.043*blade,free):.037*pleats):(.05+.035*pool*fanning)*waves)
+  const fold=release*loose*keepLap*(pleat?(free?mix(.037*pleats,.043*blade,free):.037*pleats):(.085+.032*fanning)*waves+.025*sin(11*a+1.8*t+seed))
   p.add(V(si*fold,.013*crease*sin(5*a+seed)*sin(PI*t),co*fold))
+  // The first rows stay inside the band and turn out over the hip.
+  const yoke=smooth((t-.035)/.18)
+  const band=waistPoint(V,up,a,min(1,t/.065))
+  p=band.lerp(p,yoke)
+  // Raised knees carry radial creases over the lap. In a seated pose
+  // the material normal turns upward, so radial offsets alone disappear.
+  if(reach>.05){
+   const sag=smooth((t-.07)/.33)*smooth((hinge+.19-t)/.32)*reach*fore
+   const tuck=ridge((t-.34-.16*abs(si)-.028*sin(4*a))/.051)
+   const lapFold=pleat?.042*pleats:.061*waves+.043*tuck
+   p.y+=sag*loose*(.029+lapFold)
+  }
   p.add(breeze(t,a).multiplyScalar(pleat?.54:.84))
   const dir=outward(V(),V,si,co)
-  if(t>.10)clearance(p,dir,segments)
-  for(const [a,b,h0,h1,w0,w1] of rails){
-   const dx=b.x-a.x,dz=b.z-a.z,rx=p.x-a.x,rz=p.z-a.z
-   const u=clamp((dx*rx+dz*rz)/max(.0001,dx*dx+dz*dz))
-   const ex=rx-u*dx,ez=rz-u*dz,h=mix(h0,h1,u),w=mix(w0,w1,u)
-   const y=mix(a.y,b.y,u)+h-.5*h*(ex*ex+ez*ez)/(w*w)
-   const seam=max(0,.032-abs(y-p.y))
-   p.y=max(y,p.y)+seam*seam/.128
+  if(t>.10){
+   // Project onto a rounded lap before the hanging panel clears the knee.
+   if(reach>.1&&t<hinge+.09&&fore>.01){
+    for(const [h,k,ab,den,r0,r1] of segments.slice(0,2)){
+     const dx=p.x-h.x,dz=p.z-h.z,v=clamp((dx*ab.x+dz*ab.z)/max(.001,ab.x**2+ab.z**2))
+     const r=mix(r0,r1,v),d2=(dx-v*ab.x)**2+(dz-v*ab.z)**2
+     const support=h.y+ab.y*v+r-.5*d2/r
+     p.y=mix(p.y,softMax(p.y,support,.045),smooth((hinge+.09-t)/.16)*reach)
+    }
+   }
+   const before=p.clone(),shift=clearance(p,dir,segments)
+   if(shift>.065)p.lerp(before,1-.065/shift)
   }
   // Compression turns downward slack outwards before the hem reaches the
   // floor, and a soft unilateral contact replaces the old flat clipped rims.
-  const y=p.y-floor,margin=.044+.035*pool
-  if(ground&&y<0){p.y=floor;p.addScaledVector(dir,-y*.72)}
-  else if(!ground&&y<margin){
+  const y=p.y-floor,margin=.044
+  if(y<margin){
    const settled=y>=0 ? (y*y/margin+margin)*.5 : margin*.5*Math.exp(-((y/margin)**2))
    p.y=floor+settled
-   p.addScaledVector(dir,(settled-y)*(.52+.45*pool))
+   p.addScaledVector(dir,(settled-y)*.52)
   }
   return p
  }
@@ -289,15 +365,17 @@ export function pantSurface(V,s,rig,i,breeze=()=>V()){
   const width=(short?.203:.204)-.052*t+.014*expAt(t,.50,.095)-.028*cuff
   const depth=width*(.91+.06*sin(PI*t))-.017*cuff
   const knee=expAt(t,.51,.095),ankle=short?0:expAt(t,.87,.11)
-  const fold=(.44+.56*crease)*(1.18-.53*stiff)*
-   (.008*sin(3*a+seed+2*t)+.023*knee*sin(69*t+2.7*co+seed)+.017*ankle*sin(81*t+3*co+seed))
+  const bend=smooth((s.legs[i][1]-14)/95)
+  const pinch=(.017*expAt(t,.215+.063*si*sign,.034)-.009*expAt(t,.26+.063*si*sign,.023))*bend*max(0,co)
+  const fold=pinch+(.44+.56*crease)*(1.18-.53*stiff)*
+   (.008*sin(3*a+seed+2*t)+.019*knee*sin(49*t+2.7*co+seed)*(.65-.35*co)+.014*ankle*sin(56*t+3*co+seed))
   const leg=cen.addScaledVector(xx,si*(width+fold)).addScaledVector(zz,co*(depth+fold))
   // Both legs are cut from one waist pattern. Until the crotch the inner
   // contour stays at centre, avoiding two intersecting pipes at the hips.
-  const start=V(sign*.412*max(0,sign*si),up+.313,.247*co)
-  const top=V(sign*.443*max(0,sign*si),up+.145,.271*co)
+  const top=V(sign*.412*max(0,sign*si),up+.137,.242*co)
   const attach=smooth(t/.275)
-  const v=start.lerp(top,smooth(t/.10)).lerp(leg,attach)
+  const seam=waistPoint(V,up,a,min(1,t/.048));seam.x=sign*max(0,sign*seam.x)
+  const v=seam.lerp(top,smooth((t-.046)/.079)).lerp(leg,smooth((t-.045)/.23))
   if(panel&&u>.19)v.lerp(panel(u,a),smooth((u-.19)/.15))
   v.add(breeze(t,a).multiplyScalar(.20*attach))
   const floor=floorY+.019
@@ -312,11 +390,16 @@ export function buildBottomClothing(c,rig,breeze){
  const skirt=s.bottom!=='Trousers'&&!short,pleat=s.bottom==='Pleated skirt'
  const path=skirt?skirtSurface(V,s,rig,breeze):null
  const ring=(fn,u,n)=>Array.from({length:n+1},(_,i)=>fn(u,turn*i/n))
- const waistband=(t,a)=>V((.414+.006*sin(PI*t))*sin(a),up+.317-t*.048,(.248+.007*sin(PI*t))*cos(a))
- tube(5,72,waistband,skirt?0:5,false)
+ const waistband=(t,a)=>{
+  const v=waistPoint(V,up,a,t),pad=.005+.004*sin(PI*t)
+  return v.add(V(pad*sin(a),.003,pad*cos(a)))
+ }
+ tube(6,112,waistband,0,false)
+ tube(3,112,(t,a)=>waistband(0,a).add(V(-.033*t*sin(a),-.009*t,-.032*t*cos(a))),0,false)
+ stroke(ring(waistband,1,112),.0025,2)
  if(skirt){
   tube(51,112,path,0,false)
-  stroke(ring(path,1,112),.0018,0)
+  stroke(ring(path,1,112),.003,0)
   // One or two broken tension lines, restricted to the lap, clarify rather
   // than overdraw the modeled folds in line art.
   if(!pleat&&s.shade===2&&(s.line??0)>12&&pose!=='Stand'){
@@ -328,10 +411,28 @@ export function buildBottomClothing(c,rig,breeze){
    }
   }
  }else{
+  // Loops follow the curved waist facing even during a leg edit.
+  for(const a of [-2.56,-1.42,-.54,.54,1.42,2.56]){
+   tube(5,12,(t,b)=>{
+    const angle=a+.052*sin(b),pad=.009+.005*cos(b)+.005*sin(PI*t)
+    return waistband(t,angle).add(V(pad*sin(angle),0,pad*cos(angle)))
+   },0,true)
+  }
+  const button=waistband(.5,0)
+  tube(4,20,(t,a)=>button.clone().add(V(.017*sin(a),.017*cos(a),.011*t)),2,true)
   for(let i=0;i<2;i++){
    const surface=pantSurface(V,s,rig,i,breeze),sign=i?1:-1
    tube(!short&&(pose==='Stand'||pose==='Squat')?64:44,52,surface,0,false)
    stroke(ring(surface,1,60),short?.004:.0023,0)
+   if(i===1)stroke(Array.from({length:20},(_,j)=>{
+    const t=j/19
+    return surface((.046+.137*t)/(short?.447:.953),.105*(1-t**4)).add(V(0,.002,.004))
+   }),.0018,2)
+   // Bound turn-up.
+   tube(4,52,(t,a)=>{
+    const h=1-(short?.059:.03)*(1-t),v=surface(h,a)
+    return v.addScaledVector(v.clone().sub(surface(h,a+PI)).normalize(),.003+.003*sin(PI*t))
+   },0,false)
    const a=1.12*sign
    stroke(Array.from({length:17},(_,j)=>{
     const u=j/16,aa=a+sign*.54*u
@@ -349,6 +450,8 @@ export function buildBottomClothing(c,rig,breeze){
  const stageX=pooled?(legs[0][1].x+legs[1][1].x)*.43:0, room=pooled?1.23:1
  const radius=Math.max(.78,...legs.flat().map(p=>abs(p.x-stageX)+.25))
  const rear=Math.max(.58,...legs.flat().map(p=>-p.z+.24)),front=Math.max(.72,...legs.flat().map(p=>p.z+.33))
- const object=tube(2,72,(t,a)=>V(stageX+room*radius*sin(a),floorY-.024*t,room*(front+rear)*.5*cos(a)+(front-rear)*.5),6)
+ const rx=pooled?max(room*radius,pose==='W-sit'?1.39:1.25):radius
+ const rz=pooled?max(1.21,room*(front+rear)*.5):(front+rear)*.5
+ const object=tube(2,72,(t,a)=>V(stageX+rx*sin(a),floorY-.024*t,rz*cos(a)+(pooled?.24:(front-rear)*.5)),6)
  if(object?.userData)object.userData.outline=false
 }
