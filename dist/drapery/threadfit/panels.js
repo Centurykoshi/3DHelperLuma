@@ -1,3 +1,5 @@
+import {restingShape} from './rest.js'
+import {cutPatterns} from './pattern.js'
 
 const clamp=(x,a,b)=>Math.min(b,Math.max(a,x))
 const smooth=x=>{x=clamp(x,0,1);return x*x*(3-2*x)}
@@ -30,116 +32,17 @@ function sample(p,r,j){
  const col=Math.round(j*(p.C-1)/p.cols)
  return 3*(row*p.C+col)
 }
-const len=(a,i,j)=>Math.hypot(a[i]-a[j],a[i+1]-a[j+1],a[i+2]-a[j+2])
-// Luma-specific moving reference, analogous to ThreadFit's authored pose tracks.
-// Material coordinates stay fixed during a drag. Shoulder loading shifts the
-// diagonal from the armscye towards the placket. Ease collects below the chest.
-function reference(p,s){
- if(s.domain!=='Tops'||s.garment==='Down jacket')return
- const {R,C,g,kind}=p,a=g.attributes.position.array
- const side=kind==='sleeve'?p.index%2:Math.floor(p.index/2)%2
- const [raise,front,bend,turn]=s.arms[side],sign=side?1:-1
- const pull=smooth((front-2)/74),lift=smooth((raise-15)/112),flex=smooth((bend-10)/97)
- const load=Math.min(1,pull+lift+.26*flex)
- const coat=s.garment==='Coat'
- const thick=({gauze:.78,silk:.82,linen:1.12,denim:1.31,winter:1.5,quilt:1.55,comforter:1.7})[s.threadMaterial]||1
- const width=thick*(1.17-.0034*s.crease)*(coat?1.24:1)
- const gain=(.52+.008*s.crease)*(1.17-.004*s.stiff)*(.79+.21*s.fit)/(Math.sqrt(thick))
- // A rolled crest with a short return on the compressed side.
- function roll(x,w){
-  x/=w*width
-  if(x < -3||x>3.6)return 0
-  return Math.exp(-x*x)-.51*Math.exp(-1.85*(x-1.19)**2)
- }
- if(kind==='panel'){
-  const back=p.index%2===1
-  for(let j=1;j<C-1;j++){
-   const h=back?1-j/(C-1):j/(C-1),d=1-h
-   const edge=smooth(h/.21)*smooth(d/.16)
-   const start=.414-.093*lift+.018*sign-.022*pull
-   const bias=Math.sin(.83*(s.seed||0)+sign*.98)
-   const sling=start+(.119+.168*load)*d+(.087+.19*load)*h*d+.026*bias*d
-   const split=start+.073+.038*bias+(.18+.19*load)*d-.09*h*d
-   const fade=smooth((h-.09+.09*bias)/(.62+.15*sign))
-   const column=.38+.065*sign
-   for(let r=Math.ceil(R*.25);r<R-1;r++){
-    const t=r/(R-1),k=3*(r*C+j)
-    const tension=(.018+.037*load)*(.29+.71*fade)*roll(t-sling,.028+.022*d)
-      +(.014+.018*load)*(.55-.23*bias)*roll(split-t,.024+.012*h)
-      +.024*load*smooth((h-.23)/.58)*roll(t-start+.083-.15*d,.027)
-    const ease=.026*roll(h-column-.45*(t-.69)-.065*load,.082)+.017*roll(.72-.35*(t-.69)-h,.068)
-    const waist=.022*roll(t-.66+.15*h-.035*sign-.06*lift,.036)*smooth(h/.72)
-    const hang=smooth((t-.51)/.24)*(1-.64*load)
-    const amp=gain*edge*smooth((t-.25)/.13)*smooth((1-t)/.085)*(back?.8:1)
-    const height=amp*(tension+(coat?0:ease*hang+waist*(1-.74*load)))
-    const travel=Math.max(-.006,height)
-    a[k]+=sign*travel*h;a[k+2]+=(back?-1:1)*travel*(1-h*h)
-   }
-  }
- }else if(kind==='sleeve'&&!(s.garment==='Shirt'&&s.sleeve)&&s.garment!=='T-shirt'){
-  const yaw=turn*Math.PI/180
-  for(let r=1;r<R-1;r++){
-   const t=r/(R-1)
-   if(t<.27||t>.97)continue
-   let x=0,y=0,z=0
-   for(let j=0;j<C;j++){const k=3*(r*C+j);x+=a[k]/C;y+=a[k+1]/C;z+=a[k+2]/C}
-   for(let j=0;j<C;j++){
-    const k=3*(r*C+j),angle=sign*j*2*Math.PI/C-yaw
-    const inside=smooth((Math.cos(angle)+.72)/1.55),skew=Math.sin(angle+.28)
-    const bunch=flex*(.19+.81*inside)
-    const elbow=.031*roll(t-.46-.085*skew,.039)+.034*roll(.746-.077*skew-t,.042)
-    const lower=(1-.82*load)*.025*roll(t-.84-.051*Math.sin(angle+.5),.034)
-    const flank=.025*flex*roll(t-.574+.119*Math.cos(angle+.6),.033)*(.42+.58*inside)
-    const dx=a[k]-x,dy=a[k+1]-y,dz=a[k+2]-z
-    const f=gain*(bunch*elbow+lower+flank)*smooth((.97-t)/.115)/Math.max(.09,Math.hypot(dx,dy,dz))
-    a[k]+=dx*f;a[k+1]+=dy*f;a[k+2]+=dz*f
-   }
-  }
- }
-}
-function stage(panels){
- let n=0,t=0
- for(const p of panels){
-  p.start=n;n+=(p.rows+1)*(p.cols+1);t+=2*p.rows*p.cols
- }
- const input=new Float32Array(9*n),tri=new Int32Array(3*t)
- const seams=[],rim=new Int32Array(n*4),offsets=new Float32Array(3*n)
- let f=0
- for(const p of panels){
-  const {rows,cols,start}=p,a=p.g.attributes.position.array
-  // Preserve the metric rest spacing of the garment, independently of camera zoom.
-  const X=new Float32Array(cols+1),Y=new Float32Array(rows+1)
-  for(let r=0;r<=rows;r++)for(let j=0;j<=cols;j++){
-   const k=sample(p,r,j)
-   if(j)X[j]+=len(a,k,sample(p,r,j-1))*.48/(rows+1)
-   if(r)Y[r]+=len(a,k,sample(p,r-1,j))*.48/(cols+1)
-  }
-  for(const axis of [X,Y])for(let i=1;i<axis.length;i++)axis[i]=axis[i-1]+Math.max(.002,axis[i])
-  for(let r=0;r<=rows;r++)for(let j=0;j<=cols;j++){
-   const k=sample(p,r,j),i=start+r*(cols+1)+j,h=9*i
-   input[h]=a[k]*.48;input[h+1]=-a[k+2]*.48;input[h+2]=1.4+a[k+1]*.48
-   // Tailoring ease is extra material length available for buckling.
-   input[h+3]=X[j];input[h+4]=Y[r]*(p.kind==='sleeve'?1.045:p.kind==='leg'?1.025:1.012)
-   // Leave the interior mobile. Only actual joining edges follow the skeleton rigidly.
-   if(!r||r===rows||(!p.wrapped&&(!j||j===cols)))input[h+8]=1
-   const left=j?i-1:p.wrapped?i+cols:i,right=j<cols?i+1:p.wrapped?i-cols:i
-   if(p.wrapped&&j===0&&r>0&&r<rows)seams.push(3*i,3*(i+cols))
-   rim.set([left*3,right*3,(r?i-cols-1:i)*3,(r<rows?i+cols+1:i)*3],4*i)
-   if(j<cols&&r<rows){
-    const b=i+cols+1
-    tri.set([i,i+1,b,b,i+1,b+1],f);f+=6
-   }
-  }
- }
- return {seams,rim,n,offsets,input,tri}
-}
 // Flow.cpp reconstruct: smooth control displacements in material space, then
 // bind all three components to the dense posed mesh. Keep the guide immutable.
 function capsule(a,b,r,t){
  const x=b.x-a.x,y=b.y-a.y,z=b.z-a.z
  return {a,x,y,z,r,t,inv:1/Math.max(1e-8,x*x+y*y+z*z)}
 }
-function transfer(points,panels,state,weight,chains,stats){
+function cubic(a,b,c,d,t){
+ const x=(c-a)*.5,y=(d-b)*.5
+ return b+t*(x+t*(3*(c-b)-2*x-y+t*(2*(b-c)+x+y)))
+}
+function transfer(points,panels,state,weight,chains,stats,holds){
  const D=state.offsets
  const arms=panels.some(p=>p.kind==='sleeve')
  const obstacles=chains.flatMap(([a,b,c])=>arms?
@@ -149,9 +52,9 @@ function transfer(points,panels,state,weight,chains,stats){
  for(const p of panels){
   const {rows,cols,start,g,C,R,kind,from}=p
   const a=g.attributes.position.array,n=g.attributes.normal.array
-  const limit=kind==='skirt'?.078:kind==='sleeve'?.054:kind==='leg'?.032:.037
-  const motionGain=weight*(kind==='sleeve'?.56:kind==='leg'?.52:kind==='skirt'?.8:1)
-  const vertical=kind==='leg'?.19:.06
+  const limit=kind==='skirt'?.118:kind==='sleeve'?.071:kind==='leg'?.047:.058
+  const motionGain=weight*(kind==='sleeve'?.76:kind==='leg'?.69:kind==='skirt'?.92:1)
+  const vertical=kind==='leg'?.16:.047
   const gap=kind==='panel'?.009:kind==='skirt'?.028:.024
   const step=(cols+1)*3
   for(let r=0;r<=rows;r++)for(let j=0;j<=cols;j++){
@@ -163,18 +66,42 @@ function transfer(points,panels,state,weight,chains,stats){
    const gain=motionGain/Math.sqrt(1+(d/limit)**2)
    for(let q=0;q<3;q++)D[i+q]=gain*((.8-2*vertical)*points[i+q]+.1*(points[l+q]+points[h+q])+vertical*(points[b+q]+points[t+q]))
   }
+  // A small grab kernel gives immediate feedback between worker ticks.
+  // Constrain a neighbourhood in chart space, keeping the seam continuous.
+  for(const hold of holds){
+   const q=hold.i-start
+   if(q<0||q>=(rows+1)*(cols+1))continue
+   const row=Math.floor(q/(cols+1)),col=q%(cols+1)
+   for(let r=1;r<rows;r++)for(let j=0;j<=cols;j++){
+    const dx=Math.abs(j-col),h=p.wrapped?Math.min(dx,cols-dx):dx
+    const fall=(hold.fade??1)*Math.exp(-.34*h*h-.23*(r-row)**2)
+    if(fall<.002)continue
+    const b=(start+r*(cols+1)+j)*3
+    D[b]+=fall*(hold.x-D[b]);D[b+1]+=fall*(hold.y-D[b+1]);D[b+2]+=fall*(hold.z-D[b+2])
+   }
+  }
   for(let r=1;r<R-1;r++){
    const u=(r/(R-1)-from)/(1-from)*rows
    if(u<=0)continue
    const y=Math.floor(u),v=u-y
+   // Reconstruct a continuous tangent over the solver rows. Linear binding
+   // alone creates a lighting discontinuity at every control row.
+   const row=p.row??=new Float32Array(step)
+   const first=start*3+y*step
+   for(let q=0;q<step;q++){
+    const i=first+q,b=D[i],c=D[i+step]
+    const left=y?D[i-step]:b,right=y+1<rows?D[i+2*step]:c
+    row[q]=cubic(left,b,c,right,v)
+   }
    let cx=0,cy=0,cz=0
    if(p.wrapped)for(let j=0;j<C;j++){
     const k=3*(r*C+j);cx+=a[k]/C;cy+=a[k+1]/C;cz+=a[k+2]/C
    }
    for(let j=p.wrapped?0:1;j<(p.wrapped?C:C-1);j++){
     const h=j/(C-1)*cols,x=Math.min(cols-1,Math.floor(h)),w=h-x,k=3*(r*C+j)
-    const i=(start+y*(cols+1)+x)*3
-    const bind=b=>(1-v)*((1-w)*D[b]+w*D[b+3])+v*((1-w)*D[b+step]+w*D[b+step+3])
+    const i=x*3
+    const before=x?-3:p.wrapped?step-6:0,after=x+1<cols?6:p.wrapped?6-step+3:3
+    const bind=b=>cubic(row[b+before],row[b],row[b+3],row[b+after],w)
     let dx=bind(i),dy=bind(i+1),dz=bind(i+2)
     const out=(a[k]-cx)*n[k]+(a[k+1]-cy)*n[k+1]+(a[k+2]-cz)*n[k+2]>=0?1:-1
     let edge=smooth(Math.min(u,rows-u,p.wrapped?rows:h,p.wrapped?rows:cols-h)/1.5)
@@ -184,8 +111,8 @@ function transfer(points,panels,state,weight,chains,stats){
      edge*=smooth((t-.092)/.135)*smooth((.956-t)/.09)
     }
     const normal=n[k]*dx+n[k+1]*dy+n[k+2]*dz
-    const slide=kind==='panel'?.36:.57
-    const push=out*clamp(out*normal,-gap,limit)-slide*normal
+    const slide=holds.length?.82:kind==='panel'?.55:.69
+    const push=out*clamp(out*normal,-gap,holds.length?.32:limit)-slide*normal
     dx=edge*(slide*dx+n[k]*push);dy=edge*(slide*dy+n[k+1]*push);dz=edge*(slide*dz+n[k+2]*push)
     // Tapered moving body contacts. Preserve pre-existing fit where the guide
     // itself is closer than the nominal radius and never expand a fixed seam.
@@ -227,6 +154,16 @@ function transfer(points,panels,state,weight,chains,stats){
 }
 export function makePanels(redraw){
  let quiet=0,lastPose="",worker,busy=false,version=0,points=null,failed=false,key='',panels=[],state,clock=0,carry=0,until=0,lastWind=0,saved=[]
+ let grab=null,released=null,cutKey=""
+ const cache=new Map()
+ function pull(value){
+  if(grab&&!value)released={...grab,at:performance.now()}
+  if(value)released=null
+  grab=value;stats.pulling=!!grab;quiet=0;until=performance.now()+450
+ }
+ function active(){
+  return key&&stats.ready&&stats.panels?{key:cutKey,panels}:null
+ }
  const stats={ready:false,ticks:0,panels:0,peak:0,ms:0,contacts:0,vertices:0}
  try{
   worker=new Worker(new URL('./solver.js',import.meta.url),{type:'module'})
@@ -249,10 +186,11 @@ export function makePanels(redraw){
  }
  function apply(model,s,now,moving,reduced,paused,chains){
   if(!stats.ready||failed||s.threadMode===false||s.domain==='Hands'||reduced||s.showForm&&s.domain==='Tops'&&s.garment==='Shirt'){
-   key='';stats.panels=stats.vertices=stats.peak=0;stats.sleeping=true;return false
+   if(grab)pull(null)
+   key='';stats.captured=stats.pieces=stats.stitches=stats.panels=stats.vertices=stats.peak=0;stats.sleeping=true;return false
   }
   const wind=(s.domain==='Bottoms'?s.wind:s.threadWind)||0
-  const pose=JSON.stringify(s.domain==='Tops'?[s.arms,s.pronation,s.cut,s.open,s.bodyShape]:[s.legs,s.legSwing,s.ankles])
+  const pose=JSON.stringify(s.domain==='Tops'?[s.arms,s.pronation,s.open,s.twist,s.lean,s.loft,s.belt]:[s.legBasePose,s.legs,s.legSwing,s.ankles])
   if(moving||wind!==lastWind||pose!==lastPose){until=now+370;quiet=0}
   lastPose=pose
   lastWind=wind
@@ -260,9 +198,14 @@ export function makePanels(redraw){
   const begin=performance.now()
   try{
    const next=grids(model,s)
-   if(!next.length){key="";stats.panels=stats.vertices=stats.peak=0;stats.sleeping=true;return false}
-   const id=[s.domain,s.garment,s.bottom,s.cut,s.bodyShape,s.fit,s.stiff,s.crease,s.threadMaterial,s.sleeve,s.seed,...next.map(p=>p.kind)].join('/')
+   if(!next.length){key="";stats.captured=stats.pieces=stats.stitches=stats.panels=stats.vertices=stats.peak=0;stats.sleeping=true;return false}
+   const id=[s.domain,s.domain==='Tops'?[s.garment,s.cut,s.bodyShape,s.fit,s.sleeve]:s.bottom,s.stiff,s.crease,s.threadMaterial,s.seed,...next.map(p=>p.kind)].join('/')
+   // Persistent holds belong to a cut, even after a fabric change.
+   cutKey=id.split('/').slice(0,2).join('/')
+   const cacheKey=id+pose
+   const holds=(s.folds||[]).filter(h=>h.key===cutKey&&h.i<next.reduce((n,p)=>n+(p.rows+1)*(p.cols+1),0))
    if(key!==id){
+    pull(null);released=null
     panels=next
    }else{
     // Drag previews use a coarser display mesh. Keep the same simulated
@@ -277,15 +220,24 @@ export function makePanels(redraw){
     const {position,normal}=p.g.attributes
     p.a??=new Float32Array(position.array.length);p.n??=new Float32Array(normal.array.length)
     p.a.set(position.array);p.n.set(normal.array);saved.push({g:p.g,a:p.a,n:p.n})
-    reference(p,s)
    }
    if(key!==id){
-    quiet=0;state=stage(panels);key=id;carry=1;clock=now;points=null;version++
-    const {input,tri,rim,seams}=state
-    worker.postMessage({version,input,tri,rim,seams,material:s.threadMaterial,stiff:s.stiff},[input.buffer,tri.buffer,rim.buffer])
+    quiet=0;state=cutPatterns(panels,s,sample);key=id;carry=1;clock=now;points=null;version++
+    const {input,tri,rim,seams,map,n}=state
+    const warm=cache.get(cacheKey)??restingShape(cacheKey,n)
+    stats.warm=!!warm;stats.pieces=state.parts;stats.stitches=seams.length/2
+    if(warm){points=warm.slice();quiet=28}
+    worker.postMessage({version,input,tri,rim,seams,map,n,warm,material:s.threadMaterial,stiff:s.stiff},[input.buffer,tri.buffer,rim.buffer])
     stats.panels=panels.length;stats.vertices=state.n
    }
-   const frozen=paused||(!wind&&!moving&&now>=until&&quiet>=30)||(!moving&&wind>0&&(s.domain==='Bottoms'?s.windFreeze:s.threadFreeze))
+   const bodies=chains()
+   const stopped=wind>0&&(s.domain==='Bottoms'?s.windFreeze:s.threadFreeze)
+   const frozen=paused||(!grab&&!moving&&((!wind&&now>=until&&quiet>=38)||stopped&&quiet>=2))
+   stats.captured=holds.length
+   if(!paused&&!wind&&frozen&&!holds.length&&points&&!stats.sleeping){
+    if(cache.size>=12)cache.delete(cache.keys().next().value)
+    cache.set(cacheKey,points.slice())
+   }
    stats.sleeping=!!frozen
    carry=Math.min(2,carry+(frozen?0:Math.max(0,now-clock)*.06));clock=now
    const direction=s.domain==='Bottoms'?s.windFrom:s.threadFrom
@@ -301,14 +253,27 @@ export function makePanels(redraw){
      }
     }
     const speed=wind*.083*(1+.16*Math.sin(stats.ticks*.047)),steps=Math.min(2,Math.floor(carry))
-    worker.postMessage({version,guide,steps,x:x*speed,y:y*speed},[guide.buffer])
+    const floor=s.domain==='Bottoms',colliders=[]
+    for(const chain of bodies)for(let j=0;j<2;j++){
+     const a=chain[j],b=chain[j+1],x=.48*(b.x-a.x),y=-.48*(b.z-a.z),z=.48*(b.y-a.y)
+     const radii=floor?[.185,.148,.109]:[.098,.088,.071]
+     colliders.push([.48*a.x,-.48*a.z,1.4+.48*a.y,x,y,z,1/Math.max(.0001,x*x+y*y+z*z),radii[j]*.48,(radii[j+1]-radii[j])*.48])
+    }
+    const targets=grab?[...holds,grab]:holds
+    worker.postMessage({version,guide,steps,x:x*speed,y:y*speed,colliders,floor,targets},[guide.buffer])
     busy=true;carry-=steps
    }
    if(!points)points=new Float32Array(3*state.n)
    const weight=(.72+.48*s.crease/100)*(s.garment==='Down jacket'&&s.domain==='Tops'?.55:1)
-   stats.peak=transfer(points,panels,state,weight,chains(),stats);stats.ms=performance.now()-begin
+   let display=grab?[...holds,grab]:holds
+   if(released){
+    const fade=1-smooth((now-released.at)/290)
+    if(!fade||holds.some(h=>h.i===released.i))released=null
+    else display=[...holds,{...released,fade}]
+   }
+   stats.peak=transfer(points,panels,state,weight,bodies,stats,display);stats.ms=performance.now()-begin
    return !frozen
   }catch(e){restore();fail(e);return false}
  }
- return {apply,restore,stats}
+ return {apply,restore,stats,active,pull}
 }

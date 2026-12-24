@@ -179,7 +179,7 @@ export function createUI(ctx){
  function title(t,spaced=false){let p=E('span','field-title'+(spaced?' spaced':''));p.textContent=tr(t);box.append(p)}
  function guide(t){const help=E('details','guide'),head=E('summary'),p=E('p');head.textContent='How to pose';head.dataset.focus=box.dataset.name+':guide';help.open=openGuides.includes(box.dataset.name);p.textContent=tr(t);help.append(head,p);box.append(help)}
  function range(n,obj,key,min=0,max=100,ends=[],onInput,wide=false,render=update){let lab=E('label','range'+(ends.length?' paired':'')+(wide?' wide-label':'')),cap=E('span');cap.textContent=tr(n);lab.append(cap);const hint=v=>{let t=E('small');t.textContent=tr(v);lab.append(t)};if(ends[0])hint(ends[0]);let input=E('input');input.type='range';input.min=min;input.max=max;input.step=1;input.value=obj[key]??min;input.setAttribute('aria-label',tr(n));input.dataset.focus=box.dataset.name+':range:'+n;let pct=()=>{input.style.setProperty('--fill',(100*(input.value-min)/(max-min))+'%');if(ends.length)cap.dataset.amount=input.value};pct();input.refreshDraperyValue=()=>{input.value=obj[key]??min;pct()};lab.append(input);if(ends[1])hint(ends[1]);box.append(lab);if(shirt&&onInput===poseClear)input.dataset.poseDirect='';input.oninput=()=>{const value=+input.value;if(input.hasAttribute('data-pose-direct'))actions.interruptPose?.();obj[key]=value;input.value=value;pct();onInput?.();render()};return input}
- function wideButton(n,f,active){btn(box,n,f,active).classList.add('wide')}
+ function wideButton(n,f,active){const b=btn(box,n,f,active);b.classList.add('wide');return b}
  function applyPreset(n){if(hands||bottom){actions.setStudyPose(s,n);return}if(actions.setTopPose){actions.setTopPose(n);return}s.pose=n;s.topPoseFrame=n;s.arms=structuredClone(presets[n]);s.pronation=[0,0];s.twist=n==='Twist'?38:0;s.lean=0}
  const poseClear=()=>{if(bottom)s.legPose='';else s.pose='';syncControls(s)}
  const boxInPose=()=>panel.querySelector('[data-name="Pose"]')
@@ -221,9 +221,13 @@ export function createUI(ctx){
  const heading=E('div','fabric-label');heading.textContent='Cloth motion';simulation.append(heading)
  const toggle=E('button','toggle');toggle.type='button';toggle.textContent='ThreadFit'
  toggle.setAttribute('aria-pressed',!!s.threadMode)
- toggle.onclick=refresh(()=>s.threadMode=!s.threadMode)
+ toggle.onclick=refresh(()=>{ctx.pull.toggle(false);s.threadMode=!s.threadMode})
  simulation.append(toggle);box.append(simulation)
  if(s.threadMode){
+  if(ctx.panels.ready&&!reducedMotion.matches){
+   const grab=wideButton(ctx.pull.enabled?'Finish pulling':'Pull fabric',()=>ctx.pull.toggle(!ctx.pull.enabled),ctx.pull.enabled)
+   grab.dataset.clothPull=''
+  }
   const fabric=E('select','tf-material');fabric.setAttribute('aria-label','Material')
   for(const name of Object.keys(fabrics))fabric.add(new Option(name[0].toUpperCase()+name.slice(1),name))
   fabric.value=s.threadMaterial;fabric.onchange=()=>{s.threadMaterial=fabric.value;update()}
@@ -236,13 +240,13 @@ export function createUI(ctx){
    wideButton(s.threadFreeze?'Resume wind':'Freeze wind',refresh(()=>s.threadFreeze=!s.threadFreeze),s.threadFreeze)
   }
  }
- wideButton('Cut & pull fabric',()=>openLab(s.threadMaterial))
+ wideButton('Fabric cutting study',()=>openLab(s.threadMaterial))
  const divider=E('div','fabric-label');divider.textContent=tr('Fabric');box.append(divider)
  const fabric=colorControl(box,'Fabric color',s.fabricColor,'#dcd2c4',value=>{s.fabricColor=value;resetFabric.disabled=false;renderOnly();});
  const resetFabric=btn(box,'Restore default fabric color',()=>{s.fabricColor=null;fabric.paint(null);resetFabric.disabled=true;renderOnly();});
  resetFabric.className='studio-fabric-reset';
  resetFabric.disabled=!s.fabricColor;
- range('Stiffness',s,'stiff',0,100,['Soft','Crisp']);range('Creases',s,'crease',0,100,['Round','Sharp']);wideButton('Redrape',refresh(()=>s.seed+=1.75))
+ range('Stiffness',s,'stiff',0,100,['Soft','Crisp']);range('Creases',s,'crease',0,100,['Round','Sharp']);wideButton('Redrape',refresh(ctx.pull.redrape))
  if(shirt){
   const body=E('div','body-controls'),header=E('div','body-controls-header'),label=E('span','field-title'),options=E('div','seg');
   body.dataset.name='Body';options.setAttribute('role','group');options.setAttribute('aria-label',tr('Body'));

@@ -1,3 +1,4 @@
+import {installPull} from './threadfit/pull.js';
 import {makePanels} from './threadfit/panels.js';
 import {studies,loadStudy} from './studies.js';
 import {refitInk} from './folds.js';
@@ -19,7 +20,7 @@ import {makeReviewedShirts,reviewedShirtKey} from './reviewed-shirts.js';
 import {makeReachFit} from './reach-fit.js';
 const V=(...a)=>new T.Vector3(...a),D=Math.PI/180,PI=Math.PI,clamp=(x,a,b)=>Math.min(b,Math.max(a,x)),mix=(a,b,t)=>a+(b-a)*t;
 const presets={'Stand':[[17,3,15,-68],[16,2,13,-69]],'Hands on hips':[[47,3,102,-80],[48,3,103,-81]],Holding:[[13,13,92,-20],[13,13,92,-20]],Reach:[[36,69,17,-10],[36,69,17,-10]],'Arm up':[[13,4,18,0],[146,4,28,2]],Twist:[[38,9,62,-45],[12,10,14,0]]};
-const makeDefaults=()=>({threadMode:true,threadWind:0,threadFrom:'Front',threadMaterial:'cotton',threadFreeze:false,domain:'Tops',garment:'Shirt',cut:1,belt:true,loft:60,bodyShape:'Fuller',showForm:false,pose:'Stand',topPoseFrame:'Stand',topReachFrame:-1,topArmFrame:-1,arms:structuredClone(presets.Stand),pronation:[0,0],side:1,twist:0,lean:0,fit:1,sleeve:0,open:2,stiff:76,crease:55,joints:false,handJoints:false,clothingJoints:false,windPhase:0,seed:0,fabricColor:'',views:{},materials:{},tailoring:{},...defaultView('Tops'),...structuredClone(studyDefaults)});
+const makeDefaults=()=>({folds:[],threadMode:true,threadWind:0,threadFrom:'Front',threadMaterial:'cotton',threadFreeze:false,domain:'Tops',garment:'Shirt',cut:1,belt:true,loft:60,bodyShape:'Fuller',showForm:false,pose:'Stand',topPoseFrame:'Stand',topReachFrame:-1,topArmFrame:-1,arms:structuredClone(presets.Stand),pronation:[0,0],side:1,twist:0,lean:0,fit:1,sleeve:0,open:2,stiff:76,crease:55,joints:false,handJoints:false,clothingJoints:false,windPhase:0,seed:0,fabricColor:'',views:{},materials:{},tailoring:{},...defaultView('Tops'),...structuredClone(studyDefaults)});
 const s=makeDefaults();
 const stage=document.getElementById('stage'),status=document.getElementById('status'),scene=new T.Scene(),camera=new T.OrthographicCamera(-1,1,1,-1,.025,45),model=new T.Group(),rig=new T.Group(),handles=[],mats=createStudioMaterials(T),ink=new T.MeshBasicMaterial({side:T.BackSide,color:0x4c453d});
 scene.add(model,rig);rig.visible=false;
@@ -289,6 +290,7 @@ function renderFrame(time=performance.now(),{keepPainted=false,exporting=false}=
  setCamera();
  const live=panels.apply(model,renderState,time,!!(animating||releasing||posePointers.size),reduced.matches,labActive||exporting||document.hidden,()=>renderState.domain==='Tops'?shirtFrames({T,V,D,s:renderState}).map(f=>[f.A,f.B,f.C]):lowerRig(V,renderState).legs);
  fastRender(!exporting&&(animating||releasing||trackedPointers.size>0||renderer.soft&&live));
+ if(ctx.pull.enabled)ctx.pull.refresh();
  const drawStarted=performance.now();renderer.render(scene,camera);lastRenderMs=performance.now()-drawStarted;interaction?.refresh();lightHandles?.refresh();paintedLag=followThrough;paintedAt=performance.now();lastFrameMs=paintedAt-frameStarted;if(paintedImpulse)lastDrag={at:paintedAt,impulse:paintedImpulse};motionFrame++;
  if((live||tracking||animating||releasing||exporting&&motion)&&document.visibilityState!=='hidden')renderOnly();
  if(!labActive&&settling&&!windTimer&&document.visibilityState!=='hidden')windTimer=setTimeout(()=>{windTimer=0;update()},renderer.soft?160:60);
@@ -307,14 +309,14 @@ function fitView(){
  renderOnly();
 }
 function setView(name){const views={Front:0,Palm:0,'3/4':PI/4,Back:PI,Left:-PI/2,Right:PI/2,Thumb:-PI/2,Pinky:PI/2};s.yaw=views[name]??0;s.pitch=name==='3/4'?.081:0;s.x=0;s.y=0;s.zoom=1;renderOnly()}
-function selectWorkspace(name){if(changeWorkspace(s,name)){finishMotion();update()}}
-function selectGarment(name){if(changeGarment(s,name)){finishMotion();update()}}
+function selectWorkspace(name){ctx.pull.toggle(false);if(changeWorkspace(s,name)){finishMotion();update()}}
+function selectGarment(name){ctx.pull.toggle(false);if(changeGarment(s,name)){finishMotion();update()}}
 const key='luma-drapery-reference-3';function savePose(){try{localStorage.setItem(key,JSON.stringify(s));note('Pose saved on this device.')}catch{note('Could not save the pose on this device.')}}
 function restorePose(){
  try{
   const raw=localStorage.getItem(key)||localStorage.getItem('lumaPose');
   if(!raw)return note('No saved pose on this device.');
-  const next=restoreLocalState(makeDefaults,JSON.parse(raw));finishMotion();Object.assign(s,next);
+  ctx.pull.toggle(false);const next=restoreLocalState(makeDefaults,JSON.parse(raw));finishMotion();Object.assign(s,next);
   reachRestoring=s.pose==='Reach'&&reachFits.matches(s,'Reach');
   reachAllowed=reachRestoring&&!!reachFits.ready(s);if(reachAllowed)reachRestoring=false;
   ui();update();note('Saved pose restored.');
@@ -331,8 +333,9 @@ function savePNG(){
   if(!preview)note('PNG ready. Check your browser’s downloads.');
  }catch{note('Could not make a PNG. Try resetting the view and exporting again.')}
 }
-function reset(){finishMotion();reachAllowed=false;reachRestoring=false;Object.assign(s,makeDefaults());fitView();ui();update();note('Workspace reset.')}
+function reset(){ctx.pull.toggle(false);finishMotion();reachAllowed=false;reachRestoring=false;Object.assign(s,makeDefaults());fitView();ui();update();note('Workspace reset.')}
 const ctx={panels:panels.stats,fitChoiceNames:reviewedShirts.labels,fitChoiceNotice:v=>reachFits.notice(v,reachAllowed)??reviewedShirts.notice(v),T,V,D,s,model,mesh,tube,profile,stroke,bone,rig,handles,mats,clamp,mix,camera,canvas,stage,ui,update,renderOnly,lightViewNormal:()=>camera.getWorldDirection(V()).negate().toArray(),fitView,setView,savePNG,savePose,restorePose,reset,syncControls:()=>syncControls(s),presets,getState:()=>s,getPaintState:()=>renderState,interruptPose,markPosePointer:beginPosePointer,cancelPosePointers:()=>{posePointers.clear();cancelJointSettle();dirty=true},get quality(){return quality},get followThrough(){return followThrough},get sag(){return .021*(1-s.stiff/125)},studies,applyStudy(index){finishMotion();loadStudy(s,studies[index],presets,ctx.actions,defaultView);dirty=true},actions:{setStudyPose,setTopPose,interruptPose,selectWorkspace,selectGarment,mirrorTopArm}};
+canvas.tabIndex=-1;ctx.pull=installPull(ctx,panels);
 interaction=installInteractions(ctx);
 lightHandles=installLightHandles(ctx);
 document.addEventListener('pointerdown',e=>{if(e.target===canvas||e.target.matches?.('input[type=range]')){

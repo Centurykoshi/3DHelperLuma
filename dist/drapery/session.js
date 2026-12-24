@@ -66,6 +66,10 @@ export function restoreLocalState(makeDefaults,value){
  const checks={arms:[2,4],legs:[2,2],fingers:[2,5]};
  for(const [k,d] of Object.entries(out)){
   const x=value[k];if(x===undefined)continue;
+  if(k==='folds'){
+   if(Array.isArray(x))out.folds=x.slice(-24).filter(q=>q&&typeof q.key==='string'&&q.key.length<200&&Number.isInteger(q.i)&&q.i>=0&&q.i<3000&&[q.x,q.y,q.z].every(v=>Number.isFinite(v)&&Math.abs(v)<=.32))
+   continue
+  }
   if(k in checks){if(!matrix(x,...checks[k]))throw Error('Invalid joint angles');out[k]=x.map(a=>[...a]);continue;}
   if(Array.isArray(d)){
    if(k==='handPoses'){if(!Array.isArray(x)||x.length!==2||!x.every(v=>typeof v==='string'&&v.length<42))continue;}
