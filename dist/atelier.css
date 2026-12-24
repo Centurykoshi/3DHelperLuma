@@ -38,7 +38,7 @@ header{position:absolute;inset:var(--top) var(--right) auto var(--left);display:
 header>*{pointer-events:auto}
 .signature,.toolbar,.dock{display:flex;align-items:center;border-radius:16px}
 .signature{min-height:52px;padding:6px 15px 7px 9px;gap:8px;user-select:none}
-.brand-mark{width:33px;height:33px;color:var(--accent)}
+.brand-mark{width:33px;height:33px;object-fit:contain;flex:none}
 h1,h2,h3{margin:0}h1{font-size:1.08rem;letter-spacing:-.045em;line-height:1.15;font-weight:730}h1 span{font-weight:460}
 #badge{display:block;color:var(--muted);font-size:.66rem;font-weight:600;letter-spacing:.11em;line-height:1.5}
 .toolbar{padding:4px;gap:2px}.icon-button{background:transparent}
@@ -112,7 +112,7 @@ dialog::backdrop{background:#141a2199}#out{width:100%;max-height:57dvh;object-fi
  .readout{left:50%;transform:translateX(-50%);bottom:calc(var(--bottom) + 62px);width:max-content;max-width:94%;padding:4px 8px;font-size:.73rem}
  .panel-open .readout{bottom:3px}.view-picker{top:calc(100% + 6px)}
 }
-@media(max-width:355px){#view-label{max-width:56px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.signature{padding-right:6px}.brand-mark{display:none}.toolbar button{padding-inline:7px}}
+@media(max-width:355px){#view-label{max-width:56px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.signature{padding-right:6px}.toolbar button{padding-inline:7px}}
 @media(max-height:440px) and (orientation:landscape){
  :root{--edge:6px;--panel-width:min(270px,40vw)}
  body.panel-open main{inset:0 calc(var(--panel-width) + var(--right) + 3px) 0 0}
@@ -258,7 +258,7 @@ output{padding:5px 7px;font-variant-numeric:tabular-nums;background:#ffffff0d;co
  .signature h1{font-size:.875rem}
 }
 @media(max-width:375px){
- .signature .brand-mark{display:none}
+ .signature{gap:4px;padding-inline:6px}.signature .brand-mark{width:22px;height:22px}
  .signature h1{font-size:.81rem}
  .toolbar button,.toolbar .primary{padding-inline:6px}
  #badge{font-size:.54rem}
