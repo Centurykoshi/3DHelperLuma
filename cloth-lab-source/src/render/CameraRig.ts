@@ -1,6 +1,7 @@
 import { MathUtils, Matrix4, PerspectiveCamera, Quaternion, Vector3 } from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { TrackballControls } from 'three/addons/controls/TrackballControls.js';
+import type {PinchDelta} from '../ui/PullGesture';
 
 /** 取景时主体半径之外留出的余量 */
 const MARGIN = 1.15;
@@ -41,6 +42,8 @@ export class CameraRig {
 
   private userMoved = false;
   private transition: Transition | null = null;
+
+  get changingView():boolean{return this.transition!==null;}
 
   get manual(): boolean {
     return this.userMoved;
@@ -125,6 +128,18 @@ export class CameraRig {
   private sizeTrackball(controls: TrackballControls): void {
     // Trackball 按画布半宽计算弧度，换算成与人台相同的拖动一屏高度转一圈。
     controls.rotateSpeed = Math.PI * this.camera.aspect;
+  }
+
+  /** Actual camera pan and pinch after two touch pointers relinquish a cloth grip. */
+  handoffPinch({dx,dy,scale}:PinchDelta):void{
+    if(!Number.isFinite(dx)||!Number.isFinite(dy)||!Number.isFinite(scale)||scale<=0)return;
+    if(this.transition){this.transition=null;this.takeControl();}
+    const p=this.camera,offset=p.position.clone().sub(this.target);
+    const distance=MathUtils.clamp(offset.length()*scale,.05,5);offset.setLength(distance);
+    const units=2*distance*Math.tan(MathUtils.degToRad(p.fov)/2)/Math.max(1,this.dom.clientHeight);
+    const delta=new Vector3(-dx*units,dy*units,0).applyQuaternion(p.quaternion);
+    this.target.add(delta);p.position.copy(this.target).add(offset);p.lookAt(this.target);
+    this.controls?.update();this.userMoved=true;this.notify();
   }
 
   /** 改变视场角并保持主体在画面中的大小 */

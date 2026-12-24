@@ -45,9 +45,15 @@ export function studioLightColors(background:HexColor, colors:StudioColors) {
   // reflected hue, weighted toward surfaces facing the lower hemisphere.
   const peak=Math.max(bounced.r,bounced.g,bounced.b), low=Math.min(bounced.r,bounced.g,bounced.b);
   const saturation=peak>0?(peak-low)/peak:0;
-  const bounceScale=f*(.55+2.0*saturation);
-  const bounceSky=bounced.clone().multiplyScalar(.60);
-  const bounceGround=bounced.clone().multiplyScalar(.90);
+  // Luma uses additive linear-light environment fill, with a much stronger
+  // ground contribution than sky. Compensate for Cloth Lab’s subdued ambient
+  // (0.46 by default); keep the enhancement on colored backgrounds only.
+  // A luminance shoulder softens bright saturated greens/yellows, rather than
+  // pushing those channels into the tone mapper's clipping region.
+  const luminance=.2126*bounced.r+.7152*bounced.g+.0722*bounced.b;
+  const bounceScale=f*(.55+10.5*saturation/(1+.35*luminance));
+  const bounceSky=bounced.clone().multiplyScalar(.44);
+  const bounceGround=bounced.clone();
   return {key,rim,sky,ground,bounceScale,bounceSky,bounceGround};
 }
 

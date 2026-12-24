@@ -10,7 +10,8 @@
     "build": "tsc --noEmit && vite build --config skirt.vite.config.ts",
     "preview": "vite preview --config skirt.vite.config.ts",
     "typecheck": "tsc --noEmit",
-    "test:studio": "vite build --ssr tests/studio-colors.ts --outDir .test-output && node .test-output/studio-colors.js"
+    "test:studio": "vite build --ssr tests/studio-colors.ts --outDir .test-output && node .test-output/studio-colors.js",
+    "test:pull": "vite build --ssr tests/pull-gesture.ts --outDir .test-output && node .test-output/pull-gesture.js"
   },
   "dependencies": {
     "@fontsource-variable/geist": "^5.3.1",

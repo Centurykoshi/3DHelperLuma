@@ -92,7 +92,8 @@ export class Lighting {
     this.hemi.groundColor.copy(tint.ground);
     this.reflectedFill.color.copy(tint.bounceSky);
     this.reflectedFill.groundColor.copy(tint.bounceGround);
-    this.reflectedFill.intensity=state.ambient*tint.bounceScale;
+    // The cap is a practical studio-light exposure shoulder, not material tint.
+    this.reflectedFill.intensity=Math.min(7,state.ambient*tint.bounceScale);
     this.reflectedFill.visible=this.reflectedFill.intensity>0;
     this.key.intensity = state.intensity;
     this.rim.intensity = state.rim * 2.5;

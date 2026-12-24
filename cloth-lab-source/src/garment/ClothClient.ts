@@ -1,6 +1,7 @@
 import type { TorsoFrames } from '../torso/skeleton';
 import { poseArrays, type ClothFailure, type ClothShape, type DressOptions, type ClothGrab, type ClothRequest, type ClothRestart, type ClothResponse, type DressedFrame, type DressedGarment } from './clothProtocol';
 import type { WindState } from './Wind';
+import {samePoseArrays} from '../ui/renderCadence';
 
 /** Worker 的结果：衣服穿好后的站姿网格，之后每帧的形状 */
 export interface ClothListener {
@@ -28,6 +29,12 @@ export class ClothClient {
   /** 定格时不派发已积累的动作，也不显示刚返回的结果。 */
   held = false;
   private pending: Omit<Extract<ClothRequest, { type: 'step' }>, 'grab' | 'restart'> | null = null;
+  private sentAt=0;
+  private stepRequests=0;
+  private stepReplies=0;
+  private lastStepMs=0;
+  private duplicatePoses=0;
+  diagnostics(){return {stepRequests:this.stepRequests,stepReplies:this.stepReplies,lastStepMs:this.lastStepMs,pendingPoses:this.pending?.route.length??0,duplicatePoses:this.duplicatePoses,inFlight:!!this.inFlight};}
 
   constructor(private readonly listener: ClothListener) {}
 
@@ -80,7 +87,10 @@ export class ClothClient {
     if (!this.standing) return;
     // 保留相邻姿态间的路径，尤其是绕过身体的手臂。风只取最新值。
     const route = this.pending?.route ?? [];
-    route.push(poseArrays(frames));
+    const pose=poseArrays(frames);
+    const last=route.at(-1);
+    if(!last||!samePoseArrays(last,pose))route.push(pose);
+    else this.duplicatePoses++;
     this.pending = { type: 'step', id: this.id, route, wind, dt: (this.pending?.dt ?? 0) + dt };
     this.flush();
   }
@@ -91,6 +101,7 @@ export class ClothClient {
     // 等待期间可能已经移动或松手，只在实际发送时采样。
     const grab = this.listener.grab(this.pending.dt);
     this.inFlight = grab || (this.restarting && this.restarting !== 'standing') ? 'immediate' : 'step';
+    this.sentAt=performance.now();this.stepRequests++;
     this.send({ ...this.pending, restart: this.restarting, grab });
     this.restarting = null;
     this.pending = null;
@@ -110,6 +121,7 @@ export class ClothClient {
       this.standing = data.frame;
       this.listener.dressed(data.garment, data.frame, data.restored);
     } else {
+      this.stepReplies++;this.lastStepMs=performance.now()-this.sentAt;
       const immediate = this.inFlight === 'immediate';
       this.inFlight = null;
       if (!this.held && !this.restarting) this.listener.stepped(data.frame, immediate);
