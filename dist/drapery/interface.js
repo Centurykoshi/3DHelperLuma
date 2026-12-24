@@ -1,3 +1,5 @@
+import {openLab} from './threadfit/lab.js'
+import {fabrics} from './threadfit/runtime.js'
 import {garmentIcon} from './garment-icons.js';
 import {colorControl,createLightingControls} from './studio-light-controls.js';
 const icons={
@@ -215,6 +217,26 @@ export function createUI(ctx){
  if(s.garment==='Coat'){const belt=btn(box,'Belt',refresh(()=>s.belt=!s.belt),s.belt);belt.className='toggle belt'}
  if(s.garment==='Down jacket')range('Down fill',s,'loft',0,100,['Light','Plush'])
  if(shirt){title('Sleeves');row(['Long','Short'],s.sleeve,i=>s.sleeve=i);title('Unbutton (collar to hem)');row(['1','2','3','4','5','6','7'],i=>i<(s.open??2),i=>s.open=i+1===s.open?i:i+1,'grid')}}
+ const simulation=E('div','tf-physics')
+ const heading=E('div','fabric-label');heading.textContent='Cloth motion';simulation.append(heading)
+ const toggle=E('button','toggle');toggle.type='button';toggle.textContent='ThreadFit'
+ toggle.setAttribute('aria-pressed',!!s.threadMode)
+ toggle.onclick=refresh(()=>s.threadMode=!s.threadMode)
+ simulation.append(toggle);box.append(simulation)
+ if(s.threadMode){
+  const fabric=E('select','tf-material');fabric.setAttribute('aria-label','Material')
+  for(const name of Object.keys(fabrics))fabric.add(new Option(name[0].toUpperCase()+name.slice(1),name))
+  fabric.value=s.threadMaterial;fabric.onchange=()=>{s.threadMaterial=fabric.value;update()}
+  box.append(fabric)
+  if(reducedMotion.matches||!ctx.panels.ready){
+   const msg=E('small');msg.textContent=reducedMotion.matches?'Paused for reduced motion':ctx.panels.failed?'ThreadFit unavailable. Standard drape is active.':'Loading ThreadFit…';box.append(msg)
+  }else if(!bottom){
+   range('Wind',s,'threadWind',0,100,['Calm','Strong'])
+   row(['Front','Left','Back','Right'],['Front','Left','Back','Right'].indexOf(s.threadFrom),(_,n)=>s.threadFrom=n)
+   wideButton(s.threadFreeze?'Resume wind':'Freeze wind',refresh(()=>s.threadFreeze=!s.threadFreeze),s.threadFreeze)
+  }
+ }
+ wideButton('Cut & pull fabric',()=>openLab(s.threadMaterial))
  const divider=E('div','fabric-label');divider.textContent=tr('Fabric');box.append(divider)
  const fabric=colorControl(box,'Fabric color',s.fabricColor,'#dcd2c4',value=>{s.fabricColor=value;resetFabric.disabled=false;renderOnly();});
  const resetFabric=btn(box,'Restore default fabric color',()=>{s.fabricColor=null;fabric.paint(null);resetFabric.disabled=true;renderOnly();});

@@ -80,6 +80,9 @@ export function restoreLocalState(makeDefaults,value){
  if(!topGarments.includes(out.garment))out.garment='Shirt';
  if(out.bodyShape!=='Straight'&&out.bodyShape!=='Fuller')out.bodyShape='Fuller';
  out.cut=out.cut===0?0:1;
+ out.threadWind=good(out.threadWind,0,100,0)
+ if(!['Front','Left','Right','Back'].includes(out.threadFrom))out.threadFrom='Front'
+ if(!['gauze','silk','cotton','linen','denim','winter','sheet','quilt','comforter'].includes(out.threadMaterial))out.threadMaterial='cotton'
  out.loft=good(out.loft,0,100,60);
  out.fit=Math.round(good(out.fit,0,2,1));
  out.sleeve=out.sleeve===1?1:0;
