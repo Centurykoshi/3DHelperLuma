@@ -7,7 +7,7 @@ import * as T from './three.module.min.js';
 import {buildGarment,shirtFrames} from './garment.js';
 import {createMeshDrive} from './mesh-drive.js';
 import {createPoseCorrective} from './pose-corrective.js';
-import {studyDefaults,setStudyPose,buildStudy,installInteractions} from './interaction.js';
+import {lowerRig,studyDefaults,setStudyPose,buildStudy,installInteractions} from './interaction.js';
 import {createUI,syncControls,suspendCameraPreview} from './interface.js';
 window.addEventListener('luma-drapery:deactivate',()=>{if(suspendCameraPreview())ui()});
 import {changeWorkspace,changeGarment,defaultView,restoreLocalState} from './session.js';
@@ -266,7 +266,7 @@ function renderFrame(time=performance.now(),{keepPainted=false,exporting=false}=
  followThrough=keepPainted?paintedLag:(tween?.followThrough??releaseLag);
  // Camera drags lower raster cost without altering the stationary shirt mesh.
  quality=!exporting&&(animating||releasing||posePointers.size>0)?'moving':'still';
- fastRender(!exporting&&(animating||releasing||trackedPointers.size>0));
+
  const tracking=posePointers.size&&driveMode()&&performance.now()<clothUntil;
  if(tracking||dirty||animating||releasing||lastAnimating||exporting){
   const meshState=JSON.stringify([s.domain,s.garment,s.belt,s.loft,s.cut,s.bodyShape,s.showForm,renderState.arms,renderState.pronation,renderState.twist,renderState.lean,s.fit,s.sleeve,s.open,s.seed,s.stiff,s.crease,s.shade,s.joints,s.side,s.legPose,s.legBasePose,s.legs,s.legSide,s.legSwing,s.ankles,s.shade===2?[s.line,s.lineThreshold]:0,s.bottom,s.handCount,s.handSide,s.handPoses,s.fingers,s.spread,s.handStyle,s.boniness,s.wind,s.windFrom,s.windFreeze,topMode()?quality:'still',followThrough,reviewedShirtKey(renderState,quality),reachFits.drawKey(renderState,reachAllowed)]);
@@ -287,7 +287,8 @@ function renderFrame(time=performance.now(),{keepPainted=false,exporting=false}=
  lastAnimating=animating||releasing||exporting;
  const settling=s.domain==='Bottoms'&&s.wind>0&&!s.windFreeze&&!reduced.matches;
  setCamera();
- const live=panels.apply(model,s,time,!!(animating||releasing||posePointers.size),reduced.matches,labActive||exporting||document.hidden);
+ const live=panels.apply(model,renderState,time,!!(animating||releasing||posePointers.size),reduced.matches,labActive||exporting||document.hidden,()=>renderState.domain==='Tops'?shirtFrames({T,V,D,s:renderState}).map(f=>[f.A,f.B,f.C]):lowerRig(V,renderState).legs);
+ fastRender(!exporting&&(animating||releasing||trackedPointers.size>0||renderer.soft&&live));
  const drawStarted=performance.now();renderer.render(scene,camera);lastRenderMs=performance.now()-drawStarted;interaction?.refresh();lightHandles?.refresh();paintedLag=followThrough;paintedAt=performance.now();lastFrameMs=paintedAt-frameStarted;if(paintedImpulse)lastDrag={at:paintedAt,impulse:paintedImpulse};motionFrame++;
  if((live||tracking||animating||releasing||exporting&&motion)&&document.visibilityState!=='hidden')renderOnly();
  if(!labActive&&settling&&!windTimer&&document.visibilityState!=='hidden')windTimer=setTimeout(()=>{windTimer=0;update()},renderer.soft?160:60);
