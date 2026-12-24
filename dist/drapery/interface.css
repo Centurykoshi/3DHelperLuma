@@ -334,3 +334,6 @@ nav button{display:inline-flex;align-items:center;justify-content:center;gap:4px
 .pull-strip button:last-child,#panel [data-cloth-pull][aria-pressed=true]{background:#224d46;color:white}
 .pull-strip button:disabled{opacity:.48}
 @media(max-width:520px){.pull-strip:not([hidden]){bottom:56px;font-size:11px}.pull-strip button{padding:8px 5px}.pull-strip span{display:none}}
+.cloth-pin{position:absolute;pointer-events:none;z-index:5;width:12px;height:12px;border:2px solid white;border-radius:50%;background:#03a681;box-shadow:0 0 0 1px #16473e,0 2px 5px #0004;transform:translate(-50%,-50%)}
+.pull-strip button[aria-pressed=true]{background:#096953;color:white}
+.pull-strip:not([hidden]){flex-wrap:wrap;justify-content:center}

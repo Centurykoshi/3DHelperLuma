@@ -84,6 +84,8 @@ export function restoreLocalState(makeDefaults,value){
  if(!topGarments.includes(out.garment))out.garment='Shirt';
  if(out.bodyShape!=='Straight'&&out.bodyShape!=='Fuller')out.bodyShape='Fuller';
  out.cut=out.cut===0?0:1;
+ out.threadGravity=good(out.threadGravity,0,200,100)
+ out.threadDamping=good(out.threadDamping,0,100,50)
  out.threadWind=good(out.threadWind,0,100,0)
  if(!['Front','Left','Right','Back'].includes(out.threadFrom))out.threadFrom='Front'
  if(!['gauze','silk','cotton','linen','denim','winter','sheet','quilt','comforter'].includes(out.threadMaterial))out.threadMaterial='cotton'

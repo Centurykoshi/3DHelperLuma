@@ -121,7 +121,7 @@ function transfer(points,panels,state,weight,chains,stats,holds){
      const t=clamp((X*o.x+Y*o.y+Z*o.z)*o.inv,0,1)
      const ax=X-t*o.x,ay=Y-t*o.y,az=Z-t*o.z
      const d2=ax*ax+ay*ay+az*az,radius=o.r+(o.t-o.r)*t
-     if(d2>(radius+.12)**2)continue
+     if(d2>(radius+(holds.length?.34:.12))**2)continue
      const l=Math.sqrt(d2)||1e-7
      const correction=(Math.min(l,radius)-l)*l-((a[k]-p.a[k]+dx)*ax+(a[k+1]-p.a[k+1]+dy)*ay+(a[k+2]-p.a[k+2]+dz)*az)
      if(correction>0){
@@ -155,6 +155,8 @@ function transfer(points,panels,state,weight,chains,stats,holds){
 export function makePanels(redraw){
  let quiet=0,lastPose="",worker,busy=false,version=0,points=null,failed=false,key='',panels=[],state,clock=0,carry=0,until=0,lastWind=0,saved=[]
  let grab=null,released=null,cutKey=""
+ let gustStart=-Infinity,lastForces=''
+ function gust(){gustStart=performance.now()}
  const cache=new Map()
  function pull(value){
   if(grab&&!value)released={...grab,at:performance.now()}
@@ -189,10 +191,13 @@ export function makePanels(redraw){
    if(grab)pull(null)
    key='';stats.captured=stats.pieces=stats.stitches=stats.panels=stats.vertices=stats.peak=0;stats.sleeping=true;return false
   }
+  const gravity=clamp(s.threadGravity??100,0,200),drag=clamp(s.threadDamping??50,0,100)
+  const forces=gravity+'/'+drag
+  const burst=Math.max(0,1-(now-gustStart)/1050)**2
   const wind=(s.domain==='Bottoms'?s.wind:s.threadWind)||0
   const pose=JSON.stringify(s.domain==='Tops'?[s.arms,s.pronation,s.open,s.twist,s.lean,s.loft,s.belt]:[s.legBasePose,s.legs,s.legSwing,s.ankles])
-  if(moving||wind!==lastWind||pose!==lastPose){until=now+370;quiet=0}
-  lastPose=pose
+  if(forces!==lastForces||burst||moving||wind!==lastWind||pose!==lastPose){until=now+370;quiet=0}
+  lastForces=forces;lastPose=pose
   lastWind=wind
 
   const begin=performance.now()
@@ -202,7 +207,7 @@ export function makePanels(redraw){
    const id=[s.domain,s.domain==='Tops'?[s.garment,s.cut,s.bodyShape,s.fit,s.sleeve]:s.bottom,s.stiff,s.crease,s.threadMaterial,s.seed,...next.map(p=>p.kind)].join('/')
    // Persistent holds belong to a cut, even after a fabric change.
    cutKey=id.split('/').slice(0,2).join('/')
-   const cacheKey=id+pose
+   const cacheKey=id+pose+(gravity===100&&drag===50?'':'/'+forces)
    const holds=(s.folds||[]).filter(h=>h.key===cutKey&&h.i<next.reduce((n,p)=>n+(p.rows+1)*(p.cols+1),0))
    if(key!==id){
     pull(null);released=null
@@ -232,7 +237,7 @@ export function makePanels(redraw){
    }
    const bodies=chains()
    const stopped=wind>0&&(s.domain==='Bottoms'?s.windFreeze:s.threadFreeze)
-   const frozen=paused||(!grab&&!moving&&((!wind&&now>=until&&quiet>=38)||stopped&&quiet>=2))
+   const frozen=paused||(!grab&&!moving&&((!wind&&now>=until&&quiet>=38)||stopped&&!burst&&now>=until&&quiet>=2))
    stats.captured=holds.length
    if(!paused&&!wind&&frozen&&!holds.length&&points&&!stats.sleeping){
     if(cache.size>=12)cache.delete(cache.keys().next().value)
@@ -252,15 +257,15 @@ export function makePanels(redraw){
       guide[j++]=a[k]*.48;guide[j++]=-a[k+2]*.48;guide[j++]=1.4+a[k+1]*.48
      }
     }
-    const speed=wind*.083*(1+.16*Math.sin(stats.ticks*.047)),steps=Math.min(2,Math.floor(carry))
+    const speed=Math.min(110,wind+90*burst)*.083*(1+.16*Math.sin(stats.ticks*.047)),steps=Math.min(2,Math.floor(carry))
     const floor=s.domain==='Bottoms',colliders=[]
     for(const chain of bodies)for(let j=0;j<2;j++){
      const a=chain[j],b=chain[j+1],x=.48*(b.x-a.x),y=-.48*(b.z-a.z),z=.48*(b.y-a.y)
      const radii=floor?[.185,.148,.109]:[.098,.088,.071]
      colliders.push([.48*a.x,-.48*a.z,1.4+.48*a.y,x,y,z,1/Math.max(.0001,x*x+y*y+z*z),radii[j]*.48,(radii[j+1]-radii[j])*.48])
     }
-    const targets=grab?[...holds,grab]:holds
-    worker.postMessage({version,guide,steps,x:x*speed,y:y*speed,colliders,floor,targets},[guide.buffer])
+    const targets=grab?[...holds.filter(q=>q.i!==grab.i),grab]:holds
+    worker.postMessage({version,guide,steps,gravity,drag,x:x*speed,y:y*speed,colliders,floor,targets},[guide.buffer])
     busy=true;carry-=steps
    }
    if(!points)points=new Float32Array(3*state.n)
@@ -275,5 +280,5 @@ export function makePanels(redraw){
    return !frozen
   }catch(e){restore();fail(e);return false}
  }
- return {apply,restore,stats,active,pull}
+ return {apply,restore,stats,active,pull,gust}
 }

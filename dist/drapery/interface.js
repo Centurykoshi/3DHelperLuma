@@ -234,7 +234,12 @@ export function createUI(ctx){
   box.append(fabric)
   if(reducedMotion.matches||!ctx.panels.ready){
    const msg=E('small');msg.textContent=reducedMotion.matches?'Paused for reduced motion':ctx.panels.failed?'ThreadFit unavailable. Standard drape is active.':'Loading ThreadFit…';box.append(msg)
-  }else if(!bottom){
+  }else{
+   range('Gravity',s,'threadGravity',0,200,['Zero','2×'],null,false,renderOnly)
+   range('Damping',s,'threadDamping',0,100,['Loose','Still'],null,false,renderOnly)
+   wideButton('Gust of wind',ctx.pull.gust)
+  }
+  if(ctx.panels.ready&&!reducedMotion.matches&&!bottom){
    range('Wind',s,'threadWind',0,100,['Calm','Strong'])
    row(['Front','Left','Back','Right'],['Front','Left','Back','Right'].indexOf(s.threadFrom),(_,n)=>s.threadFrom=n)
    wideButton(s.threadFreeze?'Resume wind':'Freeze wind',refresh(()=>s.threadFreeze=!s.threadFreeze),s.threadFreeze)

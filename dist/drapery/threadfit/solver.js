@@ -11,6 +11,10 @@ try{
 }catch(error){self.postMessage({error:error.message})}
 const cap=(x,m)=>Math.max(-m,Math.min(m,x))
 function step(d,fraction){
+ // Apply the gravity difference as a velocity increment at 60 Hz.
+ // Default settings preserve the original fitted garment equilibrium.
+ const gravityDelta=(100-(d.gravity??100))*.01*9.81/60
+ const resistance=damping*2**(((d.drag??50)-50)/25)
  const pos=new Float32Array(c.memory.buffer,c.cut_view(0),3*count)
  const vel=new Float32Array(c.memory.buffer,c.cut_view(5),3*count)
  for(let i=0;i<base.length;i++){
@@ -20,7 +24,7 @@ function step(d,fraction){
   const v=cap(move*60,4)
   velocity[i]=vel[i]-previous[i]
   // Pose acceleration drives inertia. The posed surface bears the static weight.
-  push[i]=v-.36*cap(v-previous[i],95/60)+(i%3===2?.065:0)
+  push[i]=v-.36*cap(v-previous[i],95/60)+(i%3===2?.065+gravityDelta:0)
   previous[i]=v
  }
  // The flat chart is split at one column. Pull its sides together by
@@ -42,7 +46,7 @@ function step(d,fraction){
    const dd=(delta[l+j]+delta[r+j]+delta[u+j]+delta[b+j])*.25-delta[a]
    const dv=(velocity[l+j]+velocity[r+j]+velocity[u+j]+velocity[b+j])*.25-velocity[a]
    const acc=520*dd+24*dv-stiffness*delta[a]
-   push[a]+=cap((velocity[a]+acc/60)/(1+damping/60),6)-vel[a]
+   push[a]+=cap((velocity[a]+acc/60)/(1+resistance/60),6)-vel[a]
   }
   // Moving tapered limb colliders share the solver's metre, Z-up frame.
   for(const o of d.colliders){
