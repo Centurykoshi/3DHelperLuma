@@ -10,7 +10,7 @@ import { Headroom } from './Headroom';
 import type { GarmentMesh } from './pattern';
 
 /** 曲面离人台至少这么远（米）：恰好在表面上时两者交替遮挡 */
-const CLEARANCE = 5e-4;
+const CLEARANCE = .0015;
 /** 落在人台里的点最多推几步 */
 const CLEAR_STEPS = 4;
 /** 鼓起的布在缝线旁收平的宽度（米） */
@@ -140,17 +140,24 @@ export class ClothSurface {
   /** 布料的点都在人台外面，但网格的边跨过圆的手臂时中间会陷进去：细分出的点落在人台里的，沿最近的方向移到表面 */
   private clearBody(body: BodyShape, touching: Uint32Array): void {
     const { loop, positions: x } = this;
+    const sample = {mask:0,distance:0};
     for (let v = 0; v < loop.count; v++) {
       // 夹层由两侧的部位共同定义。按显示间隙重新筛选会漏掉其中一侧，把布推出膝窝。
       let parts = 0;
       for (let k = loop.start[v]; k < loop.start[v + 1]; k++) parts |= touching[loop.source[k]];
-      if (!parts) continue;
       const o = v * 3;
+      // Subdivision can cross the body even if none of the parent vertices
+      // touched it. Include nearby primitives at the final rendered point.
+      body.sample(x[o],x[o+1],x[o+2],.04,sample);
+      parts |= sample.mask;
+      if (!parts || (parts === sample.mask && sample.distance >= CLEARANCE)) continue;
       // 平滑处一步到位；肘窝的折角两侧坡度不同，一步会差一点
       for (let k = 0; k < CLEAR_STEPS; k++) {
         if (body.distance(x[o], x[o + 1], x[o + 2], parts) >= CLEARANCE) break;
         const depth = CLEARANCE - body.gradient(x[o], x[o + 1], x[o + 2], parts, slope);
-        const s = depth / slope.lengthSq();
+        const norm = slope.lengthSq();
+        if (norm < .05 || depth <= 0) break;
+        const s = Math.min(depth / norm,.004 / Math.sqrt(norm));
         x[o] += slope.x * s;
         x[o + 1] += slope.y * s;
         x[o + 2] += slope.z * s;
@@ -211,12 +218,13 @@ export class ClothSurface {
   update(cloth: Float32Array, body: BodyShape, touching: Uint32Array): void {
     const { loop, filling, positions, normals } = this;
     refineSurface(loop, cloth, 3, this.spread, positions);
-    this.clearBody(body, touching);
     this.folded?.constrain(cloth, positions);
+    this.clearBody(body, touching);
     if (body.pose.board && body.pose.stool > 0) this.clearBoard(body.pose.stool);
     vertexNormals(positions, loop.index, normals, this.normalIndex);
     if (!filling) return;
     this.puff(cloth, filling);
+    this.clearBody(body, touching);
     // 按鼓起后的形状重算法线
     vertexNormals(positions, loop.index, normals, this.normalIndex);
   }

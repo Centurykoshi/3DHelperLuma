@@ -23,7 +23,7 @@ import {
   type Raycaster,
 } from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import { DRESS_FORM_COLOR, PosedLegs, buildDressForm, type LegForm } from '../torso/dressForm';
+import { ArmClearance, type DressFormPart, DRESS_FORM_COLOR, PosedLegs, buildDressForm, type LegForm } from '../torso/dressForm';
 import { BodyShape } from '../torso/bodyShape';
 import type { Figure } from '../torso/figures';
 import { TORSO_JOINT_COUNT, copyFrames, createFrames, interpolateFrames, type TorsoFrames } from '../torso/skeleton';
@@ -65,8 +65,7 @@ export const bodyPoint = ({ center }: Figure, p: Vector3, out: Vector3): Vector3
  *     ├ 翻领：按蒙皮跟随骨骼（与衣服的领座同样的蒙皮）
  *     ├ 纽扣：每帧放到所钉的布料顶点上
  *     └ 下半身的人台脚下的圆台与坐着的凳子（torso/stool.ts）
- * 布料算得比画面慢，动作快时落后不少。上装不等它，骨骼每帧摆成当前姿态（update），衣服绑定在最近一帧结果的姿态上（show），
- * 跟着骨骼走——没有落后时蒙皮是恒等变换，显示的就是模拟的结果；落后时褶子暂时是旧的，布料算到后补准。
+ * Both halves interpolate solved poses and cloth together to avoid clipping.
  * 布料每秒只算得出十几帧，直接换上去褶子会一跳一跳：新的一帧到了之后，从正显示的形状过渡过去
  */
 export class DressedForm {
@@ -95,9 +94,12 @@ export class DressedForm {
   private materials: GarmentMaterials | null = null;
   private fabricColor:HexColor|null=null;
   /** 最近一帧模拟结果对应的姿态 */
+  private trunk: DressFormPart[] = [];
+  private arms: ArmClearance | null = null;
   private bound: TorsoFrames;
+  private display!: {start: TorsoFrames; shown: TorsoFrames};
   /** 裙身只绑定骨盆，腿不能抢在布面之前穿过去。下装按布料的同一进度插值人台与凳面。 */
-  private lower: { start: TorsoFrames; shown: TorsoFrames; legs: PosedLegs; body: BodyShape | null } | null = null;
+  private lower: { legs: PosedLegs; body: BodyShape | null } | null = null;
   /** 正在过渡到的形状，与过渡开始时还差多少（位置、法线，在 bound 姿态下） */
   private readonly morphs = [new Morph('position'), new Morph('normal')] as const;
   /** 这次过渡已经走了多久、一共多久（秒） */
@@ -127,8 +129,11 @@ export class DressedForm {
       mesh.removeFromParent();
       mesh.geometry.dispose();
     }
+    this.arms=null;
+    this.trunk=[];
+    this.display = {start:createFrames(figure),shown:createFrames(figure)};
     this.lower = figure.grounded
-      ? { start: createFrames(figure), shown: createFrames(figure), legs: new PosedLegs(this.legs(), figure), body: null }
+      ? { legs: new PosedLegs(this.legs(), figure), body: null }
       : null;
     if (this.lower) {
       const legs = shade(new Mesh(this.lower.legs.geometry));
@@ -147,7 +152,8 @@ export class DressedForm {
   }
 
   private standTrunk(figure: Figure): Mesh[] {
-    return buildDressForm(figure).map(({ joint, geometry }) => {
+    this.trunk=buildDressForm(figure);
+    return this.trunk.map(({ joint, geometry }) => {
       const mesh = shade(new Mesh(geometry));
       this.bones[joint].add(mesh);
       return mesh;
@@ -186,7 +192,7 @@ export class DressedForm {
 
   /** 下装画面跟着布料的进度走，镜头取景也要用同一帧的骨架。 */
   get shownLower(): TorsoFrames | null {
-    return this.wearing && this.lower ? this.lower.shown : null;
+    return this.wearing && this.lower ? this.display.shown : null;
   }
 
   /** 有衣服可以显示 */
@@ -208,6 +214,10 @@ export class DressedForm {
   /** 换一件衣服 */
   wear({ crevice, index, parts, uv, joints, weights, lineIds, sheet, trims }: DressedGarment): void {
     if (this.lower) this.lower.body = new BodyShape(this.bound.figure, crevice);
+    else {
+      this.arms?.reset();
+      this.arms=new ArmClearance(this.bound.figure,crevice,this.trunk);
+    }
     for (const mesh of [this.collar, this.buttons, this.shanks]) {
       if (!mesh) continue;
       mesh.removeFromParent();
@@ -234,7 +244,8 @@ export class DressedForm {
     const { skinIndex, skinWeight } = geometry.attributes;
     const carry = this.wearing && !immediate ? new LinearBlendSkin(this.bound, skinIndex.array, skinWeight.array) : null;
     readPose(pose, this.bound);
-    if (this.lower) copyFrames(carry ? this.lower.shown : this.bound, this.lower.start);
+    const display = this.display;
+    copyFrames(carry ? display.shown : this.bound, display.start);
     carry?.setPose(this.bound);
     this.morphs[0].aim(geometry, positions, carry);
     this.morphs[1].aim(geometry, normals, carry);
@@ -248,17 +259,18 @@ export class DressedForm {
 
   /** 定格落在完整求解帧上，避免画面停在两帧之间而存档记住了后一帧。 */
   finishFrame(seatHeight: number): void {
-    if (this.wearing) this.update(this.bound, this.duration, seatHeight);
+    if (this.wearing) this.update(this.duration, seatHeight);
   }
 
   /** 每帧调用，dt 为经过的时间（秒）：人台摆成当前姿态，衣服、翻领随骨骼走，褶子继续过渡，纽扣放到所钉的顶点上 */
-  update(frames: TorsoFrames, dt: number, seatHeight: number): void {
+  update(dt: number, seatHeight: number): void {
     const left = this.duration > 0 ? Math.max(1 - (this.elapsed + dt) / this.duration, 0) : 0;
-    if (this.lower) {
-      const { start, shown } = this.lower;
-      frames = left ? interpolateFrames(start, this.bound, 1 - left, shown) : copyFrames(this.bound, shown);
-      if (this.lower.body) this.lower.legs.update(this.lower.body, frames);
-    }
+    // Keep the visible torso on the cloth timeline as well. A fast shoulder
+    // rotation can otherwise put the arm through a still-settling sleeve.
+    const {start,shown}=this.display;
+    const frames = left ? interpolateFrames(start,this.bound,1-left,shown) : copyFrames(this.bound,shown);
+    this.arms?.update(frames);
+    if (this.lower?.body) this.lower.legs.update(this.lower.body,frames);
     this.bones.forEach((bone, j) => {
       bone.quaternion.copy(frames.q[j]);
       bone.position.copy(frames.p[j]);

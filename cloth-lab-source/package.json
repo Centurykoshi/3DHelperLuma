@@ -10,6 +10,7 @@
     "build": "tsc --noEmit && vite build --config skirt.vite.config.ts",
     "preview": "vite preview --config skirt.vite.config.ts",
     "typecheck": "tsc --noEmit",
+    "test:clearance": "vite build --ssr tests/pose-clearance.ts --outDir .test-output && node .test-output/pose-clearance.js",
     "test:studio": "vite build --ssr tests/studio-colors.ts --outDir .test-output && node .test-output/studio-colors.js",
     "test:pull": "vite build --ssr tests/pull-gesture.ts --outDir .test-output && node .test-output/pull-gesture.js",
     "test:fabric": "vite build --ssr tests/fabric-color.ts --outDir .test-output && node .test-output/fabric-color.js"

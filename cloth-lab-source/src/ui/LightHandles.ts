@@ -159,12 +159,16 @@ export class LightHandles {
       lamp.classList.toggle('selected',selected);
       const title = 'Light '+(i+1)+' · '+side;
       if (lamp.title !== title) lamp.title = title;
-      lamp.style.borderColor = beam.style.borderColor = source.color;
+      lamp.style.borderColor = source.color;
+      beam.style.setProperty('--ray',source.color);
       lamp.style.transform = 'translate(-50%,-50%) translate('+left+'px,'+top+'px)';
-      beam.style.transform = 'rotate('+Math.atan2(y,x)+'rad)';
-      beam.style.width = Math.hypot(x,y)+'px';
-      beam.style.borderTopStyle = side === 'Back' ? 'dashed' : 'solid';
-      beam.style.opacity = selected ? '1' : '.42';
+      beam.style.transform = 'translateY(-50%) rotate('+Math.atan2(top,left)+'rad)';
+      const length = Math.hypot(left,top);
+      beam.style.width = length+'px';
+      const spread = source.type==='Spot' ? .15+source.cone/145 : source.type==='Point' ? .62 : .38;
+      beam.style.height = Math.min(125,length*spread)+'px';
+      beam.classList.toggle('behind',side==='Back');
+      beam.style.opacity = String(Math.min(1,Math.sqrt(source.intensity/2))*(selected ? .92 : .65));
     });
   }
 }

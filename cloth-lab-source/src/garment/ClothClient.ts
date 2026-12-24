@@ -29,12 +29,23 @@ export class ClothClient {
   /** 定格时不派发已积累的动作，也不显示刚返回的结果。 */
   held = false;
   private pending: Omit<Extract<ClothRequest, { type: 'step' }>, 'grab' | 'restart'> | null = null;
+  private paused = false;
+  private deferred: ClothResponse[] = [];
+
+  // At most one step can be in flight. Deliver its result only when this
+  // garment owns the UI again, including failures and device loss.
+  set suspended(value: boolean) {
+    if (value === this.paused) return;
+    this.paused = value;
+    if (!value) for (const reply of this.deferred.splice(0)) this.receive(reply);
+  }
+
   private sentAt=0;
   private stepRequests=0;
   private stepReplies=0;
   private lastStepMs=0;
   private duplicatePoses=0;
-  diagnostics(){return {stepRequests:this.stepRequests,stepReplies:this.stepReplies,lastStepMs:this.lastStepMs,pendingPoses:this.pending?.route.length??0,duplicatePoses:this.duplicatePoses,inFlight:!!this.inFlight};}
+  diagnostics(){return {dressRequests:this.id,stepRequests:this.stepRequests,stepReplies:this.stepReplies,lastStepMs:this.lastStepMs,pendingPoses:this.pending?.route.length??0,duplicatePoses:this.duplicatePoses,inFlight:!!this.inFlight};}
 
   constructor(private readonly listener: ClothListener) {}
 
@@ -97,7 +108,7 @@ export class ClothClient {
 
   /** 上一帧返回时立即续算，省去等待下一次屏幕刷新的空档。 */
   private flush(): void {
-    if (!this.pending || this.inFlight || this.held) return;
+    if (this.paused || !this.pending || this.inFlight || this.held) return;
     // 等待期间可能已经移动或松手，只在实际发送时采样。
     const grab = this.listener.grab(this.pending.dt);
     this.inFlight = grab || (this.restarting && this.restarting !== 'standing') ? 'immediate' : 'step';
@@ -108,6 +119,10 @@ export class ClothClient {
   }
 
   private receive(data: ClothResponse): void {
+    if (this.paused) {
+      this.deferred.push(data);
+      return;
+    }
     if (data.type === 'lost') {
       this.listener.lost();
       return;

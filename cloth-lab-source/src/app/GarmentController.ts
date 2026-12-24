@@ -36,7 +36,7 @@ const sameOutfit = (a: Outfit, b: Outfit) =>
 
 /**
  * 褶皱：穿着衣服的半身人台（上半身或下半身），正对前方。姿态只由状态中的关节角度生成（预设、微调写的是同一份），每帧平滑逼近；
- * 布料在 Worker 中模拟（见 ClothClient），上装先随骨骼走，下装与腿同步显示。
+ * 布料在 Worker 中模拟（见 ClothClient），上下装都与人台同步显示。
  * 换衣或选预设从站立起步，手动微调沿用当前的布形。
  */
 export class GarmentController {
@@ -103,7 +103,7 @@ export class GarmentController {
               garment.pulling = false;
               garment.held = true;
             });
-          } else this.model.update(this.goal, 0, this.goal.stool);
+          } else this.model.update(0, this.goal.stool);
           if (loading.manual) void this.write(loading.record, { loaded: true });
           return;
         }
@@ -117,7 +117,7 @@ export class GarmentController {
         }
         this.latest=frame;
         this.model.show(frame);
-        this.model.update(this.frames, 0, this.goal.stool);
+        this.model.update(0, this.goal.stool);
       },
       stepped: (frame, immediate) => this.showStep(frame, immediate),
       unavailable: (failure) => {
@@ -144,6 +144,15 @@ export class GarmentController {
   }
 
   displayPose(){return poseArrays(this.model.shownLower??this.frames);}
+  set suspended(value:boolean) {
+    if (value) {
+      this.drag.enabled=false;
+      this.drag.release();
+    }
+    this.model.visible=!value;
+    this.cloth.suspended=value;
+  }
+
   workerDiagnostics(){return this.cloth.diagnostics();}
 
   setMaterials(materials: GarmentMaterials): void {
@@ -313,7 +322,7 @@ export class GarmentController {
     const support = this.fixedSeat ?? (this.goal.board ? 'board' : this.goal.stool > 0);
     torsoForwardKinematics(this.current, this.frames, support);
     // 重新穿上时旧的衣服留在原来的姿势，等新的做好
-    if (!this.dressing && this.model.dressed) this.model.update(this.frames, dt, this.goal.stool);
+    if (!this.dressing && this.model.dressed) this.model.update(dt, this.goal.stool);
     this.cloth.step(this.frames, this.wind, dt);
   }
 

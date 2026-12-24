@@ -35,7 +35,9 @@ export class SkirtApp {
  private readonly grid = new GridHelper(2, 32, '#aaa49a', '#d5d0c7');
  private readonly lighting: Lighting;
  private readonly shading: Shading;
- readonly garment: GarmentController;
+ private readonly outfits: Partial<Record<'upper'|'lower',GarmentController>> = {};
+ private active: GarmentController;
+ get garment(){ return this.active; }
  private toolbarFraction = 0;
  private lastTime = performance.now();
  private observer?: ResizeObserver;
@@ -46,7 +48,7 @@ export class SkirtApp {
  private resettingPose=false;
  private lastGripDraw:DrawFingerprint|null=null;
 
- constructor(private readonly container: HTMLElement,private readonly store: Store<AppState>, legs: LegForm) {
+ constructor(private readonly container: HTMLElement,private readonly store: Store<AppState>, private readonly legs: LegForm) {
   this.renderer = new WebGLRenderer({antialias:true});
   this.renderer.setPixelRatio(Math.min(devicePixelRatio,2));
   this.renderer.outputColorSpace=SRGBColorSpace;
@@ -61,13 +63,22 @@ export class SkirtApp {
   this.grid.position.y=scenePoint(FIGURES.lower,ORIGIN,new Vector3()).y+.00025;
   this.scene.add(this.grid);
   this.poseHandles=new PoseHandles(store,()=>this.displayCamera,{toScene:scenePoint,toBody:bodyPoint},this.renderer.domElement);
-  this.garment=new GarmentController(FIGURES.lower,()=>legs,this.renderer.domElement,()=>this.displayCamera,store,(failure)=>{
-   if(failure||store.get().garment.failure)store.update(s=>{s.garment.failure=failure});
-  },delta=>this.rig.handoffPinch(delta),()=>!this.rig.changingView);
-  this.scene.add(this.garment.model.root);
+  this.active=this.outfit('lower');
   store.subscribe((s,prev)=>this.apply(s,prev));
   this.apply(store.get(),null);
   this.garment.update(1);
+ }
+ // Retain one prepared mesh and solver per tab. Only the active one steps.
+ private outfit(half:'upper'|'lower') {
+  const cached=this.outfits[half];
+  if(cached)return cached;
+  const figure=figureFor(half,this.store.get().garment.upperFigure);
+  const controller=new GarmentController(figure,()=>this.legs,this.renderer.domElement,()=>this.displayCamera,this.store,failure=>{
+   if(failure||this.store.get().garment.failure)this.store.update(s=>{s.garment.failure=failure});
+  },delta=>this.rig.handoffPinch(delta),()=>!this.rig.changingView);
+  this.outfits[half]=controller;
+  this.scene.add(controller.model.root);
+  return controller;
  }
  start(toolbar: HTMLElement,framing:Framing|null):void{
   this.resize(toolbar);
@@ -124,7 +135,11 @@ export class SkirtApp {
  private apply(s:Readonly<AppState>,prev:Readonly<AppState>|null):void{
   this.drawRevision++;
   const {garment:g}=s,half=s.subject==='upper'?'upper':'lower';
-  this.garment.model.visible=true;
+  if(this.outfits[half]!==this.active){
+   this.active.suspended=true;
+   this.active=this.outfit(half);
+   this.lastGripDraw=null;
+  }
   if(prev){
    const old=prev.garment[half],next=g[half],b=prev.garment;
    if(s.subject!==prev.subject||next.kind!==old.kind||next.presetId!==old.presetId||next.angles.some((v,i)=>v!==old.angles[i])||
@@ -135,6 +150,7 @@ export class SkirtApp {
   this.garment.drag.enabled=directPullEnabled(g,s.pullFabricEnabled);
   this.shading.apply(s.shading,{fabric:FINISHES[g[half].kind],seams:this.garment.model.seams});
   this.garment.setMaterials(this.shading.garmentMaterials);this.garment.sync(s);
+  this.garment.suspended=false;
   this.garment.model.setFabricColor(s.shading.mode==='skin'?s.fabricColors[g[half].kind]??null:null);
   this.lighting.apply(s.light,s.view.background,s.studioColors);this.rig.setFov(s.view.fov);
   const display=s.skirtDisplay??SKIRT_DISPLAY_DEFAULTS;
