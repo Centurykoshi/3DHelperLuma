@@ -35,6 +35,12 @@ export function lightAngles(direction: Vector3): { azimuth: number; elevation: n
   };
 }
 
+export function rimDirection(state: LightState, out: Vector3): Vector3 {
+  const manual = state.rimAngles;
+  if (manual) return lightDirection(manual.azimuth, manual.elevation, out);
+  return out.set(-Math.sin(MathUtils.degToRad(state.azimuth)) * 0.6, 0.35, -0.75).normalize();
+}
+
 const v0 = new Vector3();
 
 /** 阴影相机覆盖范围（米），够容纳双手 */
@@ -117,7 +123,8 @@ export class Lighting {
     this.place(this.key, target);
 
     // 轮廓光：主光的水平对侧、从主体后方略高处照来
-    this.direction(-Math.sin(MathUtils.degToRad(azimuth)) * 0.6, 0.35, -0.75);
+    const rim = rimDirection(this.state, v0);
+    this.direction(rim.x, rim.y, rim.z);
     this.place(this.rim, target);
   }
 

@@ -1,3 +1,4 @@
+import { LightHandles } from '../ui/LightHandles';
 /* Skirt-only adaptation of HandRef App.ts, copyright 2026 moayuisuda.
  * Apache-2.0; see LICENSE and NOTICE. Hands/camera paths removed; original
  * garment controls, rendering, framing, GPU worker and pose logic retained. */
@@ -25,6 +26,7 @@ const PAPER = '#f4f1ea';
 const ORIGIN = new Vector3();
 const UP = new Vector3(0,1,0);
 export class SkirtApp {
+ readonly lightHandles: LightHandles;
  readonly poseHandles: PoseHandles;
  readonly rig: CameraRig;
  private readonly renderer: WebGLRenderer;
@@ -54,6 +56,7 @@ export class SkirtApp {
   container.append(this.renderer.domElement);
   this.rig=new CameraRig(this.renderer.domElement,()=> 'orbit');
   this.lighting=new Lighting(this.scene,this.renderer);
+  this.lightHandles=new LightHandles(container,store,()=>this.displayCamera);
   this.shading=new Shading();
   this.grid.position.y=scenePoint(FIGURES.lower,ORIGIN,new Vector3()).y+.00025;
   this.scene.add(this.grid);
@@ -181,6 +184,7 @@ export class SkirtApp {
   }
   this.syncDisplayCamera();
   this.poseHandles.update();
+  this.lightHandles.update();
   if(gripping){
    const g=this.garment.model.cloth.geometry,p=g.attributes.position as import('three').BufferAttribute,n=g.attributes.normal as import('three').BufferAttribute;
    const c=this.displayCamera;

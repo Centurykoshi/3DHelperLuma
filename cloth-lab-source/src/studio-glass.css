@@ -109,3 +109,13 @@ dialog:is(.skirt-help,.cloth-dialog)::backdrop {background:#0a0c111c}
   outline:2px solid white;outline-offset:1px
  }
 }
+
+.light-controls > button {width:100%}
+.light-options p {margin:9px 0}
+.light-options > div {display:flex;gap:5px;flex-wrap:wrap}
+.light-options button {flex:auto;font-size:11px;padding-inline:6px}
+.light-overlay {position:absolute;inset:0;pointer-events:none;z-index:2}
+.light-beam,.light-lamp {position:absolute;left:50%;top:50%}
+.light-beam {transform-origin:left center;border-top:2px solid;filter:drop-shadow(0 1px 1px #0009)}
+.light-lamp {pointer-events:auto;touch-action:none;cursor:grab;border:3px solid;border-radius:50%;width:38px;height:38px;background:#222937ed;color:white;font:600 14px system-ui;box-shadow:0 2px 9px #0005;z-index:1}
+.light-lamp:active {cursor:grabbing;outline:2px solid #669cff}

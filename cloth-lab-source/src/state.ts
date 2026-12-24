@@ -38,6 +38,7 @@ export const RANGES = {
 } as const;
 
 export interface LightState {
+  rimAngles?: { azimuth: number; elevation: number };
   /** 方位角（度）：0 为正对镜头方向打光，正值来自右侧 */
   azimuth: number;
   /** 高度角（度）：正值来自上方 */

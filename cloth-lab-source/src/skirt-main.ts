@@ -83,7 +83,7 @@ const help=h('dialog',{class:'skirt-help','aria-labelledby':'skirt-help-title'},
   h('li',{},'Choose Tops or Bottoms, pick a garment, then try a pose. Tops have male and female forms; bottoms share the original lower-body form.'),
   h('li',{},'Drag the stage to orbit. Scroll or pinch to zoom.'),
   h('li',{},'Pick any Fabric color in the Garment panel. Reset fabric color restores the original. Colors are per garment and shown in Default shading. Reset pose returns the current garment to its canonical standing pose without changing color, view or lighting.'),
-  h('li',{},'In Lighting and Display, change light colors, select a backdrop or choose any custom color. Background bounce is an approximate reflected fill, not full global illumination. Colors are saved on this browser.'),
+  h('li',{},'In Lighting, choose Move lights. Drag 1 for the key or 2 for the rim. Flip switches between front and back. Auto rim restores linked movement. In Lighting and Display, change light colors, select a backdrop or choose any custom color. Background bounce is an approximate reflected fill, not full global illumination. Colors are saved on this browser.'),
   h('li',{},'Click Pull Fabric (the hand icon) to enable direct cloth dragging, and again to return to camera-only drag. Release to let the cloth settle. Press E (or Freeze folds on touch) to hold the current rendered shape; E or Resume cloth restarts simulation. Save folds stores a named study.'),
   h('li',{},'Drag empty space or use Shift, Ctrl, Alt or the right mouse button for the camera. A second touch releases the fabric and starts pinch/pan. Use Redrape to settle a new shape.'),
  )),
@@ -112,7 +112,7 @@ async function boot(){
   const toolbar=createToolbar(store,id=>app?.view(id),()=>app?.capture());
   const notice=clothNotice(store,()=>app?.redress());
   viewport.append(app.poseHandles.element,clothTools(store,action=>app?.archiveCloth(action),()=>app?.toggleHeld()??false,()=>app?.resetPose()),notice,h('div',{class:'viewport-tools'},toolbar));
-  const aside=createSkirtPanel(store,()=>app?.redress());
+  const aside=createSkirtPanel(store,()=>app?.redress(),app.lightHandles.controls);
   shell.append(aside);
   app.start(toolbar,null);
   app.visible=embedActive;mounted=true;signal('cloth-lab:ready');

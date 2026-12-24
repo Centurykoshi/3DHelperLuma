@@ -21,7 +21,7 @@ import { WIND_FROM, WIND_SPEED } from '../garment/Wind';
 type S = Store<AppState>;
 const deg = (v: number) => `${v}°`;
 
-export function createSkirtPanel(store: S, redress: () => void): HTMLElement {
+export function createSkirtPanel(store: S, redress: () => void, lightControls: HTMLElement): HTMLElement {
   return h('aside', { class: 'panel' },
     section(store,'garment',()=> 'Clothing', [
       segmented(store, [{value:'lower' as const,label:'Bottoms'}, {value:'upper' as const,label:'Tops'}],
@@ -29,7 +29,7 @@ export function createSkirtPanel(store: S, redress: () => void): HTMLElement {
     ]),
     ...HALVES.map(half=>showWhen(store,torsoPoseSection(store,half),s=>s.subject===half)),
     garmentSection(store, redress), showWhen(store,windSection(store),s=>s.subject==='lower'),
-    shadingSection(store), lightSection(store), viewSection(store));
+    shadingSection(store), lightSection(store, lightControls), viewSection(store));
 }
 
 function garmentSection(store: S, redress: () => void): HTMLElement {
@@ -306,20 +306,21 @@ function displayControl(store:S,key:DisplayKey):HTMLElement {
   });
 }
 
-function lightSection(store: S): HTMLElement {
+function lightSection(store: S, controls: HTMLElement): HTMLElement {
   const light = <K extends keyof AppState['light']>(key: K): Binding<AppState, AppState['light'][K]> => ({
     get: (s) => s.light[key],
     set: (s, v) => (s.light[key] = v),
   });
   return section(store, 'light', tr((m) => m.light.title), [
+    controls,
     chips(
       store,
       LIGHT_PRESETS.map((p) => ({ value: p.id, label: tr((m) => m.light.presets[p.id]) })),
       (s, id) => {
         const p = LIGHT_PRESETS.find((x) => x.id === id)!.light;
-        return s.light.azimuth === p.azimuth && s.light.elevation === p.elevation;
+        return !s.light.rimAngles && s.light.azimuth === p.azimuth && s.light.elevation === p.elevation;
       },
-      (s, id) => Object.assign(s.light, LIGHT_PRESETS.find((x) => x.id === id)!.light),
+      (s, id) => { delete s.light.rimAngles; Object.assign(s.light, LIGHT_PRESETS.find((x) => x.id === id)!.light); },
       3,
     ),
     slider(store, forkLabel('azimuth'), { min: -180, max: 180, step: 1, format: deg }, light('azimuth')),
