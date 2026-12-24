@@ -15,6 +15,7 @@ import {installLightHandles} from './light-handles.js';
 import {readPose,holdPose,makePoseMotion,samplePoseMotion,dragSettleMs,jointImpulse,sampleJointSettle} from './pose-motion.js';
 import {createStudioMaterials,createRenderer} from './renderer.js';
 import {makeReviewedShirts,reviewedShirtKey} from './reviewed-shirts.js';
+import {makeReachFit} from './reach-fit.js';
 const V=(...a)=>new T.Vector3(...a),D=Math.PI/180,PI=Math.PI,clamp=(x,a,b)=>Math.min(b,Math.max(a,x)),mix=(a,b,t)=>a+(b-a)*t;
 const presets={'Stand':[[17,3,15,-68],[16,2,13,-69]],'Hands on hips':[[47,3,102,-80],[48,3,103,-81]],Holding:[[13,13,92,-20],[13,13,92,-20]],Reach:[[36,69,17,-10],[36,69,17,-10]],'Arm up':[[13,4,18,0],[146,4,28,2]],Twist:[[38,9,62,-45],[12,10,14,0]]};
 const makeDefaults=()=>({domain:'Tops',garment:'Shirt',cut:1,belt:true,loft:60,bodyShape:'Fuller',showForm:false,pose:'Stand',topPoseFrame:'Stand',topReachFrame:-1,topArmFrame:-1,arms:structuredClone(presets.Stand),pronation:[0,0],side:1,twist:0,lean:0,fit:1,sleeve:0,open:2,stiff:76,crease:55,joints:false,handJoints:false,clothingJoints:false,windPhase:0,seed:0,fabricColor:'',views:{},materials:{},tailoring:{},...defaultView('Tops'),...structuredClone(studyDefaults)});
@@ -25,14 +26,19 @@ const renderer=createRenderer({T,s,model,mats,ink}),canvas=renderer.domElement;s
 let dirty=true,queued=0,interaction,lightHandles,bounds=new T.Box3(),windTimer=0,lastMesh='';
 const reduced=matchMedia('(prefers-reduced-motion: reduce)');
 const flags=new URLSearchParams(location.search);
-let reviewedFrame=null;
+let reviewedFrame=null,reachTrack=null,reachAllowed=false,reachRestoring=false;
 const reviewedShirts=makeReviewedShirts({T,mats,onUpdate:key=>{if(reviewedShirtKey(s)===key){lastMesh='';ui();update();}}});
+const reachFits=makeReachFit({T,mats,available:()=>!!renderer.post&&!renderer.soft,getState:()=>s,onReady:()=>{
+ if((reachRestoring||reachAllowed)&&!motion&&reachFits.matches(s,'Reach')&&reachFits.ready(s)){reachAllowed=true;reachRestoring=false;lastMesh='';update();}
+ ui();
+}});
 const topMode=()=>s.domain==='Tops';
 const driveMode=()=>flags.get('drive')!=='0'&&topMode()&&s.garment!=='T-shirt'&&(s.garment!=='Shirt'||(!s.sleeve&&!s.showForm))&&!reduced.matches;
 let drive=null,bindFrames=null,bindKey='',lastDriven='',geometryBuilds=0,driveFrames=0,lastRenderMs=0,lastFrameMs=0,working='static';
 let targetWorker=null,targetJob=null,corrector=null,correctorTicket=0,correctiveFrames=0,correctiveWeight=0,targetStatus='off',targetBuildMs=0;
 function requestTarget(){
  targetJob=null;corrector=null;correctiveWeight=0;targetStatus='off';
+ if(motion?.reachPath){targetStatus='fitted-route';return;}
  if(flags.get('corrective')==='0'||!motion||!driveMode()||typeof Worker!=='function')return;
  try{
   if(!targetWorker){
@@ -78,6 +84,8 @@ function setTopPose(name){
  if(!Object.hasOwn(presets,name))return;
  cancelJointSettle();
  const from=topMode()?painted:readPose(s);
+ const wasFitted=reachAllowed,repeat=name==='Reach'&&s.pose==='Reach'&&wasFitted&&reachFits.matches(s,'Reach');
+ const planned=flags.get('drive')==='0'?null:reachFits.choose(s,from,name,wasFitted);
  if(corrector&&drive&&bindKey===basisKey()){
   // A new gesture starts from what is actually on screen.
   bindFrames=shirtFrames({T,V,D,s:{...s,arms:painted.arms,pronation:painted.pronation}});drive=null;lastDriven='';
@@ -85,7 +93,8 @@ function setTopPose(name){
  s.pose=name;s.topPoseFrame=name;s.topReachFrame=-1;s.topArmFrame=-1;
  s.arms=structuredClone(presets[name]);s.pronation=[0,0];s.twist=name==='Twist'?38:0;s.lean=0;
  motion=topMode()&&!reduced.matches?makePoseMotion(from,readPose(s),performance.now()):null;
- if(motion)motion.start=null;
+ reachAllowed=name==='Reach'&&(!!planned||repeat);reachRestoring=false;
+ if(motion){motion.start=null;if(planned)motion.reachPath=planned;}
  motionProgress=motion?0:1;motionDuration=motion?.duration??0;requestTarget();
 }
 if(flags.get('debug')==='1'){
@@ -116,20 +125,36 @@ function clear(group){for(const o of group.children){if(!o.geometry?.userData?.s
 function updateModelFrame(){
  model.userData.revision=(model.userData.revision||0)+1;
  model.rotation.set(0,(s.domain==='Hands'?0:renderState.twist)*D,(s.domain==='Hands'?0:renderState.lean)*D);rig.rotation.copy(model.rotation);
- model.updateMatrixWorld(true);rig.updateMatrixWorld(true);bounds.setFromObject(model);if(reviewedFrame)bounds.copy(reviewedFrame.framing).applyMatrix4(model.matrixWorld);model.userData.worldBounds=bounds;
+ model.updateMatrixWorld(true);rig.updateMatrixWorld(true);bounds.setFromObject(model);if(reviewedFrame)bounds.copy(reviewedFrame.framing).applyMatrix4(model.matrixWorld);else if(reachTrack)bounds.copy(reachTrack.framing).applyMatrix4(model.matrixWorld);model.userData.worldBounds=bounds;
 }
 function redrawGeometry(){
  geometryBuilds++;cloth=null;drive=null;corrector=null;lastDriven='';working='static';
  clear(model);clear(rig);handles.length=0;rig.visible=false;
- reviewedFrame=reviewedShirts.selection(renderState,quality);
+ reachTrack=null;reviewedFrame=reviewedShirts.selection(renderState,quality);
  if(reviewedFrame){
   try{reviewedShirts.build(reviewedFrame,renderState,ctx,model);}
   catch{reviewedShirts.fail(renderState);reviewedFrame=null;clear(model);clear(rig);handles.length=0;rig.visible=false;queueMicrotask(ui);}
  }
- const trackDrive=!reviewedFrame&&driveMode(),base={...ctx,s:renderState,trackDrive};
- if(!reviewedFrame){if(s.domain==='Tops')buildGarment(base);else buildStudy(ctx);}
+ if(!reviewedFrame&&quality==='still'&&reachFits.drawKey(renderState,reachAllowed)){
+  try{reachTrack=reachFits.mount(reachFits.ready(renderState),renderState,ctx,model);reachFits.paint(reachTrack,1);}
+  catch{reachFits.fail(renderState);reachTrack=null;reachAllowed=false;clear(model);clear(rig);handles.length=0;queueMicrotask(ui);}
+ }
+ const trackDrive=!reviewedFrame&&!reachTrack&&driveMode(),base={...ctx,s:renderState,trackDrive};
+ if(!reviewedFrame&&!reachTrack){if(s.domain==='Tops')buildGarment(base);else buildStudy(ctx);}
  bindFrames=trackDrive?shirtFrames(base):null;if(bindFrames)refitInk(model,bindFrames,renderState);bindKey=trackDrive?basisKey():'';
  updateModelFrame();
+}
+function driveReach(path){
+ if(!reachTrack||reachTrack.data!==path){
+  const adopt=reviewedFrame&&reachFits.takeStand(path,model);
+  if(adopt)reachTrack=adopt;
+  else{
+   clear(model);clear(rig);handles.length=0;rig.visible=false;
+   reachTrack=reachFits.mount(path,s,ctx,model);geometryBuilds++;
+  }
+  reviewedFrame=null;cloth=null;bindFrames=null;drive=null;corrector=null;
+ }
+ reachFits.paint(reachTrack,painted.reachFrame);working='fitted-route';driveFrames++;updateModelFrame();
 }
 function driveGeometry(){
  if(!bindFrames||bindKey!==basisKey())redrawGeometry(); // construction/settings edits, not another motion sample
@@ -191,6 +216,11 @@ function renderFrame(time=performance.now(),{keepPainted=false,exporting=false}=
  const frameStarted=performance.now();
  if(motion&&(!topMode()||reduced.matches))finishMotion();
  if(dragSettle&&(!topMode()||reduced.matches))cancelJointSettle();
+ if(motion?.reachPath&&motion.reachPath!==reachFits.ready(s)){
+  const ready=reachFits.ready(s);
+  if(ready)motion.reachPath=ready;
+  else{motion.reachPath=null;motion.clock=null;reachAllowed=false;}
+ }
  if(motion&&motion.start===null&&!exporting)motion.start=time;
  // Reserve the deceleration interval for the endpoint. Limit jumps after
  // slow first paints; abandon a stalled job rather than blocking input.
@@ -210,7 +240,11 @@ function renderFrame(time=performance.now(),{keepPainted=false,exporting=false}=
     : prev<.965*motion.duration ? Math.min(prev+step,.985*motion.duration) : prev+step;
   }
  }
- const tween=motion?.start!=null?samplePoseMotion(motion,motion.clock!=null&&targetJob?motion.start+motion.clock:Math.max(time,motion.start)):null,animating=!!tween?.moving;
+ if(motion?.start!=null&&!keepPainted&&motion.reachPath){
+  const dt=Math.max(0,time-(motion.pathTime??time));motion.pathTime=time;
+  motion.clock=(motion.clock??0)+Math.min(dt,motion.duration*.103);
+ }
+ const tween=motion?.start!=null?samplePoseMotion(motion,motion.clock!=null&&(targetJob||motion.reachPath)?motion.start+motion.clock:Math.max(time,motion.start)):null,animating=!!tween?.moving;
  const oldPainted=painted;let paintedImpulse=0;
  if(dragSettle&&dragSettle.start===null&&!exporting)dragSettle.start=time;
  const releaseElapsed=dragSettle?.start!=null?Math.max(0,time-dragSettle.start):0;
@@ -230,9 +264,17 @@ function renderFrame(time=performance.now(),{keepPainted=false,exporting=false}=
  fastRender(!exporting&&(animating||releasing||trackedPointers.size>0));
  const tracking=posePointers.size&&driveMode()&&performance.now()<clothUntil;
  if(tracking||dirty||animating||releasing||lastAnimating||exporting){
-  const meshState=JSON.stringify([s.domain,s.garment,s.belt,s.loft,s.cut,s.bodyShape,s.showForm,renderState.arms,renderState.pronation,renderState.twist,renderState.lean,s.fit,s.sleeve,s.open,s.seed,s.stiff,s.crease,s.shade,s.joints,s.side,s.legPose,s.legBasePose,s.legs,s.legSide,s.legSwing,s.ankles,s.shade===2?[s.line,s.lineThreshold]:0,s.bottom,s.handCount,s.handSide,s.handPoses,s.fingers,s.spread,s.handStyle,s.boniness,s.wind,s.windFrom,s.windFreeze,topMode()?quality:'still',followThrough,reviewedShirtKey(renderState,quality)]);
-  if(quality==='moving'&&driveMode())driveGeometry();
-  else if(drive||meshState!==lastMesh||(s.domain==='Bottoms'&&s.wind>0&&!s.windFreeze)){
+  const meshState=JSON.stringify([s.domain,s.garment,s.belt,s.loft,s.cut,s.bodyShape,s.showForm,renderState.arms,renderState.pronation,renderState.twist,renderState.lean,s.fit,s.sleeve,s.open,s.seed,s.stiff,s.crease,s.shade,s.joints,s.side,s.legPose,s.legBasePose,s.legs,s.legSide,s.legSwing,s.ankles,s.shade===2?[s.line,s.lineThreshold]:0,s.bottom,s.handCount,s.handSide,s.handPoses,s.fingers,s.spread,s.handStyle,s.boniness,s.wind,s.windFrom,s.windFreeze,topMode()?quality:'still',followThrough,reviewedShirtKey(renderState,quality),reachFits.drawKey(renderState,reachAllowed)]);
+  if(quality==='moving'&&motion?.reachPath&&motion.reachPath===reachFits.ready(s)){
+   try{driveReach(motion.reachPath);}
+   catch{reachFits.fail(s);motion.reachPath=null;reachAllowed=false;reachTrack=null;redrawGeometry();driveGeometry();queueMicrotask(ui);}
+  }else if(quality==='moving'&&driveMode()){
+   if(reachTrack){reachTrack=null;redrawGeometry();}
+   driveGeometry();
+  }else if(quality==='still'&&reachTrack&&working==='fitted-route'&&reachFits.drawKey(s,reachAllowed)&&reachTrack.data===reachFits.ready(s)){
+   reachFits.paint(reachTrack,1);working='fitted-rest';lastMesh=meshState;updateModelFrame();
+  }
+  else if(drive||reachTrack&&working==='fitted-route'||meshState!==lastMesh||(s.domain==='Bottoms'&&s.wind>0&&!s.windFreeze)){
    redrawGeometry();lastMesh=meshState;
   }
   dirty=false
@@ -245,8 +287,12 @@ function renderFrame(time=performance.now(),{keepPainted=false,exporting=false}=
  if(settling&&!windTimer&&document.visibilityState!=='hidden')windTimer=setTimeout(()=>{windTimer=0;update()},renderer.soft?160:60);
 }
 function renderOnly(){if(!queued)queued=requestAnimationFrame(renderFrame)}
-function update(){dirty=true;renderOnly()}
-function ui(){createUI(ctx)}
+function update(){
+ if(reachAllowed&&(s.pose!=='Reach'||s.domain!=='Tops'||s.garment!=='Shirt'))reachAllowed=false;
+ if(reachRestoring&&!reachFits.matches(s,'Reach'))reachRestoring=false;
+ dirty=true;renderOnly();
+}
+function ui(){createUI(ctx);reachFits.warm(s)}
 function note(msg){status.textContent='';status.textContent=msg}
 function fitView(){
  const d=defaultView(s.domain);
@@ -261,7 +307,10 @@ function restorePose(){
  try{
   const raw=localStorage.getItem(key)||localStorage.getItem('lumaPose');
   if(!raw)return note('No saved pose on this device.');
-  const next=restoreLocalState(makeDefaults,JSON.parse(raw));finishMotion();Object.assign(s,next);ui();update();note('Saved pose restored.');
+  const next=restoreLocalState(makeDefaults,JSON.parse(raw));finishMotion();Object.assign(s,next);
+  reachRestoring=s.pose==='Reach'&&reachFits.matches(s,'Reach');
+  reachAllowed=reachRestoring&&!!reachFits.ready(s);if(reachAllowed)reachRestoring=false;
+  ui();update();note('Saved pose restored.');
  }catch{note('Could not load this pose. Your current pose was kept.')}
 }
 function savePNG(){
@@ -275,8 +324,8 @@ function savePNG(){
   if(!preview)note('PNG ready. Check your browser’s downloads.');
  }catch{note('Could not make a PNG. Try resetting the view and exporting again.')}
 }
-function reset(){finishMotion();Object.assign(s,makeDefaults());fitView();ui();update();note('Workspace reset.')}
-const ctx={fitChoiceNames:reviewedShirts.labels,fitChoiceNotice:reviewedShirts.notice,T,V,D,s,model,mesh,tube,profile,stroke,bone,rig,handles,mats,clamp,mix,camera,canvas,stage,ui,update,renderOnly,lightViewNormal:()=>camera.getWorldDirection(V()).negate().toArray(),fitView,setView,savePNG,savePose,restorePose,reset,syncControls:()=>syncControls(s),presets,getState:()=>s,getPaintState:()=>renderState,interruptPose,markPosePointer:beginPosePointer,cancelPosePointers:()=>{posePointers.clear();cancelJointSettle();dirty=true},get quality(){return quality},get followThrough(){return followThrough},get sag(){return .021*(1-s.stiff/125)},studies,applyStudy(index){finishMotion();loadStudy(s,studies[index],presets,ctx.actions,defaultView);dirty=true},actions:{setStudyPose,setTopPose,interruptPose,selectWorkspace,selectGarment,mirrorTopArm}};
+function reset(){finishMotion();reachAllowed=false;reachRestoring=false;Object.assign(s,makeDefaults());fitView();ui();update();note('Workspace reset.')}
+const ctx={fitChoiceNames:reviewedShirts.labels,fitChoiceNotice:v=>reachFits.notice(v,reachAllowed)??reviewedShirts.notice(v),T,V,D,s,model,mesh,tube,profile,stroke,bone,rig,handles,mats,clamp,mix,camera,canvas,stage,ui,update,renderOnly,lightViewNormal:()=>camera.getWorldDirection(V()).negate().toArray(),fitView,setView,savePNG,savePose,restorePose,reset,syncControls:()=>syncControls(s),presets,getState:()=>s,getPaintState:()=>renderState,interruptPose,markPosePointer:beginPosePointer,cancelPosePointers:()=>{posePointers.clear();cancelJointSettle();dirty=true},get quality(){return quality},get followThrough(){return followThrough},get sag(){return .021*(1-s.stiff/125)},studies,applyStudy(index){finishMotion();loadStudy(s,studies[index],presets,ctx.actions,defaultView);dirty=true},actions:{setStudyPose,setTopPose,interruptPose,selectWorkspace,selectGarment,mirrorTopArm}};
 interaction=installInteractions(ctx);
 lightHandles=installLightHandles(ctx);
 document.addEventListener('pointerdown',e=>{if(e.target===canvas||e.target.matches?.('input[type=range]')){

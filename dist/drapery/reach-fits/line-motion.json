@@ -1,0 +1,549 @@
+{
+  "schema": 1,
+  "style": "line",
+  "quantization": 0.000025,
+  "samples": [
+    0,
+    0.0625,
+    0.125,
+    0.1875,
+    0.25,
+    0.3125,
+    0.375,
+    0.4375,
+    0.5,
+    0.5625,
+    0.625,
+    0.6875,
+    0.75,
+    0.8125,
+    0.875,
+    0.9375,
+    1
+  ],
+  "parts": [
+    {
+      "off": 0,
+      "length": 11205,
+      "meshOriginal": 3,
+      "role": 0,
+      "type": "BufferGeometry",
+      "indices": 21648
+    },
+    {
+      "off": 11205,
+      "length": 11205,
+      "meshOriginal": 4,
+      "role": 0,
+      "type": "BufferGeometry",
+      "indices": 21648
+    },
+    {
+      "off": 22410,
+      "length": 1026,
+      "meshOriginal": 5,
+      "role": 2,
+      "type": "TubeGeometry",
+      "indices": 1680
+    },
+    {
+      "off": 23436,
+      "length": 918,
+      "meshOriginal": 6,
+      "role": 2,
+      "type": "TubeGeometry",
+      "indices": 1500
+    },
+    {
+      "off": 24354,
+      "length": 11205,
+      "meshOriginal": 7,
+      "role": 0,
+      "type": "BufferGeometry",
+      "indices": 21648
+    },
+    {
+      "off": 35559,
+      "length": 11205,
+      "meshOriginal": 8,
+      "role": 0,
+      "type": "BufferGeometry",
+      "indices": 21648
+    },
+    {
+      "off": 46764,
+      "length": 1026,
+      "meshOriginal": 9,
+      "role": 2,
+      "type": "TubeGeometry",
+      "indices": 1680
+    },
+    {
+      "off": 47790,
+      "length": 918,
+      "meshOriginal": 10,
+      "role": 2,
+      "type": "TubeGeometry",
+      "indices": 1500
+    },
+    {
+      "off": 48708,
+      "length": 1896,
+      "meshOriginal": 11,
+      "role": 0,
+      "type": "BufferGeometry",
+      "indices": 3276
+    },
+    {
+      "off": 50604,
+      "length": 990,
+      "meshOriginal": 12,
+      "role": 2,
+      "type": "TubeGeometry",
+      "indices": 1620
+    },
+    {
+      "off": 51594,
+      "length": 882,
+      "meshOriginal": 13,
+      "role": 4,
+      "type": "TubeGeometry",
+      "indices": 1440
+    },
+    {
+      "off": 52476,
+      "length": 1896,
+      "meshOriginal": 14,
+      "role": 0,
+      "type": "BufferGeometry",
+      "indices": 3276
+    },
+    {
+      "off": 54372,
+      "length": 990,
+      "meshOriginal": 15,
+      "role": 2,
+      "type": "TubeGeometry",
+      "indices": 1620
+    },
+    {
+      "off": 55362,
+      "length": 882,
+      "meshOriginal": 16,
+      "role": 4,
+      "type": "TubeGeometry",
+      "indices": 1440
+    },
+    {
+      "off": 56244,
+      "length": 351,
+      "meshOriginal": 17,
+      "role": 2,
+      "type": "SphereGeometry",
+      "indices": 504
+    },
+    {
+      "off": 56595,
+      "length": 126,
+      "meshOriginal": 18,
+      "role": 4,
+      "type": "TubeGeometry",
+      "indices": 180
+    },
+    {
+      "off": 56721,
+      "length": 351,
+      "meshOriginal": 19,
+      "role": 2,
+      "type": "SphereGeometry",
+      "indices": 504
+    },
+    {
+      "off": 57072,
+      "length": 126,
+      "meshOriginal": 20,
+      "role": 4,
+      "type": "TubeGeometry",
+      "indices": 180
+    },
+    {
+      "off": 57198,
+      "length": 351,
+      "meshOriginal": 21,
+      "role": 2,
+      "type": "SphereGeometry",
+      "indices": 504
+    },
+    {
+      "off": 57549,
+      "length": 351,
+      "meshOriginal": 22,
+      "role": 2,
+      "type": "SphereGeometry",
+      "indices": 504
+    },
+    {
+      "off": 57900,
+      "length": 351,
+      "meshOriginal": 23,
+      "role": 2,
+      "type": "SphereGeometry",
+      "indices": 504
+    },
+    {
+      "off": 58251,
+      "length": 351,
+      "meshOriginal": 24,
+      "role": 2,
+      "type": "SphereGeometry",
+      "indices": 504
+    },
+    {
+      "off": 58602,
+      "length": 351,
+      "meshOriginal": 25,
+      "role": 2,
+      "type": "SphereGeometry",
+      "indices": 504
+    },
+    {
+      "off": 58953,
+      "length": 756,
+      "meshOriginal": 26,
+      "role": 3,
+      "type": "BufferGeometry",
+      "indices": 1260
+    },
+    {
+      "off": 59709,
+      "length": 756,
+      "meshOriginal": 27,
+      "role": 3,
+      "type": "BufferGeometry",
+      "indices": 1260
+    },
+    {
+      "off": 60465,
+      "length": 1323,
+      "meshOriginal": 28,
+      "role": 3,
+      "type": "BufferGeometry",
+      "indices": 2304
+    },
+    {
+      "off": 61788,
+      "length": 882,
+      "meshOriginal": 29,
+      "role": 5,
+      "type": "BufferGeometry",
+      "indices": 1440
+    },
+    {
+      "off": 62670,
+      "length": 441,
+      "meshOriginal": 30,
+      "role": 3,
+      "type": "BufferGeometry",
+      "indices": 576
+    },
+    {
+      "off": 63111,
+      "length": 882,
+      "meshOriginal": 31,
+      "role": 4,
+      "type": "TubeGeometry",
+      "indices": 1440
+    },
+    {
+      "off": 63993,
+      "length": 198,
+      "meshOriginal": 32,
+      "role": 2,
+      "type": "TubeGeometry",
+      "indices": 300
+    },
+    {
+      "off": 64191,
+      "length": 1323,
+      "meshOriginal": 33,
+      "role": 3,
+      "type": "BufferGeometry",
+      "indices": 2304
+    },
+    {
+      "off": 65514,
+      "length": 882,
+      "meshOriginal": 34,
+      "role": 5,
+      "type": "BufferGeometry",
+      "indices": 1440
+    },
+    {
+      "off": 66396,
+      "length": 441,
+      "meshOriginal": 35,
+      "role": 3,
+      "type": "BufferGeometry",
+      "indices": 576
+    },
+    {
+      "off": 66837,
+      "length": 882,
+      "meshOriginal": 36,
+      "role": 4,
+      "type": "TubeGeometry",
+      "indices": 1440
+    },
+    {
+      "off": 67719,
+      "length": 198,
+      "meshOriginal": 37,
+      "role": 2,
+      "type": "TubeGeometry",
+      "indices": 300
+    },
+    {
+      "off": 67917,
+      "length": 12936,
+      "meshOriginal": 38,
+      "role": 0,
+      "type": "BufferGeometry",
+      "indices": 25536
+    },
+    {
+      "off": 80853,
+      "length": 1458,
+      "meshOriginal": 39,
+      "role": 2,
+      "type": "TubeGeometry",
+      "indices": 2400
+    },
+    {
+      "off": 82311,
+      "length": 243,
+      "meshOriginal": 40,
+      "role": 4,
+      "type": "BufferGeometry",
+      "indices": 312
+    },
+    {
+      "off": 82554,
+      "length": 243,
+      "meshOriginal": 41,
+      "role": 4,
+      "type": "BufferGeometry",
+      "indices": 312
+    },
+    {
+      "off": 82797,
+      "length": 243,
+      "meshOriginal": 42,
+      "role": 4,
+      "type": "BufferGeometry",
+      "indices": 312
+    },
+    {
+      "off": 83040,
+      "length": 243,
+      "meshOriginal": 43,
+      "role": 4,
+      "type": "BufferGeometry",
+      "indices": 312
+    },
+    {
+      "off": 83283,
+      "length": 243,
+      "meshOriginal": 44,
+      "role": 4,
+      "type": "BufferGeometry",
+      "indices": 312
+    },
+    {
+      "off": 83526,
+      "length": 243,
+      "meshOriginal": 45,
+      "role": 4,
+      "type": "BufferGeometry",
+      "indices": 312
+    },
+    {
+      "off": 83769,
+      "length": 243,
+      "meshOriginal": 46,
+      "role": 4,
+      "type": "BufferGeometry",
+      "indices": 312
+    },
+    {
+      "off": 84012,
+      "length": 1176,
+      "meshOriginal": 47,
+      "role": 0,
+      "type": "BufferGeometry",
+      "indices": 2016
+    },
+    {
+      "off": 85188,
+      "length": 720,
+      "meshOriginal": 48,
+      "role": 3,
+      "type": "BufferGeometry",
+      "indices": 1152
+    },
+    {
+      "off": 85908,
+      "length": 882,
+      "meshOriginal": 49,
+      "role": 2,
+      "type": "TubeGeometry",
+      "indices": 1440
+    },
+    {
+      "off": 86790,
+      "length": 882,
+      "meshOriginal": 50,
+      "role": 2,
+      "type": "TubeGeometry",
+      "indices": 1440
+    },
+    {
+      "off": 87672,
+      "length": 198,
+      "meshOriginal": 51,
+      "role": 2,
+      "type": "TubeGeometry",
+      "indices": 300
+    },
+    {
+      "off": 87870,
+      "length": 231,
+      "meshOriginal": 52,
+      "role": 2,
+      "type": "SphereGeometry",
+      "indices": 300
+    },
+    {
+      "off": 88101,
+      "length": 12936,
+      "meshOriginal": 54,
+      "role": 0,
+      "type": "BufferGeometry",
+      "indices": 25536
+    },
+    {
+      "off": 101037,
+      "length": 1458,
+      "meshOriginal": 55,
+      "role": 2,
+      "type": "TubeGeometry",
+      "indices": 2400
+    },
+    {
+      "off": 102495,
+      "length": 243,
+      "meshOriginal": 56,
+      "role": 4,
+      "type": "BufferGeometry",
+      "indices": 312
+    },
+    {
+      "off": 102738,
+      "length": 243,
+      "meshOriginal": 57,
+      "role": 4,
+      "type": "BufferGeometry",
+      "indices": 312
+    },
+    {
+      "off": 102981,
+      "length": 243,
+      "meshOriginal": 58,
+      "role": 4,
+      "type": "BufferGeometry",
+      "indices": 312
+    },
+    {
+      "off": 103224,
+      "length": 243,
+      "meshOriginal": 59,
+      "role": 4,
+      "type": "BufferGeometry",
+      "indices": 312
+    },
+    {
+      "off": 103467,
+      "length": 243,
+      "meshOriginal": 60,
+      "role": 4,
+      "type": "BufferGeometry",
+      "indices": 312
+    },
+    {
+      "off": 103710,
+      "length": 243,
+      "meshOriginal": 61,
+      "role": 4,
+      "type": "BufferGeometry",
+      "indices": 312
+    },
+    {
+      "off": 103953,
+      "length": 243,
+      "meshOriginal": 62,
+      "role": 4,
+      "type": "BufferGeometry",
+      "indices": 312
+    },
+    {
+      "off": 104196,
+      "length": 1176,
+      "meshOriginal": 63,
+      "role": 0,
+      "type": "BufferGeometry",
+      "indices": 2016
+    },
+    {
+      "off": 105372,
+      "length": 720,
+      "meshOriginal": 64,
+      "role": 3,
+      "type": "BufferGeometry",
+      "indices": 1152
+    },
+    {
+      "off": 106092,
+      "length": 882,
+      "meshOriginal": 65,
+      "role": 2,
+      "type": "TubeGeometry",
+      "indices": 1440
+    },
+    {
+      "off": 106974,
+      "length": 882,
+      "meshOriginal": 66,
+      "role": 2,
+      "type": "TubeGeometry",
+      "indices": 1440
+    },
+    {
+      "off": 107856,
+      "length": 198,
+      "meshOriginal": 67,
+      "role": 2,
+      "type": "TubeGeometry",
+      "indices": 300
+    },
+    {
+      "off": 108054,
+      "length": 231,
+      "meshOriginal": 68,
+      "role": 2,
+      "type": "SphereGeometry",
+      "indices": 300
+    }
+  ],
+  "scalarCount": 108285,
+  "gzipBytes": 1020136,
+  "checksum": "76102d15b1137bf0480a5fc6a0db6bdd17e2238726d6a4d3645e421e8e011fc3"
+}
