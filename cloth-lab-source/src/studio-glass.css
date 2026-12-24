@@ -93,27 +93,24 @@ dialog:is(.skirt-help,.cloth-dialog)::backdrop {background:#0a0c111c}
 }
 @media (max-width:740px){#app{--archive-inset:12px}}
 
-/* White glyphs live on the common smoked-glass surface. Keep individual
-   archive tools lightly glazed, not solid cards or nested blurred layers. */
 @media (forced-colors:none){
  #app .top-bar .skirt-help-button {color:#fff}
- #app .cloth-tools button.button {
-  color:#fff;background:rgb(255 255 255 / .08);
-  border-color:transparent;box-shadow:inset 0 1px 0 #ffffff22,inset 0 0 0 1px #ffffff24
- }
- #app .cloth-tools button.button:not(:disabled):hover {background:rgb(255 255 255 / .17)}
- #app .cloth-tools button.button[aria-pressed=true] {
-  background:rgb(255 255 255 / .26);box-shadow:inset 0 0 0 1px #ffffff76
- }
+ #app #viewport .cloth-tools {border:0;box-shadow:0 4px 14px #10172722;justify-items:center}
+ #app .cloth-tools button.button {color:white;background:transparent;border:0;box-shadow:none}
+ #app .cloth-tools button.button:not(:disabled):hover {background:#ffffff1f}
+ #app .cloth-tools button.button[aria-pressed=true] {background:#ffffff33}
  #app :is(.cloth-tools button.button,.top-bar .skirt-help-button):focus-visible {
   outline:2px solid white;outline-offset:1px
  }
 }
 
-.light-controls > button {width:100%}
-.light-options p {margin:9px 0}
-.light-options > div {display:flex;gap:5px;flex-wrap:wrap}
-.light-options button {flex:auto;font-size:11px;padding-inline:6px}
+.light-controls,.light-bank,.light-actions {display:grid;gap:6px}
+.light-bank {grid-template-columns:repeat(2,minmax(0,1fr))}
+.light-actions {grid-template-columns:repeat(3,minmax(0,1fr))}
+.light-controls .button {padding-inline:4px}
+.light-controls [hidden],.light-overlay [hidden] {display:none}
+.light-bank button::before {content:"";display:inline-block;vertical-align:middle;margin-right:7px;width:9px;height:9px;border-radius:50%;background:var(--lamp);box-shadow:0 0 0 1px #0002}
+.light-lamp.selected {box-shadow:0 0 0 2px #477ed9,0 2px 9px #0005}
 .light-overlay {position:absolute;inset:0;pointer-events:none;z-index:2}
 .light-beam,.light-lamp {position:absolute;left:50%;top:50%}
 .light-beam {transform-origin:left center;border-top:2px solid;filter:drop-shadow(0 1px 1px #0009)}

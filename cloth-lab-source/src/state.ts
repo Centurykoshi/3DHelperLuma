@@ -37,15 +37,28 @@ export const RANGES = {
   rim: { min: 0, max: 2, step: 0.05 },
 } as const;
 
-export interface LightState {
-  rimAngles?: { azimuth: number; elevation: number };
-  /** 方位角（度）：0 为正对镜头方向打光，正值来自右侧 */
+export const LIGHT_TYPES = ['Sun','Direct','Spot','Point'] as const;
+export const MAX_LIGHTS = 12;
+export interface Source {
+  type: typeof LIGHT_TYPES[number];
+  color: HexColor;
+  on: boolean;
   azimuth: number;
-  /** 高度角（度）：正值来自上方 */
   elevation: number;
   intensity: number;
+  cone: number;
+}
+export interface LightState {
+  sources: Source[];
+  selected: number;
   ambient: number;
-  rim: number;
+}
+
+export function studioLights(): LightState {
+  return { selected: 0, ambient: .46, sources: [
+    {type:'Sun', on:true, color:'#fff6ec', azimuth:4, elevation:69, intensity:2.8, cone:30},
+    {type:'Sun', on:true, color:'#dfe8ff', azimuth:-176.806, elevation:24.98, intensity:1.25, cone:30},
+  ] };
 }
 
 /**
@@ -149,13 +162,13 @@ export type SkinTone = (typeof SKIN_TONES)[number];
 export const BACKGROUNDS = ['#f2f3f5', '#e6e4df', '#787878', '#171717', '#ffffff'] as const;
 export type Background = HexColor;
 
-export const LIGHT_PRESETS: readonly { id: string; light: Pick<LightState, 'azimuth' | 'elevation' | 'rim'> }[] = [
-  { id: 'rembrandt', light: { azimuth: -45, elevation: 40, rim: 0.2 } },
-  { id: 'side', light: { azimuth: -90, elevation: 10, rim: 0.2 } },
-  { id: 'front', light: { azimuth: 0, elevation: 15, rim: 0 } },
-  { id: 'top', light: { azimuth: 0, elevation: 80, rim: 0.2 } },
-  { id: 'under', light: { azimuth: 20, elevation: -55, rim: 0.2 } },
-  { id: 'back', light: { azimuth: 160, elevation: 25, rim: 1.2 } },
+export const LIGHT_PRESETS: readonly { id: string; light: Pick<Source, 'azimuth' | 'elevation'> }[] = [
+  { id: 'rembrandt', light: { azimuth: -45, elevation: 40 } },
+  { id: 'side', light: { azimuth: -90, elevation: 10 } },
+  { id: 'front', light: { azimuth: 0, elevation: 15 } },
+  { id: 'top', light: { azimuth: 0, elevation: 80 } },
+  { id: 'under', light: { azimuth: 20, elevation: -55 } },
+  { id: 'back', light: { azimuth: 160, elevation: 25 } },
 ];
 
 const presetPose = (id: string) => ({ angles: torsoAnglesById(id), presetId: id, seat: presetSeat(id) });
@@ -191,7 +204,7 @@ export function createInitialState(locale: Locale): AppState {
     source: 'preset',
     tracking: { starting: null, frozen: false, timerSeconds: 5, countdown: null },
     shading: { mode: 'skin', skinTone: SKIN_TONES[0], notanThreshold: 0.35, toonSteps: 2, lineWidth: 1.5, lineThreshold: 12, lineShade: false },
-    light: { azimuth: -45, elevation: 40, intensity: 2.6, ambient: 0.5, rim: 0.2 },
+    light: studioLights(),
     studioColors: { ...STUDIO_COLORS_DEFAULTS },
     fabricColors: {},
     view: { fov: 35, background: BACKGROUNDS[0] },

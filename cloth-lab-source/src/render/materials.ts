@@ -122,12 +122,22 @@ export function createNotanMaterial(threshold: IUniform<number>): MeshLambertMat
       .replace(
         '#include <opaque_fragment>',
         `float keyLit = 0.0;
-#if NUM_DIR_LIGHTS > 0
+#if NUM_SPOT_LIGHTS > 0 && (NUM_SPOT_LIGHT_SHADOWS > 0 || NUM_DIR_LIGHTS == 0)
+  IncidentLight studySpot;
+  getSpotLightInfo( spotLights[0], -vViewPosition, studySpot );
+  keyLit = studySpot.visible ? step( notanThreshold, dot( normal, studySpot.direction ) ) : 0.0;
+  #if defined( USE_SHADOWMAP ) && NUM_SPOT_LIGHT_SHADOWS > 0
+    SpotLightShadow studyShadow = spotLightShadows[0];
+    keyLit *= step( 0.5, getShadow( spotShadowMap[0], studyShadow.shadowMapSize, studyShadow.shadowIntensity, studyShadow.shadowBias, studyShadow.shadowRadius, vSpotLightCoord[0] ) );
+  #endif
+#elif NUM_DIR_LIGHTS > 0
   keyLit = step( notanThreshold, dot( normal, directionalLights[ 0 ].direction ) );
   #if defined( USE_SHADOWMAP ) && NUM_DIR_LIGHT_SHADOWS > 0
     DirectionalLightShadow keyShadow = directionalLightShadows[ 0 ];
     keyLit *= step( 0.5, getShadow( directionalShadowMap[ 0 ], keyShadow.shadowMapSize, keyShadow.shadowIntensity, keyShadow.shadowBias, keyShadow.shadowRadius, vDirectionalShadowCoord[ 0 ] ) );
   #endif
+#elif NUM_POINT_LIGHTS > 0
+  keyLit = step( notanThreshold, dot( normal, normalize( pointLights[0].position + vViewPosition ) ) );
 #endif
 gl_FragColor = vec4( mix( notanShadow, notanLight, keyLit ), 1.0 );`,
       );

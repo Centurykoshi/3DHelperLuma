@@ -44,7 +44,7 @@ for(const half of ['upper','lower'] as const){
  s.garment[half].kind=half==='upper'?'shirt':'skirt';
  s.garment.upperFigure='female';s.garment.fit='loose';s.garment.unbuttoned=3;
  s.fabricColors={shirt:'#aa0033',skirt:'#2255dd'};
- s.light.azimuth=50;s.view.background='#445f87';s.view.fov=46;
+ s.light.sources[0].azimuth=50;s.view.background='#445f87';s.view.fov=46;
  const other=half==='upper'?'lower':'upper';
  applyTorsoPreset(s,other,half==='upper'?'squat':'reach');
  // Current body edited away from its canonical pose, plus held/edit state.

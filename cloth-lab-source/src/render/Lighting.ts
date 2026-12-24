@@ -1,6 +1,6 @@
 /* Modified in Skirt Lab: optional skirt presentation controls. Apache-2.0, see NOTICE. */
 import {
-  DirectionalLight,
+  DirectionalLight, SpotLight, PointLight, Color,
   HemisphereLight,
   MathUtils,
   PMREMGenerator,
@@ -35,106 +35,108 @@ export function lightAngles(direction: Vector3): { azimuth: number; elevation: n
   };
 }
 
-export function rimDirection(state: LightState, out: Vector3): Vector3 {
-  const manual = state.rimAngles;
-  if (manual) return lightDirection(manual.azimuth, manual.elevation, out);
-  return out.set(-Math.sin(MathUtils.degToRad(state.azimuth)) * 0.6, 0.35, -0.75).normalize();
+const v0 = new Vector3();
+type Lamp = DirectionalLight | PointLight | SpotLight;
+
+function createLamp(type: string): Lamp {
+  const lamp = type === 'Sun' ? new DirectionalLight() :
+    type === 'Point' ? new PointLight() : new SpotLight();
+  if (lamp instanceof PointLight) return lamp;
+  const shadow = lamp.shadow;
+  shadow.mapSize.set(2048,2048);
+  Object.assign(shadow.camera, {near:.05, far:2});
+  if (lamp instanceof DirectionalLight) {
+    Object.assign(shadow.camera, {left:-.32, right:.32, top:.32, bottom:-.32});
+  }
+  shadow.camera.updateProjectionMatrix();
+  shadow.bias = -.0002;
+  shadow.normalBias = .0015;
+  shadow.radius = 3;
+  return lamp;
 }
 
-const v0 = new Vector3();
-
-/** 阴影相机覆盖范围（米），够容纳双手 */
-const SHADOW_EXTENT = 0.32;
-const LIGHT_DISTANCE = 1;
-
-/**
- * 三点布光：主光（投射阴影）+ 轮廓光（从主光对侧后方勾边）+ 环境光（半球光 + 室内环境贴图）。
- * 主光方向用相对镜头的方位角/高度角描述：画面上「左上方打光」转到哪个视角都是左上方。
- */
 export class Lighting {
-  private readonly key = new DirectionalLight('#fff6ec', 1);
-  private readonly rim = new DirectionalLight('#dfe8ff', 1);
-  private readonly hemi = new HemisphereLight('#f2f4ff', '#3a3430', 1);
-  private readonly reflectedFill = new HemisphereLight('#ffffff','#ffffff',0);
+  private readonly lamps: Lamp[] = [];
+  private readonly hemi = new HemisphereLight();
+  private readonly reflectedFill = new HemisphereLight();
   private state!: LightState;
-
-  private readonly right = new Vector3();
-  private readonly up = new Vector3();
-  private readonly back = new Vector3();
-  private readonly dir = new Vector3();
+  private readonly energy = new Color();
 
   constructor(private readonly scene: Scene, renderer: WebGLRenderer) {
     const pmrem = new PMREMGenerator(renderer);
-    scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+    scene.environment = pmrem.fromScene(new RoomEnvironment(), .04).texture;
     pmrem.dispose();
+    scene.add(this.hemi, this.reflectedFill);
+  }
 
-    const shadow = this.key.shadow;
-    shadow.mapSize.set(2048, 2048);
-    Object.assign(shadow.camera, {
-      left: -SHADOW_EXTENT,
-      right: SHADOW_EXTENT,
-      top: SHADOW_EXTENT,
-      bottom: -SHADOW_EXTENT,
-      near: 0.05,
-      far: LIGHT_DISTANCE * 2,
-    });
-    shadow.camera.updateProjectionMatrix();
-    this.key.castShadow = true;
-    // 蒙皮网格自阴影：用法线偏移消除条纹，同时保留手指间的接触阴影
-    shadow.bias = -0.0002;
-    shadow.normalBias = 0.0015;
-    shadow.radius = 3;
-
-    this.reflectedFill.visible=false;
-    scene.add(this.key, this.key.target, this.rim, this.rim.target, this.hemi, this.reflectedFill);
+  private removeLast() {
+    const lamp = this.lamps.pop()!;
+    lamp.removeFromParent();
+    if (!(lamp instanceof PointLight)) lamp.target.removeFromParent();
+    lamp.dispose();
   }
 
   apply(state: LightState, background:HexColor, colors:StudioColors): void {
     this.state = state;
-    const tint=studioLightColors(background,colors);
-    this.key.color.copy(tint.key);
-    this.rim.color.copy(tint.rim);
+    // Preserve scene order for the shadow caster. Reuse lights throughout drags.
+    const mismatch = this.lamps.findIndex((lamp,i) => {
+      const type = state.sources[i]?.type;
+      return !type || (type === 'Sun') !== (lamp instanceof DirectionalLight)
+        || (type === 'Point') !== (lamp instanceof PointLight);
+    });
+    if (mismatch >= 0) while (this.lamps.length > mismatch) this.removeLast();
+    this.energy.setRGB(0,0,0);
+    state.sources.forEach((source,i) => {
+      if (!this.lamps[i]) {
+        const lamp = createLamp(source.type);
+        this.lamps.push(lamp);
+        this.scene.add(lamp);
+        if (!(lamp instanceof PointLight)) this.scene.add(lamp.target);
+      }
+      const lamp = this.lamps[i];
+      lamp.visible = source.on && source.intensity > 0;
+      lamp.color.set(source.color);
+      lamp.intensity = source.intensity;
+      if (lamp instanceof SpotLight) {
+        lamp.angle = MathUtils.degToRad(source.type === 'Direct' ? 55 : source.cone);
+        lamp.penumbra = source.type === 'Direct' ? .6 : .45;
+      }
+      if (lamp.visible) this.energy.add(lamp.color.clone().multiplyScalar(lamp.intensity));
+    });
+    const tint = studioLightColors(background,colors);
     this.hemi.color.copy(tint.sky);
     this.hemi.groundColor.copy(tint.ground);
-    this.reflectedFill.color.copy(tint.bounceSky);
-    this.reflectedFill.groundColor.copy(tint.bounceGround);
-    // The cap is a practical studio-light exposure shoulder, not material tint.
+    // Approximate incident RGB energy relative to the original two-light studio.
+    const base = new Color('#fff6ec').multiplyScalar(2.8).add(new Color('#dfe8ff').multiplyScalar(1.25));
+    for (const c of ['r','g','b'] as const) this.energy[c] = Math.min(2,this.energy[c]/base[c]);
+    this.reflectedFill.color.copy(tint.bounceSky).multiply(this.energy);
+    this.reflectedFill.groundColor.copy(tint.bounceGround).multiply(this.energy);
     this.reflectedFill.intensity=Math.min(7,state.ambient*tint.bounceScale);
-    this.reflectedFill.visible=this.reflectedFill.intensity>0;
-    this.key.intensity = state.intensity;
-    this.rim.intensity = state.rim * 2.5;
-    this.rim.visible = state.rim > 0;
-    this.hemi.intensity = state.ambient * 0.8;
-    this.scene.environmentIntensity = state.ambient * 0.7;
+    this.reflectedFill.visible=this.reflectedFill.intensity>0 && this.energy.getHex()!==0;
+    this.hemi.intensity = state.ambient * .8;
+    this.scene.environmentIntensity = state.ambient * .7;
   }
 
-  /** Actual light colors in the live renderer, for release diagnostics. */
-  colorDiagnostics(){return {key:'#'+this.key.color.getHexString(),rim:'#'+this.rim.color.getHexString(),sky:'#'+this.hemi.color.getHexString(),ground:'#'+this.hemi.groundColor.getHexString(),bounceSky:'#'+this.reflectedFill.color.getHexString(),bounceGround:'#'+this.reflectedFill.groundColor.getHexString(),bounceIntensity:this.reflectedFill.intensity,bounceActive:this.reflectedFill.visible};}
+  colorDiagnostics(){
+    return {sources:this.lamps.map((l,i)=>({type:this.state.sources[i].type,color:'#'+l.color.getHexString(),
+      intensity:l.intensity,enabled:l.visible,shadow:l.castShadow,position:l.position.toArray()})),
+      bounceSky:'#'+this.reflectedFill.color.getHexString(),bounceGround:'#'+this.reflectedFill.groundColor.getHexString(),
+      bounceIntensity:this.reflectedFill.intensity,bounceActive:this.reflectedFill.visible};
+  }
 
-  /** 每帧根据镜头与主体位置摆放光源 */
   update(camera: Camera, target: Vector3, followView = true, castShadows = true): void {
-    const { azimuth, elevation } = this.state;
-    this.key.castShadow = castShadows;
-    if (followView) camera.matrixWorld.extractBasis(this.right, this.up, this.back);
-    else { this.right.set(1, 0, 0); this.up.set(0, 1, 0); this.back.set(0, 0, 1); }
-
-    const key = lightDirection(azimuth, elevation, v0);
-    this.direction(key.x, key.y, key.z);
-    this.place(this.key, target);
-
-    // 轮廓光：主光的水平对侧、从主体后方略高处照来
-    const rim = rimDirection(this.state, v0);
-    this.direction(rim.x, rim.y, rim.z);
-    this.place(this.rim, target);
-  }
-
-  private direction(x: number, y: number, z: number): void {
-    this.dir.set(0, 0, 0).addScaledVector(this.right, x).addScaledVector(this.up, y).addScaledVector(this.back, z).normalize();
-  }
-
-  private place(light: DirectionalLight, target: Vector3): void {
-    light.position.copy(target).addScaledVector(this.dir, LIGHT_DISTANCE);
-    light.target.position.copy(target);
-    light.target.updateMatrixWorld();
+    let available = castShadows;
+    this.lamps.forEach((lamp,i) => {
+      const s = this.state.sources[i];
+      lamp.castShadow = available && lamp.visible && !(lamp instanceof PointLight);
+      if (lamp.castShadow) available = false;
+      const dir = lightDirection(s.azimuth,s.elevation,v0);
+      if (followView) dir.applyQuaternion(camera.quaternion);
+      lamp.position.copy(target).add(dir);
+      if (!(lamp instanceof PointLight)) {
+        lamp.target.position.copy(target);
+        lamp.target.updateMatrixWorld();
+      }
+    });
   }
 }

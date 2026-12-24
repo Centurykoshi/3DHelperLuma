@@ -11,7 +11,7 @@ import {fabricColor,setFabricPreference} from '../render/fabricColors';
 import { HALVES, UPPER_FIGURES, type Half } from '../torso/figures';
 import { KINDS, SHIRT_BUTTONS, SHIRT_FITS, SHIRT_SLEEVES, PLEATED_LENGTH, DEFAULT_PLEATED_LENGTH, SHARPNESS_RANGE, STIFFNESS_RANGE } from '../garment/garments';
 import { tr, type Messages } from '../i18n';
-import { LIGHT_PRESETS, SKIRT_DISPLAY_DEFAULTS, RANGES, SHADING_MODES, shownHalf, setSubject, alterGarment, applyTorsoPreset, setTorsoAngles, Store, type AppState } from '../state';
+import { LIGHT_TYPES, studioLights, type Source, LIGHT_PRESETS, SKIRT_DISPLAY_DEFAULTS, RANGES, SHADING_MODES, shownHalf, setSubject, alterGarment, applyTorsoPreset, setTorsoAngles, Store, type AppState } from '../state';
 import { TORSO_LOWER, TORSO_UPPER, jointDofs } from '../torso/joints';
 import { TORSO_PRESETS } from '../torso/presets';
 import { ARM_JOINTS, LEG_JOINTS, SIDES as TORSO_SIDES, limbName, baseName, torsoJoint } from '../torso/skeleton';
@@ -307,29 +307,29 @@ function displayControl(store:S,key:DisplayKey):HTMLElement {
 }
 
 function lightSection(store: S, controls: HTMLElement): HTMLElement {
-  const light = <K extends keyof AppState['light']>(key: K): Binding<AppState, AppState['light'][K]> => ({
-    get: (s) => s.light[key],
-    set: (s, v) => (s.light[key] = v),
+  const selected = (s:Readonly<AppState>) => s.light.sources[s.light.selected];
+  const light = <K extends keyof Source>(key: K): Binding<AppState, Source[K]> => ({
+    get: s => selected(s)[key],
+    set: (s,v) => { selected(s)[key]=v; },
   });
   return section(store, 'light', tr((m) => m.light.title), [
     controls,
-    chips(
-      store,
-      LIGHT_PRESETS.map((p) => ({ value: p.id, label: tr((m) => m.light.presets[p.id]) })),
-      (s, id) => {
-        const p = LIGHT_PRESETS.find((x) => x.id === id)!.light;
-        return !s.light.rimAngles && s.light.azimuth === p.azimuth && s.light.elevation === p.elevation;
+    segmented(store,LIGHT_TYPES.map(value=>({value,label:value})),light('type')),
+    slider(store,'Intensity',{min:0,max:8,step:.05,format:v=>v.toFixed(2)},light('intensity')),
+    row(store,'Color',studioColorField(store,'Selected light color',light('color'))),
+    showWhen(store,slider(store,'Cone',{min:5,max:80,step:1,format:deg},light('cone')),s=>selected(s).type==='Spot'),
+    slider(store, forkLabel('azimuth'), { min: -180, max: 180, step: 1, format: v=>deg(Math.round(v)) }, light('azimuth')),
+    slider(store, forkLabel('elevation'), { min: -90, max: 90, step: 1, format: v=>deg(Math.round(v)) }, light('elevation')),
+    chips(store,LIGHT_PRESETS.map(p=>({value:p.id,label:tr(m=>m.light.presets[p.id])})),
+      (s,id)=>{
+        const p=LIGHT_PRESETS.find(x=>x.id===id)!.light;
+        return selected(s).azimuth===p.azimuth && selected(s).elevation===p.elevation;
       },
-      (s, id) => { delete s.light.rimAngles; Object.assign(s.light, LIGHT_PRESETS.find((x) => x.id === id)!.light); },
-      3,
-    ),
-    slider(store, forkLabel('azimuth'), { min: -180, max: 180, step: 1, format: deg }, light('azimuth')),
-    slider(store, forkLabel('elevation'), { min: -90, max: 90, step: 1, format: deg }, light('elevation')),
-    slider(store, tr((m) => m.light.strength), { ...RANGES.intensity, format: (v) => v.toFixed(1) }, light('intensity')),
-    slider(store, tr((m) => m.light.ambient), { ...RANGES.ambient, format: (v) => v.toFixed(2) }, light('ambient')),
-    slider(store, tr((m) => m.light.rim), { ...RANGES.rim, format: (v) => v.toFixed(2) }, light('rim')),
-    ...(['key','ambient','rim'] as const).map(key=>row(store,({key:'Key color',ambient:'Ambient color',rim:'Rim color'})[key],studioColorField(store,({key:'Key light color',ambient:'Ambient light color',rim:'Rim light color'})[key],{get:s=>s.studioColors[key],set:(s,v)=>{s.studioColors[key]=v;}}))),
-    button(store,'Reset light colors',()=>store.update(s=>{const {key,ambient,rim}=STUDIO_COLORS_DEFAULTS;Object.assign(s.studioColors,{key,ambient,rim});})),
+      (s,id)=>Object.assign(selected(s),LIGHT_PRESETS.find(x=>x.id===id)!.light),3),
+    slider(store,'Environment',{...RANGES.ambient,format:v=>v.toFixed(2)},{
+      get:s=>s.light.ambient,set:(s,v)=>{s.light.ambient=v;}
+    }),
+    button(store,'Reset lighting',()=>store.update(s=>{s.light=studioLights();})),
     displayControl(store,'shadows'),displayControl(store,'followLight'),
   ]);
 }
