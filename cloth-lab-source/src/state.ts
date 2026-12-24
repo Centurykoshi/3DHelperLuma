@@ -1,5 +1,6 @@
 /* Modified in Skirt Lab: optional skirt presentation controls. Apache-2.0, see NOTICE. */
 import { STUDIO_COLORS_DEFAULTS, type StudioColors, type HexColor } from './render/studioColors';
+import type {FabricColors} from './render/fabricColors';
 import type { ArchiveStatus } from './garment/clothArchive';
 import type { ClothFailure } from './garment/clothProtocol';
 import { GARMENT_KINDS, defaultTuning, type FabricTuning, type GarmentKind, type KindOf, type ShirtFit, type ShirtSleeve } from './garment/garments';
@@ -65,6 +66,8 @@ export const SKIRT_DISPLAY_DEFAULTS = {
 };
 export interface AppState {
   skirtDisplay?: typeof SKIRT_DISPLAY_DEFAULTS;
+  /** Cloth Lab starts camera-only; the hand control enables pulling. */
+  pullFabricEnabled: boolean;
   /** 界面语言 */
   locale: Locale;
   /** 手模类型 */
@@ -135,6 +138,7 @@ export interface AppState {
   };
   light: LightState;
   studioColors: StudioColors;
+  fabricColors: FabricColors;
   view: { fov: number; background: Background };
 }
 
@@ -161,6 +165,7 @@ export function createInitialState(locale: Locale): AppState {
     style: 'realistic',
     boniness: 0.3,
     subject: 'hands',
+    pullFabricEnabled: false,
     handsMode: 'single',
     singleSide: 'right',
     editSide: 'right',
@@ -187,6 +192,7 @@ export function createInitialState(locale: Locale): AppState {
     shading: { mode: 'skin', skinTone: SKIN_TONES[0], notanThreshold: 0.35, toonSteps: 2, lineWidth: 1.5, lineThreshold: 12, lineShade: false },
     light: { azimuth: -45, elevation: 40, intensity: 2.6, ambient: 0.5, rim: 0.2 },
     studioColors: { ...STUDIO_COLORS_DEFAULTS },
+    fabricColors: {},
     view: { fov: 35, background: BACKGROUNDS[0] },
   };
 }
@@ -277,6 +283,14 @@ export function alterGarment(s: AppState, edit: (garment: AppState['garment']) =
   edit(s.garment);
   s.garment.archive = null;
   s.garment.held = false;
+}
+
+/** Reset only the current garment's canonical body pose and joint-edit mode. */
+export function resetClothPose(s:AppState):void{
+ const half=shownHalf(s);if(!half)return;
+ setFineTuning(s,false);
+ s.garment.pulling=false;
+ applyTorsoPreset(s,half,FIRST_PRESET[half]);
 }
 
 export function applyTorsoPreset(s: AppState, half: Half, id: string): void {

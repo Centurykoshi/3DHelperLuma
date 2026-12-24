@@ -45,6 +45,12 @@ export class CameraRig {
 
   get changingView():boolean{return this.transition!==null;}
 
+  /** Preserve the currently visible framing when Reset pose restarts cloth. */
+  preserveCurrentFraming():void{
+    if(this.transition){this.transition=null;this.takeControl();}
+    this.userMoved=true;
+  }
+
   get manual(): boolean {
     return this.userMoved;
   }

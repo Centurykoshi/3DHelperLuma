@@ -20,3 +20,7 @@ Run `npm run test:studio` to check defaults, custom color validation, bounce dir
 ## Fabric pulling
 
 Click and drag directly on visible fabric; no Pull mode activation is required. The grab picks only the visible cloth face. Hold and drag; release to settle using the original bounded physics. Freeze folds (E) holds the last complete rendered native frame, not an uncomputed pointer location. Resume cloth (E) continues the simulation. Save folds retains named studies. Empty-space and modified drags control the camera; a second touch on the canvas relinquishes the fabric and starts pinch/pan until both fingers release.
+
+## Fabric color and pose reset
+
+Choose a Fabric color in the Garment panel with the native picker or validated hex. The original texture, seam relief, material finishes, body, light and hardware remain unchanged; Reset fabric color restores that garment's source albedo. Per-garment preferences persist locally and are separate from saved folds. Notan and Line art retain the original tonal drawing palette. Reset pose in the viewport's right glass toolbar restores the current garment's canonical Stand preset and clears joint edits, held state and grip, preserving the selected garment, fit, view, colors, lighting and saved data. Run `npm run test:fabric` for focused checks.

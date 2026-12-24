@@ -7,6 +7,7 @@
 import { MathUtils } from 'three';
 import {BACKDROP_PRESETS, STUDIO_BACKGROUND, STUDIO_COLORS_DEFAULTS, type HexColor} from '../render/studioColors';
 import {studioColorField} from './StudioColorField';
+import {fabricColor,setFabricPreference} from '../render/fabricColors';
 import { HALVES, UPPER_FIGURES, type Half } from '../torso/figures';
 import { KINDS, SHIRT_BUTTONS, SHIRT_FITS, SHIRT_SLEEVES, PLEATED_LENGTH, DEFAULT_PLEATED_LENGTH, SHARPNESS_RANGE, STIFFNESS_RANGE } from '../garment/garments';
 import { tr, type Messages } from '../i18n';
@@ -92,6 +93,14 @@ function garmentSection(store: S, redress: () => void): HTMLElement {
     { ...SHARPNESS_RANGE, step: 0.05, format: (v) => `${Math.round(v * 100)}%`, ends: [tr((m) => m.garment.rounded), tr((m) => m.garment.sharp)] },
     { get: (s) => tuning(s).sharpness, set: (s, v) => alterGarment(s, () => (tuning(s).sharpness = v)) },
   );
+  const selectedKind=(s:Readonly<AppState>)=>s.garment[shownHalf(s)??'lower'].kind;
+  const clothColor=studioColorField(store,'Fabric color',{
+    get:s=>fabricColor(s.fabricColors,selectedKind(s)),
+    set:(s,value)=>setFabricPreference(s.fabricColors,selectedKind(s),value),
+  });
+  const resetColor=button(store,'Reset fabric color',()=>store.update(s=>{delete s.fabricColors[selectedKind(s)];}));
+  const fabricControls=group(row(store,'Fabric color',clothColor),resetColor,
+    h('p',{class:'hint'},'Custom fabric color is shown in Default shading.'));
   return section(store, 'garment', tr((m) => m.garment.title), [
     ...HALVES.map((half) => showWhen(store, kindOf(half), (s) => s.subject === half)),
     showWhen(store, row(store, tr((m) => m.garment.figure), upperFigure), (s) => s.subject === 'upper'),
@@ -101,6 +110,7 @@ function garmentSection(store: S, redress: () => void): HTMLElement {
       row(store, tr((m) => m.garment.unbutton), unbutton),
     ), (s) => s.subject === 'upper' && s.garment.upper.kind === 'shirt'),
     showWhen(store, pleatedLength, (s) => s.subject === 'lower' && s.garment.lower.kind === 'pleated'),
+    fabricControls,
     stiffness,
     sharpness,
     button(store, tr((m) => m.garment.redress), () => {

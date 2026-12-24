@@ -130,7 +130,7 @@ export class ClothDrag {
   }
 
   private readonly begin = (e: PointerEvent): void => {
-    if(!this.model.root.visible||!this.model.dressed)return;
+    if(!this.on||!this.model.root.visible||!this.model.dressed)return;
     if(this.pinch.size){
       if(e.pointerType==='touch'){this.consume(e);this.pinch.set(e.pointerId,{x:e.clientX,y:e.clientY});this.canvas.setPointerCapture(e.pointerId);}
       return;

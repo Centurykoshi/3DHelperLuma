@@ -6,6 +6,7 @@ import {buildLegForm} from './torso/dressForm';
 import {createInitialState,Store} from './state';
 import {applyLocale,tr} from './i18n';
 import {readStudioPreferences,saveStudioPreferences} from './render/studioColors';
+import {readFabricPreferences,saveFabricPreferences} from './render/fabricColors';
 import {button,h} from './ui/controls';
 import {clothTools} from './ui/TopBar';
 import {freezeShortcut} from './ui/PullGesture';
@@ -30,10 +31,12 @@ state.view.fov=24;
 state.view.background='#f2f3f5';
 const preferences=readStudioPreferences();
 if(preferences){state.view.background=preferences.background;state.studioColors=preferences.colors;}
+state.fabricColors=readFabricPreferences();
 const store=new Store(state);
 store.subscribe((s,prev)=>{
  if(s.view.background!==prev.view.background||JSON.stringify(s.studioColors)!==JSON.stringify(prev.studioColors))
   saveStudioPreferences({background:s.view.background,colors:s.studioColors});
+ if(JSON.stringify(s.fabricColors)!==JSON.stringify(prev.fabricColors))saveFabricPreferences(s.fabricColors);
 });
 const header=document.querySelector<HTMLElement>('.top-bar')!;
 const setLocale=(locale: typeof state.locale)=>{applyLocale(locale);document.title='Cloth Lab · HandRef garment study';};
@@ -54,6 +57,7 @@ if(embedded){
   if(type==='cloth-lab:activate'||type==='cloth-lab:deactivate'){
    embedActive=type==='cloth-lab:activate';
    if(app)app.visible=embedActive;
+   if(!embedActive&&store.get().pullFabricEnabled)store.update(s=>{s.pullFabricEnabled=false;});
   }else if(type!=='cloth-lab:status-request')return;
   signal('cloth-lab:ready');
  });
@@ -78,8 +82,9 @@ const help=h('dialog',{class:'skirt-help','aria-labelledby':'skirt-help-title'},
  h('section',{},h('h3',{},'Using the garments'),h('ul',{},
   h('li',{},'Choose Tops or Bottoms, pick a garment, then try a pose. Tops have male and female forms; bottoms share the original lower-body form.'),
   h('li',{},'Drag the stage to orbit. Scroll or pinch to zoom.'),
+  h('li',{},'Pick any Fabric color in the Garment panel. Reset fabric color restores the original. Colors are per garment and shown in Default shading. Reset pose returns the current garment to its canonical standing pose without changing color, view or lighting.'),
   h('li',{},'In Lighting and Display, change light colors, select a backdrop or choose any custom color. Background bounce is an approximate reflected fill, not full global illumination. Colors are saved on this browser.'),
-  h('li',{},'Click and drag a visible garment directly. Release to let it settle. Press E (or Freeze folds on touch) to hold the current rendered shape; E or Resume cloth restarts simulation. Save folds stores a named study.'),
+  h('li',{},'Click Pull Fabric (the hand icon) to enable direct cloth dragging, and again to return to camera-only drag. Release to let the cloth settle. Press E (or Freeze folds on touch) to hold the current rendered shape; E or Resume cloth restarts simulation. Save folds stores a named study.'),
   h('li',{},'Drag empty space or use Shift, Ctrl, Alt or the right mouse button for the camera. A second touch releases the fabric and starts pinch/pan. Use Redrape to settle a new shape.'),
  )),
  h('section',{},h('h3',{},'Credits and license'),
@@ -106,7 +111,7 @@ async function boot(){
   app=new SkirtApp(viewport,store,legs);
   const toolbar=createToolbar(store,id=>app?.view(id),()=>app?.capture());
   const notice=clothNotice(store,()=>app?.redress());
-  viewport.append(app.poseHandles.element,clothTools(store,action=>app?.archiveCloth(action),()=>app?.toggleHeld()??false),notice,h('div',{class:'viewport-tools'},toolbar));
+  viewport.append(app.poseHandles.element,clothTools(store,action=>app?.archiveCloth(action),()=>app?.toggleHeld()??false,()=>app?.resetPose()),notice,h('div',{class:'viewport-tools'},toolbar));
   const aside=createSkirtPanel(store,()=>app?.redress());
   shell.append(aside);
   app.start(toolbar,null);
@@ -125,7 +130,8 @@ document.addEventListener('keydown',event=>{
  if(!freezeShortcut(event)||!app||document.querySelector('dialog[open]'))return;
  const target=event.target;
  if(target instanceof Element&&(target.closest('input,textarea,select,[contenteditable]:not([contenteditable=false]),[role=textbox]')))return;
- if(store.get().garment.fineTuning&&!store.get().garment.held)return;
+ const s=store.get();
+ if((!s.pullFabricEnabled||s.garment.fineTuning)&&!s.garment.held)return;
  if(app.toggleHeld())event.preventDefault();
 });
 void boot();
