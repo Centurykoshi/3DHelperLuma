@@ -1,0 +1,338 @@
+/**
+ * Clothing-only adaptation of HandRef's UI panel.
+ * Copyright 2026 moayuisuda. Apache-2.0; see LICENSE and NOTICE.
+ * Modified: retain lower-body pose, all six garments, both upper forms, wind, shading, light and view;
+ * no camera tracking or hand controls are constructed.
+ */
+import { MathUtils } from 'three';
+import { HALVES, UPPER_FIGURES, type Half } from '../torso/figures';
+import { KINDS, SHIRT_BUTTONS, SHIRT_FITS, SHIRT_SLEEVES, PLEATED_LENGTH, DEFAULT_PLEATED_LENGTH, SHARPNESS_RANGE, STIFFNESS_RANGE } from '../garment/garments';
+import { tr, type Messages } from '../i18n';
+import { LIGHT_PRESETS, SKIRT_DISPLAY_DEFAULTS, RANGES, SHADING_MODES, shownHalf, setSubject, alterGarment, applyTorsoPreset, setTorsoAngles, Store, type AppState } from '../state';
+import { TORSO_LOWER, TORSO_UPPER, jointDofs } from '../torso/joints';
+import { TORSO_PRESETS } from '../torso/presets';
+import { ARM_JOINTS, LEG_JOINTS, SIDES as TORSO_SIDES, limbName, baseName, torsoJoint } from '../torso/skeleton';
+import { button, chips, group, h, row, section, segmented, showWhen, slider, text, toggle, watch, type Binding, type Label } from './controls';
+import { WIND_FROM, WIND_SPEED } from '../garment/Wind';
+
+type S = Store<AppState>;
+const deg = (v: number) => `${v}°`;
+
+export function createSkirtPanel(store: S, redress: () => void): HTMLElement {
+  return h('aside', { class: 'panel' },
+    section(store,'garment',()=> 'Clothing', [
+      segmented(store, [{value:'lower' as const,label:'Bottoms'}, {value:'upper' as const,label:'Tops'}],
+        {get:s=>shownHalf(s)??'lower',set:(s,v)=>setSubject(s,v)}),
+    ]),
+    ...HALVES.map(half=>showWhen(store,torsoPoseSection(store,half),s=>s.subject===half)),
+    garmentSection(store, redress), showWhen(store,windSection(store),s=>s.subject==='lower'),
+    shadingSection(store), lightSection(store), viewSection(store));
+}
+
+function garmentSection(store: S, redress: () => void): HTMLElement {
+  type Garment = AppState['garment'];
+  const bind = <V>(get: (garment: Readonly<Garment>) => V, set: (garment: Garment, v: V) => void): Binding<AppState, V> => ({
+    get: (s) => get(s.garment),
+    set: (s, v) => alterGarment(s, (garment) => set(garment, v)),
+  });
+  const upperFigure = segmented(
+    store,
+    UPPER_FIGURES.map((value) => ({ value, label: tr((m) => m.garment.figures[value]) })),
+    bind((g) => g.upperFigure, (g, v) => (g.upperFigure = v)),
+  );
+  const kindOf = (half: Half) =>
+    segmented(
+      store,
+      KINDS[half].map((value) => ({ value, label: tr((m) => m.garment.kinds[value]) })),
+      bind((g) => g[half].kind, (g, v) => (g[half].kind = v)),
+    );
+  const fit = segmented(
+    store,
+    SHIRT_FITS.map((value) => ({ value, label: tr((m) => m.garment.fits[value]) })),
+    bind((g) => g.fit, (g, v) => (g.fit = v)),
+  );
+  const sleeve = segmented(
+    store,
+    SHIRT_SLEEVES.map((value) => ({ value, label: tr((m) => m.garment.sleeves[value]) })),
+    bind((g) => g.sleeve, (g, v) => (g.sleeve = v)),
+  );
+  const pleatedLength = slider(
+    store,
+    tr((m) => m.garment.pleatedLength),
+    { ...PLEATED_LENGTH, format: (v) => `${v} cm`, ends: [tr((m) => m.garment.short), tr((m) => m.garment.long)] },
+    bind((g) => g.pleatedLength ?? DEFAULT_PLEATED_LENGTH, (g, v) => (g.pleatedLength = v)),
+  );
+  const unbutton = chips(
+    store,
+    Array.from({ length: SHIRT_BUTTONS }, (_, i) => ({ value: i, label: String(i + 1) })),
+    (s, i) => Boolean(s.garment.unbuttoned & (1 << i)),
+    (s, i) => (s.garment.unbuttoned ^= 1 << i),
+    SHIRT_BUTTONS,
+  );
+  // 这一栏只在画面上是人台时显示
+  const tuning = (s: Readonly<AppState>) => s.garment.tuning[s.garment[shownHalf(s) ?? 'upper'].kind];
+  // 软硬按倍数的对数调节：滑杆的值是 log₂(倍数)，软一倍与硬一倍对称
+  const stiffness = slider(
+    store,
+    tr((m) => m.garment.stiffness),
+    {
+      min: Math.log2(STIFFNESS_RANGE.min),
+      max: Math.log2(STIFFNESS_RANGE.max),
+      step: 0.1,
+      format: (v) => `×${(2 ** v).toFixed(2)}`,
+      ends: [tr((m) => m.garment.soft), tr((m) => m.garment.stiff)],
+    },
+    { get: (s) => Math.log2(tuning(s).stiffness), set: (s, v) => alterGarment(s, () => (tuning(s).stiffness = 2 ** v)) },
+  );
+  const sharpness = slider(
+    store,
+    tr((m) => m.garment.sharpness),
+    { ...SHARPNESS_RANGE, step: 0.05, format: (v) => `${Math.round(v * 100)}%`, ends: [tr((m) => m.garment.rounded), tr((m) => m.garment.sharp)] },
+    { get: (s) => tuning(s).sharpness, set: (s, v) => alterGarment(s, () => (tuning(s).sharpness = v)) },
+  );
+  return section(store, 'garment', tr((m) => m.garment.title), [
+    ...HALVES.map((half) => showWhen(store, kindOf(half), (s) => s.subject === half)),
+    showWhen(store, row(store, tr((m) => m.garment.figure), upperFigure), (s) => s.subject === 'upper'),
+    showWhen(store, group(
+      row(store, tr((m) => m.garment.fit), fit),
+      row(store, tr((m) => m.garment.sleeve), sleeve),
+      row(store, tr((m) => m.garment.unbutton), unbutton),
+    ), (s) => s.subject === 'upper' && s.garment.upper.kind === 'shirt'),
+    showWhen(store, pleatedLength, (s) => s.subject === 'lower' && s.garment.lower.kind === 'pleated'),
+    stiffness,
+    sharpness,
+    button(store, tr((m) => m.garment.redress), () => {
+      store.update((s) => (s.garment.held = false));
+      redress();
+    }),
+  ]);
+}
+
+/** 风：风速、吹来的方向；风中的裙摆一直在动，定格后停在这一刻，慢慢画 */
+function windSection(store: S): HTMLElement {
+  const speed = slider(
+    store,
+    tr((m) => m.wind.speed),
+    { ...WIND_SPEED, step: 0.5, format: (v) => `${v.toFixed(1)} m/s`, ends: [tr((m) => m.wind.calm), tr((m) => m.wind.strong)] },
+    { get: (s) => s.garment.wind.speed, set: (s, v) => alterGarment(s, (garment) => (garment.wind.speed = v)) },
+  );
+  const azimuth = segmented(
+    store,
+    WIND_FROM.map(({ id, azimuth: value }) => ({ value, label: tr((m) => m.wind.from[id]) })),
+    { get: (s) => s.garment.wind.azimuth, set: (s, v) => alterGarment(s, (garment) => (garment.wind.azimuth = v)) },
+  );
+  const held = toggle(store, tr((m) => m.wind.hold), {
+    get: (s) => s.garment.held,
+    set: (s, v) => {
+      s.garment.held = v;
+      if (v) s.garment.pulling = false;
+    },
+  });
+  return section(store, 'wind', tr((m) => m.wind.title), [
+    speed,
+    showWhen(store, group(row(store, tr((m) => m.wind.direction), azimuth), held), (s) => s.garment.wind.speed > 0),
+  ]);
+}
+
+function torsoPoseSection(store: S, half: Half): HTMLElement {
+  type PartKey = keyof Messages['garment']['parts'];
+  // 上半身：躯干（胸）与两臂各一组；下半身：躯干（骨盆）与两腿各一组。按人自己的左右，肢体末端没有自由度
+  const limbs = half === 'upper' ? ({ name: 'arm', joints: ARM_JOINTS } as const) : ({ name: 'leg', joints: LEG_JOINTS } as const);
+  const parts: { id: PartKey; joints: number[] }[] = [
+    { id: 'trunk', joints: [torsoJoint(half === 'upper' ? 'chest' : 'pelvis')] },
+    ...TORSO_SIDES.map((side) => ({
+      id: `${limbs.name}-${side}` as const,
+      joints: limbs.joints.map((j) => torsoJoint(limbName(j, side))).filter((joint) => jointDofs(joint).length > 0),
+    })),
+  ];
+  type JointKey = keyof Messages['garment']['joints'];
+  const groups = parts.map(({ id, joints }) => ({
+    id,
+    label: text(store, tr((m) => m.garment.parts[id])),
+    initial: joints[0],
+    joints: joints.map((joint) => ({
+      id: joint,
+      label: text(store, tr((m) => m.garment.joints[baseName(joint) as JointKey])),
+      sliders: jointDofs(joint).map(({ key, index }) =>
+        angleSlider(store, tr((m) => m.garment.dofs[key]), TORSO_LOWER[index], TORSO_UPPER[index], {
+          get: (s) => s.garment[half].angles[index],
+          set: (s, v) => setTorsoAngles(s, half, s.garment[half].angles.map((a, i) => (i === index ? v : a))),
+        }),
+      ),
+    })),
+  }));
+  const editing: Binding<AppState, number | null> = { get: (s) => s.garment[half].editing, set: (s, joint) => (s.garment[half].editing = joint) };
+  const editor = group(h('p', { class: 'hint' }, text(store, tr((m) => m.garment.fineTuneHint[half]))), ...jointEditor(store, editing, groups));
+  return section(store, 'pose', tr((m) => m.garment.pose), [
+    chips(
+      store,
+      TORSO_PRESETS[half].map((p) => ({ value: p.id, label: tr((m) => m.garment.presets[p.id]) })),
+      (s, id) => s.garment[half].presetId === id,
+      (s, id) => applyTorsoPreset(s, half, id),
+      3,
+    ),
+    showWhen(store, editor, (s) => s.garment.fineTuning),
+  ]);
+}
+
+function angleSlider(store: S, label: (s: Readonly<AppState>) => string, lower: number, upper: number, bind: Binding<AppState, number>): HTMLElement {
+  const [min, max] = [lower, upper].map((a) => Math.round(MathUtils.radToDeg(a)));
+  return slider(store, label, { min, max, step: 1, format: deg }, {
+    get: (s) => Math.round(MathUtils.radToDeg(bind.get(s))),
+    set: (s, v) => bind.set(s, MathUtils.degToRad(v)),
+  });
+}
+
+interface EditorJoint {
+  id: number;
+  label: Label<object>;
+  sliders: HTMLElement[];
+}
+
+interface EditorGroup {
+  id: string;
+  label: Label<object>;
+  /** 第一次切到这组时选中的关节 */
+  initial: number;
+  joints: EditorJoint[];
+}
+
+/**
+ * 关节微调（手与上半身共用）：先选一组（手指、身体部位），再选组内的关节，只显示这个关节的自由度滑杆。
+ * selected：选中的关节，没有为 null；切回一组时回到它上次选中的关节
+ * （选择器的文字随界面语言，由调用方给出已绑定应用 Store 的文字节点）
+ */
+function jointEditor<T extends object, J extends number | null>(store: Store<T>, selected: Binding<T, J | number>, groups: EditorGroup[]): HTMLElement[] {
+  const groupOf = (s: Readonly<T>) => groups.find((g) => g.joints.some((j) => j.id === selected.get(s)));
+  const last = new Map(groups.map((g) => [g.id, g.initial]));
+  watch(store, (s) => {
+    const g = groupOf(s);
+    if (g) last.set(g.id, selected.get(s)!);
+  });
+  const groupPicker = segmented(
+    store,
+    groups.map((g) => ({ value: g.id, label: g.label })),
+    { get: (s) => groupOf(s)?.id ?? '', set: (s, id) => selected.set(s, last.get(id)!) },
+  );
+  // 组是作用对象，用页签；关节在其下用分段选择，层级分明
+  groupPicker.classList.add('tabs');
+  const jointPickers = groups.map((g) =>
+    showWhen(store, segmented<T, J | number>(store, g.joints.map((j) => ({ value: j.id, label: j.label })), selected), (s) => groupOf(s) === g),
+  );
+  const sliderGroups = groups.flatMap((g) => g.joints.map((j) => showWhen(store, group(...j.sliders), (s) => selected.get(s) === j.id)));
+  return [group(groupPicker, ...jointPickers), ...sliderGroups];
+}
+
+function shadingSection(store: S): HTMLElement {
+  const isLine = (s: Readonly<AppState>) => s.shading.mode === 'lineart';
+  const levels = segmented(
+    store,
+    [
+      { value: 2 as const, label: tr((m) => m.shading.twoLevels) },
+      { value: 3 as const, label: tr((m) => m.shading.threeLevels) },
+    ],
+    { get: (s) => s.shading.toonSteps, set: (s, v) => (s.shading.toonSteps = v) },
+  );
+  return section(store, 'shading', tr((m) => m.shading.title), [
+    chips(
+      store,
+      SHADING_MODES.map((mode) => ({
+        value: mode,
+        label: tr((m) => m.shading.modes[mode].name),
+        title: tr((m) => m.shading.modes[mode].hint),
+      })),
+      (s, id) => s.shading.mode === id,
+      (s, id) => (s.shading.mode = id as AppState['shading']['mode']),
+      3,
+    ),
+    showWhen(
+      store,
+      slider(
+        store,
+        tr((m) => m.shading.threshold),
+        { ...RANGES.notanThreshold, format: (v) => `${Math.round(v * 100)}%`, ends: [tr((m) => m.shading.lessShadow), tr((m) => m.shading.moreShadow)] },
+        { get: (s) => s.shading.notanThreshold, set: (s, v) => (s.shading.notanThreshold = v) },
+      ),
+      (s) => s.shading.mode === 'notan',
+    ),
+    showWhen(store, row(store, tr((m) => m.shading.levels), levels), (s) => isLine(s) && s.shading.lineShade),
+    showWhen(
+      store,
+      group(
+        slider(
+          store,
+          tr((m) => m.shading.lineWidth),
+          { ...RANGES.lineWidth, format: (v) => `${v}px` },
+          { get: (s) => s.shading.lineWidth, set: (s, v) => (s.shading.lineWidth = v) },
+        ),
+        slider(
+          store,
+          tr((m) => m.shading.lineThreshold),
+          { ...RANGES.lineThreshold, format: (v) => `${v}°`, ends: [tr((m) => m.shading.moreLines), tr((m) => m.shading.fewerLines)] },
+          { get: (s) => s.shading.lineThreshold, set: (s, v) => (s.shading.lineThreshold = v) },
+        ),
+        toggle(store, tr((m) => m.shading.lineShade), { get: (s) => s.shading.lineShade, set: (s, v) => (s.shading.lineShade = v) }),
+      ),
+      isLine,
+    ),
+  ]);
+}
+
+// These six display options are adaptations of the observed reference controls.
+// State is owned by SkirtApp; checkbox defaults match its initial rendering.
+const forkWords = {
+  en: { shadows: 'Cast shadows', followLight: 'Light follows view', orthographic: 'Orthographic', autoOrbit: 'Auto orbit', grid: 'Perspective grid', platform: 'Platform', display:'Display', fov:'Field of view', azimuth:'Azimuth', elevation:'Elevation', studio:'Studio', white:'White', gray:'Gray', dark:'Dark' },
+  zh: { shadows:'投射阴影', followLight:'灯光跟随视角', orthographic:'正交投影', autoOrbit:'自动环绕', grid:'透视网格', platform:'展示台', display:'显示', fov:'视野', azimuth:'方位角', elevation:'仰角', studio:'影棚', white:'白色', gray:'灰色', dark:'深色' },
+  ja: { shadows:'影を落とす', followLight:'ライトが視点に追従', orthographic:'平行投影', autoOrbit:'自動回転', grid:'パースグリッド', platform:'台座', display:'表示', fov:'画角', azimuth:'方位角', elevation:'仰角', studio:'スタジオ', white:'白', gray:'グレー', dark:'ダーク' },
+} as const;
+const forkLabel=(key:keyof typeof forkWords.en)=>(s:Readonly<AppState>)=>forkWords[s.locale][key];
+type DisplayKey=keyof typeof SKIRT_DISPLAY_DEFAULTS;
+function displayControl(store:S,key:DisplayKey):HTMLElement {
+  return toggle(store, forkLabel(key), {
+    get:s=>(s.skirtDisplay ?? SKIRT_DISPLAY_DEFAULTS)[key],
+    set:(s,v)=>{s.skirtDisplay={...SKIRT_DISPLAY_DEFAULTS,...s.skirtDisplay,[key]:v};},
+  });
+}
+
+function lightSection(store: S): HTMLElement {
+  const light = <K extends keyof AppState['light']>(key: K): Binding<AppState, AppState['light'][K]> => ({
+    get: (s) => s.light[key],
+    set: (s, v) => (s.light[key] = v),
+  });
+  return section(store, 'light', tr((m) => m.light.title), [
+    chips(
+      store,
+      LIGHT_PRESETS.map((p) => ({ value: p.id, label: tr((m) => m.light.presets[p.id]) })),
+      (s, id) => {
+        const p = LIGHT_PRESETS.find((x) => x.id === id)!.light;
+        return s.light.azimuth === p.azimuth && s.light.elevation === p.elevation;
+      },
+      (s, id) => Object.assign(s.light, LIGHT_PRESETS.find((x) => x.id === id)!.light),
+      3,
+    ),
+    slider(store, forkLabel('azimuth'), { min: -180, max: 180, step: 1, format: deg }, light('azimuth')),
+    slider(store, forkLabel('elevation'), { min: -90, max: 90, step: 1, format: deg }, light('elevation')),
+    slider(store, tr((m) => m.light.strength), { ...RANGES.intensity, format: (v) => v.toFixed(1) }, light('intensity')),
+    slider(store, tr((m) => m.light.ambient), { ...RANGES.ambient, format: (v) => v.toFixed(2) }, light('ambient')),
+    slider(store, tr((m) => m.light.rim), { ...RANGES.rim, format: (v) => v.toFixed(2) }, light('rim')),
+    displayControl(store,'shadows'),displayControl(store,'followLight'),
+  ]);
+}
+
+function viewSection(store: S): HTMLElement {
+  const view = <K extends keyof AppState['view']>(key: K): Binding<AppState, AppState['view'][K]> => ({
+    get: (s) => s.view[key],
+    set: (s, v) => (s.view[key] = v),
+  });
+  const fov = slider(
+    store,
+    forkLabel('fov'),
+    { ...RANGES.fov, format: deg, ends: [tr((m) => m.view.telephoto), tr((m) => m.view.wide)] },
+    view('fov'),
+  );
+  const backgrounds=([['studio','#f2f3f5'],['white','#ffffff'],['gray','#787878'],['dark','#171717']] as const).map(([id,value])=>({value,label:forkLabel(id)}));
+  return section(store, 'view', forkLabel('display'), [
+    fov,displayControl(store,'orthographic'),displayControl(store,'autoOrbit'),displayControl(store,'grid'),showWhen(store,displayControl(store,'platform'),s=>s.subject==='lower'),
+    row(store,tr(m=>m.view.background),segmented(store,backgrounds,view('background'))),
+  ]);
+}

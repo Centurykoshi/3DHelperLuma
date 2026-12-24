@@ -4,7 +4,7 @@ Luma is a browser-based 3D reference studio for artists. Pose a figure, inspect 
 
 **[Open Luma](https://3dhelperluma.vercel.app/)** · Requires a browser with WebGL enabled.
 
-[Pose](#1-pose-and-frame-a-figure) · [Muscle Study](#2-turn-on-muscles-and-identify-a-structure) · [Lights](#3-use-a-lighting-preset-then-tweak-it) · [Head studies](#4-study-the-head) · [Drapery](#5-study-clothing-in-drapery) · [Perspective](#6-set-up-a-perspective-study) · [Export](#7-export-a-drawing-reference)
+[Pose](#1-pose-and-frame-a-figure) · [Muscle Study](#2-turn-on-muscles-and-identify-a-structure) · [Lights](#3-use-a-lighting-preset-then-tweak-it) · [Head studies](#4-study-the-head) · [Cloth Lab](#5-study-clothing-in-cloth-lab) · [Perspective](#6-set-up-a-perspective-study) · [Export](#7-export-a-drawing-reference)
 
 The red numbers in the screenshots match the steps below. The screenshots are from the live app; the arrows are annotations.
 
@@ -50,11 +50,13 @@ The red numbers in the screenshots match the steps below. The screenshots are fr
 2. Pick an expression from the grid and adjust **Intensity** to see how the same expression changes as it gets stronger.
 3. **Soft**, **Natural**, **Bold**, and **Extreme** are intensity shortcuts. Try Natural first, then Bold, and watch which forms change around the eyes and mouth.
 
-## 5. Study clothing in Drapery
+## 5. Study clothing in Cloth Lab
 
-1. Open **Drapery** from the workspace dock. It replaces the former Cloth tool.
-2. Choose **Tops** or **Bottoms**, then use **Pose**, **Garment**, and **Studio** to set the silhouette, fabric, and lighting.
-3. Choose **Back to Luma** to return to the same figure and pose. Drapery uses its own reference mannequins and saved poses.
+1. Open **Cloth Lab** from the workspace dock. It replaces Drapery Studio.
+2. Choose **Tops** (shirt, coat, down jacket) or **Bottoms** (pleated skirt, long skirt, trousers), then adjust the pose, garment, lighting, wind and fabric. Drag fabric to study how it drapes and settles.
+3. Choose **Back to Luma** to return to the same figure and pose. Cloth Lab uses its own reference mannequins and saved cloth poses; the main Luma scene remains mounted.
+
+Live cloth simulation requires WebGL2 and WebGPU in a secure browser context. Cloth Lab adapts [HandRef](https://github.com/moayuisuda/handref) under Apache 2.0; the lower-body mesh is derived from MakeHuman CC0 assets. See [license and acknowledgments](dist/cloth-lab/credits/ATTRIBUTION.txt) and the [reproducible Cloth Lab source](cloth-lab-source/).
 
 ## 6. Set up a perspective study
 

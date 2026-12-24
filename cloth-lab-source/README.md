@@ -1,0 +1,12 @@
+# Cloth Lab
+An independent English-only clothing reference adapted from [HandRef](https://github.com/moayuisuda/handref) (466996fd). Two male/female upper dress forms, three tops and three bottoms, including the source's interactive pose, material, crease, light and camera controls. The hand model, tracking and training datasets are not included. The lower-body rig is shared by bottoms, as upstream.
+ 
+Run `npm ci` and `npm run dev`; build with `npm run build`. Requires WebGL2 and WebGPU for live cloth. Click **?** for instructions and attribution. See LICENSE, NOTICE, and skirt-public/credits for original licenses.
+
+## Luma integration
+
+This source is the clothing-only adaptation of upstream HandRef 466996fd06950d689c0c94669e7b832b0a0a53dc, staged as Cloth Lab revision 5439538518d5618a9fc8a21cc92f1bf6ecef3625. It excludes the camera model, hand meshes and tracking/training datasets. The root Luma application remains a static site and has no new build-time dependency on this directory.
+
+For changes, run `npm ci` and `npm run build` in this folder, then replace the contents of the repository's `../dist/cloth-lab/` with the contents of this folder's generated `dist/`. Preserve the credits and test the nested URL from the root Luma `dist/` first. Vite uses a relative base so the scripts, worker and model all resolve within the nested path.
+
+The standalone and embedded versions use separate cloth archives. The same-origin embed contract is used to pause the renderer when returning to Luma and to resume it when reopening without changing the user's Freeze state.

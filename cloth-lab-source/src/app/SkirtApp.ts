@@ -1,0 +1,168 @@
+/* Skirt-only adaptation of HandRef App.ts, copyright 2026 moayuisuda.
+ * Apache-2.0; see LICENSE and NOTICE. Hands/camera paths removed; original
+ * garment controls, rendering, framing, GPU worker and pose logic retained. */
+import { Color, GridHelper, MathUtils, OrthographicCamera, NeutralToneMapping, PCFShadowMap, Scene, SRGBColorSpace, Vector3, WebGLRenderer } from 'three';
+import { bodyPoint, scenePoint } from '../garment/DressedForm';
+import type { ArchiveAction } from '../garment/clothArchive';
+import { chooseClothArchive } from '../ui/ClothArchiveDialog';
+import { FINISHES } from '../garment/garments';
+import { CameraRig, type Framing } from '../render/CameraRig';
+import { Lighting } from '../render/Lighting';
+import { Shading } from '../render/Shading';
+import { SKIRT_DISPLAY_DEFAULTS, type AppState, type Store } from '../state';
+import { download } from '../ui/controls';
+import { PoseHandles } from '../ui/PoseHandles';
+import { GarmentController } from './GarmentController';
+import { TORSO_VIEWS } from './views';
+import { FIGURES, figureFor } from '../torso/figures';
+import type { LegForm } from '../torso/dressForm';
+
+const PAPER = '#f4f1ea';
+const ORIGIN = new Vector3();
+const UP = new Vector3(0,1,0);
+export class SkirtApp {
+ readonly poseHandles: PoseHandles;
+ readonly rig: CameraRig;
+ private readonly renderer: WebGLRenderer;
+ private readonly scene = new Scene();
+ private readonly orthographic = new OrthographicCamera(-1,1,1,-1,.01,20);
+ private readonly grid = new GridHelper(2, 32, '#aaa49a', '#d5d0c7');
+ private readonly lighting: Lighting;
+ private readonly shading: Shading;
+ readonly garment: GarmentController;
+ private toolbarFraction = 0;
+ private lastTime = performance.now();
+ private observer?: ResizeObserver;
+ private paused = false;
+ private renderedFrames = 0;
+
+ constructor(private readonly container: HTMLElement,private readonly store: Store<AppState>, legs: LegForm) {
+  this.renderer = new WebGLRenderer({antialias:true});
+  this.renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+  this.renderer.outputColorSpace=SRGBColorSpace;
+  this.renderer.toneMapping=NeutralToneMapping;
+  this.renderer.shadowMap.enabled=true;
+  this.renderer.shadowMap.type=PCFShadowMap;
+  container.append(this.renderer.domElement);
+  this.rig=new CameraRig(this.renderer.domElement,()=> 'orbit');
+  this.lighting=new Lighting(this.scene,this.renderer);
+  this.shading=new Shading();
+  this.grid.position.y=scenePoint(FIGURES.lower,ORIGIN,new Vector3()).y+.00025;
+  this.scene.add(this.grid);
+  this.poseHandles=new PoseHandles(store,()=>this.displayCamera,{toScene:scenePoint,toBody:bodyPoint},this.renderer.domElement);
+  this.garment=new GarmentController(FIGURES.lower,()=>legs,this.renderer.domElement,()=>this.displayCamera,store,(failure)=>{
+   if(failure||store.get().garment.failure)store.update(s=>{s.garment.failure=failure});
+  });
+  this.scene.add(this.garment.model.root);
+  store.subscribe((s,prev)=>this.apply(s,prev));
+  this.apply(store.get(),null);
+  this.garment.update(1);
+ }
+ start(toolbar: HTMLElement,framing:Framing|null):void{
+  this.resize(toolbar);
+  if(!framing){this.look(new Vector3(.21,.22,1),UP);this.rig.update(Infinity);}
+  else if(!framing.manual)this.reframe(framing,true);
+  else this.rig.restore(framing);
+  this.observer=new ResizeObserver(()=>{
+   if(!this.resize(toolbar))return;
+   const view=this.rig.framing;if(!view.manual)this.reframe(view,true);
+  });
+  this.observer.observe(this.container);
+  this.renderer.setAnimationLoop(this.paused?null:()=>this.frame());
+ }
+ set visible(value:boolean){
+  if(this.paused===!value)return;
+  this.paused=!value;this.lastTime=performance.now();
+  this.renderer.setAnimationLoop(value?()=>this.frame():null);
+ }
+ view(id:string,immediate=false):void{
+  const view=TORSO_VIEWS.find(v=>v.id===id);
+  if(!view)return;
+  this.look(view.direction,view.up);if(immediate)this.rig.update(Infinity);
+ }
+ redress():void{
+  if(this.store.get().garment.failure){
+   this.store.update(({garment})=>{garment.failure=null;garment.held=false});
+   this.garment.retry();
+  }else this.garment.redress();
+ }
+ archiveCloth(action:ArchiveAction):void{
+  void this.garment.archive(action,(kind,names)=>chooseClothArchive(this.store.get().locale,action,kind,names));
+ }
+ capture():void{
+  this.render();
+  this.renderer.domElement.toBlob(blob=>blob&&download(blob,`cloth-reference-${Date.now()}.png`),'image/png');
+ }
+ diagnostics(){
+  const s=this.store.get(),half=s.subject==='upper'?'upper':'lower',g=this.garment.model.cloth.geometry;
+  const p=g.attributes.position;
+  return {frame:this.renderedFrames,ready:this.garment.model.dressed,preparing:this.garment.preparing,
+   indices:g.index?.count??0,vertices:p?.count??0,subject:half,figure:half==='upper'?s.garment.upperFigure:'lower',pose:s.garment[half].presetId,kind:s.garment[half].kind,
+   counts:[p&&"version" in p?p.version:0,g.attributes.normal&&"version" in g.attributes.normal?g.attributes.normal.version:0],failure:s.garment.failure,webgpu:'gpu' in navigator,
+   wind:s.garment.wind.speed,visible:!this.paused,display:{...(s.skirtDisplay??SKIRT_DISPLAY_DEFAULTS)},camera:this.displayCamera.position.toArray(),projection:[...this.displayCamera.projectionMatrix.elements]};
+ }
+ private apply(s:Readonly<AppState>,prev:Readonly<AppState>|null):void{
+  const {garment:g}=s,half=s.subject==='upper'?'upper':'lower';
+  this.garment.model.visible=true;
+  this.garment.drag.enabled=!g.failure&&g.pulling;
+  this.shading.apply(s.shading,{fabric:FINISHES[g[half].kind],seams:this.garment.model.seams});
+  this.garment.setMaterials(this.shading.garmentMaterials);this.garment.sync(s);
+  this.lighting.apply(s.light);this.rig.setFov(s.view.fov);
+  const display=s.skirtDisplay??SKIRT_DISPLAY_DEFAULTS;
+  this.grid.visible=display.grid;this.grid.position.y=scenePoint(figureFor(half,g.upperFigure),ORIGIN,new Vector3()).y+.00025;
+  this.garment.model.platformShown=half==='lower'&&display.platform;
+  this.scene.background=new Color(this.shading.usesPaper?PAPER:s.view.background);
+  if(!prev)return;
+  if(s.subject!==prev.subject){this.view('torso-front',true);return;}
+  const before=prev.garment[half],next=g[half];
+  const poseChanged=next.presetId!==null&&next.presetId!==before.presetId;
+  const sizeChanged=next.kind!==before.kind||(half==='upper' && (g.upperFigure!==prev.garment.upperFigure || g.fit!==prev.garment.fit || g.sleeve!==prev.garment.sleeve))||(next.kind==='pleated'&&g.pleatedLength!==prev.garment.pleatedLength);
+  if(poseChanged||(sizeChanged&&!this.rig.manual))this.reframe(this.rig.framing,half==='lower');
+ }
+ private look(direction:Vector3,up:Vector3):void{
+  this.rig.look(direction,up,this.garment.framingPoints(),this.toolbarFraction);
+ }
+ private reframe({position,target,up}:Framing=this.rig.framing,immediate=false):void{
+  this.look(new Vector3().fromArray(position).sub(new Vector3().fromArray(target)),new Vector3().fromArray(up));
+  if(immediate)this.rig.update(Infinity);
+ }
+ private resize(toolbar:HTMLElement):boolean{
+  const{clientWidth:w,clientHeight:h}=this.container;if(!w||!h)return false;
+  const bottom=Math.min(1/3,(this.container.getBoundingClientRect().bottom-toolbar.getBoundingClientRect().top)/h),canvas=this.renderer.domElement;
+  if(canvas.clientWidth===w&&canvas.clientHeight===h&&this.toolbarFraction===bottom)return false;
+  this.toolbarFraction=bottom;this.renderer.setSize(w,h);this.rig.resize(w,h);return true;
+ }
+ private frame():void{
+  const now=performance.now(),dt=Math.min((now-this.lastTime)/1000,.1);this.lastTime=now;
+  if(this.paused||document.hidden)return;
+  this.garment.update(dt);
+  const s=this.store.get();
+  this.container.classList.toggle('loading',this.garment.preparing);
+  if(s.subject==='lower'&&s.garment.lower.presetId&&!this.rig.manual&&this.garment.framingMoved)this.rig.follow(this.garment.framingPoints(),this.toolbarFraction);
+  this.rig.update(dt);
+  if(s.skirtDisplay?.autoOrbit&&!s.garment.pulling&&!s.garment.fineTuning&&!matchMedia('(prefers-reduced-motion: reduce)').matches){
+   const p=this.rig.camera,t=this.rig.target;
+   p.position.sub(t).applyAxisAngle(UP,dt*.38).add(t);p.lookAt(t);
+  }
+  this.syncDisplayCamera();
+  this.poseHandles.update();this.render();this.renderedFrames++;
+ }
+ private get displayCamera(){return this.store.get().skirtDisplay?.orthographic?this.orthographic:this.rig.camera;}
+ private syncDisplayCamera():void {
+  const p=this.rig.camera;p.updateMatrixWorld(true);
+  if(this.displayCamera!==this.orthographic)return;
+  const o=this.orthographic,d=p.position.distanceTo(this.rig.target),h=Math.max(.001,d*Math.tan(MathUtils.degToRad(p.fov/2)));
+  if(o.top!==h||o.right!==p.aspect*h){
+   o.top=h;o.bottom=-h;o.right=p.aspect*h;o.left=-o.right;
+   o.updateProjectionMatrix();
+  }
+  o.position.copy(p.position);o.quaternion.copy(p.quaternion);o.updateMatrixWorld(true);
+ }
+ private render():void{
+  this.syncDisplayCamera();
+  const camera=this.displayCamera,display=this.store.get().skirtDisplay??SKIRT_DISPLAY_DEFAULTS;
+  this.lighting.update(camera,ORIGIN,display.followLight,display.shadows);
+  this.shading.render(this.renderer,this.scene,camera);
+ }
+}
+
