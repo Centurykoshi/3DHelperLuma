@@ -1,7 +1,7 @@
 import {rotationControl} from './pivot.js?v=62'
 import {anatomyPose,sculptSurface} from './anatomy-detail.js?v=1'
 import {studioReflection,lightRoom} from './reflection.js?v=54-cloth-actual'
-import {CLOTH_STUDIO,CLOTH_BACKDROP,studioRoomSettings,clothLightingFill,studioSources,nativeLabToneMapping,direction as clothDirection,directionAngles,labInputAngles,wrapLabAzimuth} from './cloth-studio-light.js?v=2-actual'
+import {CLOTH_STUDIO as LEGACY_CLOTH_STUDIO,CLOTH_BACKDROP,studioRoomSettings,clothLightingFill,studioSources,nativeLabToneMapping,direction as clothDirection,directionAngles,labInputAngles,wrapLabAzimuth} from './cloth-studio-light.js?v=2-actual'
 import {characters} from './characters.js?v=55'
 import {loadFace,faceState,presets as expressions} from './expression.js?v=41'
 import {createLab} from './experimental.js?v=67-cloth-actual'
@@ -87,16 +87,26 @@ function resize(){let {clientWidth:w,clientHeight:h}=canvas.parentNode;r.setPixe
 new ResizeObserver(resize).observe(canvas.parentNode);resize()
 function loop(){requestAnimationFrame(loop);if(dirty){cam.updateMatrixWorld();syncClothStudioView();markers();lightHandle();if(tab!=='Perspective')positionLabel();renderStudio();dirty=false}}requestAnimationFrame(loop)
 function light(type,color,power,az,el){return {type,color,power,az,el,angle:25,on:true}}
-let lightingPreset='Studio',clothStudio=studioRoomSettings(),mainBackdropUnderCloth=bg
-const isClothStudio=()=>lightingPreset===CLOTH_STUDIO
-const useClothRoom=()=>isClothStudio()&&tab!=='Perspective'
-const viewLight=d=>isClothStudio()&&clothStudio.follow&&d.viewSpace===true&&!d.focus&&tab!=='Perspective'
+const studioPreset='Studio'
+const originalStudioBackdrop='#736864'
+const originalStudioBank=()=>[
+ light('Sun','#ffe4bf',340,-42,38),light('Direct','#b6d8ff',125,53,15),light('Direct','#ffe3bf',390,152,32)
+]
+let lightingPreset=studioPreset,clothStudio=studioRoomSettings(),studioExposure=100
+let authoredStudioFallback=originalStudioBank(),authoredStudioBackdrop=originalStudioBackdrop
+const isClothStudio=()=>lightingPreset===studioPreset
+// Pose/Lights/Studio share the ordinary Main stage. Specialized reference
+// framing, anatomy labels, head studies and Perspective retain the old room.
+const useClothRoom=()=>isClothStudio()&&!study&&!studyPending&&frame!=='Match'&&
+ !['Perspective','Asaro','Expression'].includes(tab)&&subject!=='Asaro Head'&&subject!=='Expression'
+const renderLights=()=>isClothStudio()&&!useClothRoom()?authoredStudioFallback:lights
+const viewLight=d=>useClothRoom()&&clothStudio.follow&&d.viewSpace===true&&!d.focus
 let previousRoomState=false,previousViewTab
 const previousViewQ=new T.Quaternion(0,0,0,0)
 function syncClothStudioView(){
- const room=useClothRoom(), changed=room!==previousRoomState
- if(changed){previousRoomState=room;shade()}
- if(isClothStudio()&&(changed||!previousViewQ.equals(cam.quaternion)||previousViewTab!==tab)){
+ const room=useClothRoom(),changed=room!==previousRoomState
+ if(changed)relight()
+ if(room&&(changed||!previousViewQ.equals(cam.quaternion)||previousViewTab!==tab)){
   for(let i=0;i<lights.length;i++)if(lights[i].viewSpace)sources[i]&&positionLight(sources[i],lights[i])
   previousViewTab=tab;previousViewQ.copy(cam.quaternion);r.shadowMap.needsUpdate=true
  }
@@ -162,11 +172,11 @@ function addLight(){
 }
 function preset(n){
  const setup=extraLighting[n]
- if(n===CLOTH_STUDIO&&!isClothStudio())mainBackdropUnderCloth=bg
  lightingPreset=n
  previousViewTab=null
  if(isClothStudio()){
-  clothStudio=studioRoomSettings()
+  clothStudio=studioRoomSettings();studioExposure=100
+  authoredStudioFallback=originalStudioBank();authoredStudioBackdrop=originalStudioBackdrop
   lights=studioSources.map(d=>({...d,clothSource:true,viewSpace:true}))
   bg=CLOTH_BACKDROP
  }else{
@@ -181,15 +191,16 @@ const directMount=1.36,directCone=55,directSoftness=.60
 const manualDirect=d=>d.type==='Direct'&&d.manualKind==='Direct'
 const manualSun=d=>d.type==='Sun'&&d.manualKind==='Sun'
 function lightIntensity(l,d){
- if(isClothStudio())return d.on?d.power/100:0
+ // Historical world lamps retain their authored placement and energy units.
+ if(useClothRoom()&&d.clothSource)return d.on?d.power/100:0
  const unit=manualDirect(d)?directMount*directMount:l.isDirectionalLight?1:2
  return d.on?d.power/100*unit:0
 }
 function aimLight(l,d){
  if(!l.isSpotLight)return
- const broad=isClothStudio()?d.type==='Direct':manualDirect(d)
+ const broad=useClothRoom()&&d.clothSource?d.type==='Direct':manualDirect(d)
  l.angle=(broad?directCone:d.angle)*rad
- l.penumbra=broad?directSoftness:isClothStudio()?.45:d.penumbra??.45
+ l.penumbra=broad?directSoftness:(useClothRoom()&&d.clothSource)?.45:(d.penumbra??.45)
 }
 function setLightType(d,type){
  const resume=type==='Sun'&&d.focus&&d.clothSource&&isClothStudio()
@@ -208,7 +219,12 @@ function lightCenter(d){
  return (d.focus&&lab?.target(d.focus))||new T.Vector3(0,figure()?.67:.32,0)
 }
 function sourceWorldDirection(i){
- return sources[i].position.clone().sub(lightCenter(lights[i])).normalize()
+ const d=lights[i]
+ if(renderLights()===lights)return sources[i].position.clone().sub(lightCenter(d)).normalize()
+ // The Lights dock can edit the Studio bank without overriding a protected
+ // Photo Match, Muscle Study, or head render. Project its authored headings.
+ const direction=clothDirection(d.az,d.el)
+ return clothStudio.follow&&d.viewSpace&&!d.focus?direction.applyQuaternion(cam.quaternion):direction
 }
 function setLightDirection(d,world,round=false){
  const angles=directionAngles(world), from=round?labInputAngles:directionAngles
@@ -216,14 +232,6 @@ function setLightDirection(d,world,round=false){
   d.worldAngles=angles
   Object.assign(d,from(world.clone().applyQuaternion(cam.quaternion.clone().invert())))
  }else Object.assign(d,from(world))
-}
-function setFollowView(value){
- clothStudio.follow=value
- // Cloth Lab interprets the same authored angles in the new reference frame.
- // Saved world lamps and explicit prop targets aren't enrolled in this rig.
- for(const d of lights)if(d.clothSource&&!d.focus){d.viewSpace=value;delete d.worldAngles}
- previousViewTab=null
- relight();ui()
 }
 function positionLight(l,d){
  const relative=viewLight(d),stored=d.worldAngles
@@ -233,7 +241,7 @@ function positionLight(l,d){
   d.worldAngles=directionAngles(direction)
  }
  const center=lightCenter(d)
- const labPosition=useClothRoom()&&!d.focus
+ const labPosition=useClothRoom()&&!d.focus&&d.clothSource===true
  let distance=labPosition?1:manualDirect(d)?directMount:l.isSpotLight?(d.mount??1.5):1.5
  if(l.target)l.target.position.copy(center)
  if(l.isDirectionalLight&&l.castShadow){
@@ -246,7 +254,7 @@ function positionLight(l,d){
    near:labPosition?.05:.04,far:labPosition&&placed<=.8?2:Math.max(5,distance+extent+.2)})
   l.shadow.camera.updateProjectionMatrix()
  }
- if(d.viewSpace&&isClothStudio())l.position.copy(center).addScaledVector(direction,distance)
+ if(d.viewSpace&&useClothRoom())l.position.copy(center).addScaledVector(direction,distance)
  else{
   // Keep the original numeric placement path for every pre-existing world lamp.
   const a=d.az*rad,e=d.el*rad
@@ -255,12 +263,13 @@ function positionLight(l,d){
 }
 let sources=[]
 function relight(){
- const setup=extraLighting[lightingPreset]
+ const setup=extraLighting[lightingPreset],room=useClothRoom(),bank=renderLights()
+ previousRoomState=room
  // In Three r160 the radius parameter is sampled in PCF, not PCFSoft.
  // Keep the existing presets on their original filtering path.
- const first=isClothStudio()&&!clothStudio.shadows?null:lights.find(d=>d.on&&d.power>0&&d.type!=='Point')||lights[0]
+ const first=room&&!clothStudio.shadows?null:bank.find(d=>d.on&&d.power>0&&d.type!=='Point')||bank[0]
  const explicit=first&&(manualSun(first)||manualDirect(first))
- const filter=(isClothStudio()||setup||explicit)?T.PCFShadowMap:T.PCFSoftShadowMap
+ const filter=(room||setup||explicit)?T.PCFShadowMap:T.PCFSoftShadowMap
  if(r.shadowMap.type!==filter){
   r.shadowMap.type=filter
   scene.traverse(o=>{
@@ -270,12 +279,13 @@ function relight(){
  }
  floor.material.opacity=setup?.floorShadow??.42
  for(let l of sources){scene.remove(l,l.target);l.shadow?.dispose()}sources=[]
- for(let [i,d] of lights.entries()){
- let l=(d.type==='Spot'||(isClothStudio()?d.type==='Direct':manualDirect(d)))?new T.SpotLight():d.type==='Point'?new T.PointLight():new T.DirectionalLight()
+ for(const d of bank){
+ const broad=room&&d.clothSource?d.type==='Direct':manualDirect(d)
+ let l=(d.type==='Spot'||broad)?new T.SpotLight():d.type==='Point'?new T.PointLight():new T.DirectionalLight()
  l.color.set(d.color);l.intensity=lightIntensity(l,d)
  if(l.target)scene.add(l.target)
  aimLight(l,d)
- if(d===first&&d.on&&d.power>0&&!l.isPointLight){l.castShadow=true;const size=isClothStudio()?2048:setup?.shadowSize??1024;l.shadow.mapSize.set(size,size);const extent=subject===planeSubject?.39:figure()?.85:.58;Object.assign(l.shadow.camera,{near:isClothStudio()?.05:.04,far:isClothStudio()?2:5,left:-extent,right:extent,top:extent,bottom:-extent});l.shadow.camera.updateProjectionMatrix();l.shadow.normalBias=isClothStudio()?.0015:.001;l.shadow.bias=isClothStudio()?-.0002:-.00015;l.shadow.radius=isClothStudio()?3:manualSun(d)?.72:manualDirect(d)?4.4:setup?.shadowRadius??(d.type=='Sun'?1:4)}
+ if(d===first&&d.on&&d.power>0&&!l.isPointLight){l.castShadow=true;const size=room?2048:setup?.shadowSize??1024;l.shadow.mapSize.set(size,size);const extent=subject===planeSubject?.39:figure()?.85:.58;Object.assign(l.shadow.camera,{near:room?.05:.04,far:room?2:5,left:-extent,right:extent,top:extent,bottom:-extent});l.shadow.camera.updateProjectionMatrix();l.shadow.normalBias=room?.0015:.001;l.shadow.bias=room?-.0002:-.00015;l.shadow.radius=room?3:manualSun(d)?.72:manualDirect(d)?4.4:setup?.shadowRadius??(d.type=='Sun'?1:4)}
  positionLight(l,d);sources.push(l);scene.add(l)
  }r.shadowMap.needsUpdate=true;shade()
 }
@@ -314,7 +324,7 @@ function syncStudio(){
 function shade(){
  syncStudio()
  const labRoom=useClothRoom()
- const c=new T.Color(!labRoom&&isClothStudio()?mainBackdropUnderCloth:bg)
+ const c=new T.Color(!labRoom&&isClothStudio()?authoredStudioBackdrop:bg)
  sphere.material.uniforms.col.value.copy(c)
  sphere.visible=!labRoom;scene.background=labRoom?c:null
  const desiredTone=labRoom?nativeLabToneMapping():T.ACESFilmicToneMapping
@@ -333,7 +343,7 @@ function shade(){
   hemi.groundColor.copy(c).multiplyScalar(bounce/10);hemi.intensity=extraLighting[lightingPreset]?.ambient??1
  }
  setMaterialRoom()
- mat.color.set(mode=='Clay'?clay:skin);fabric.color.set(suit);mat.roughness=rough/100;mat.metalness=metal/100;r.toneMappingExposure=labRoom?1:exposure/100
+ mat.color.set(mode=='Clay'?clay:skin);fabric.color.set(suit);mat.roughness=rough/100;mat.metalness=metal/100;r.toneMappingExposure=(labRoom?studioExposure:exposure)/100
  if(customModel)customModel.surface(library.get(ready)?.clay?mat:null)
  else if(model)model.material=model.geometry.userData.faceMaterials||(study?studyGhost:mat)
  const showCloth=!study
@@ -1777,7 +1787,7 @@ for(const b of toolButtons)b.addEventListener('click',()=>{
 
   switchTo(planeSubject)
  }
- cameraMenu(false);tab=next;showInspector(open);inspector.scrollTop=0;ui()
+ cameraMenu(false);tab=next;syncClothStudioView();showInspector(open);inspector.scrollTop=0;ui()
  if(open)$('#dismiss').focus({preventScroll:true})
 })
 $('#dismiss').onclick=()=>showInspector(false,true)
@@ -1828,7 +1838,7 @@ function labSnapshot(preset){
 let lab
 function renderStudio(){
  syncClothStudioView()
- const authored=lightRoom(lights)
+ const authored=lightRoom(renderLights())
  if(useClothRoom())subjectRoomWeight.value.setRGB(1,1,1)
  else subjectRoomWeight.value.copy(authored)
  if(lab&&(tab==='Perspective'||lab.targets().length||lab.emptyMain()&&['Lights','Studio'].includes(tab))){
@@ -1838,7 +1848,7 @@ function renderStudio(){
  }
 }
 function labPanel(){
- lab??=createLab({scene,canvas,ui,reflect:()=>syncStudio(),environment:()=>studioMap,syncLights:()=>sources.forEach((l,i)=>positionLight(l,lights[i])),dirty:()=>dirty=true,rig:labRig,snapshot:labSnapshot,
+ lab??=createLab({scene,canvas,ui,reflect:()=>syncStudio(),environment:()=>studioMap,syncLights:()=>{syncClothStudioView();const bank=renderLights();sources.forEach((l,i)=>positionLight(l,bank[i]))},dirty:()=>dirty=true,rig:labRig,snapshot:labSnapshot,
   read:()=>({scene,canvas,r,cam,ctrl,model,floor,sphere,ready,subject,poses,saved,human:human()})})
  lab.panel(panel)
 }
@@ -1973,9 +1983,15 @@ function lightingLibrary(){
     }
     lights[selected]=d
    }else{
-    if(item.lightingPreset===CLOTH_STUDIO&&!isClothStudio())mainBackdropUnderCloth=bg
-    lights=copy;selected=clamp(item.selected||0,0,lights.length-1);bg=item.bg;lightingPreset=item.lightingPreset
-    if(isClothStudio())clothStudio=studioRoomSettings(item.clothStudio)
+    const fromOptIn=item.lightingPreset===LEGACY_CLOTH_STUDIO
+    const legacyStudio=item.lightingPreset===studioPreset&&(!item.clothStudio||copy.every(d=>!d.clothSource))
+    lights=copy;selected=clamp(item.selected||0,0,lights.length-1);bg=item.bg
+    lightingPreset=fromOptIn?studioPreset:item.lightingPreset
+    if(isClothStudio()){
+     clothStudio=studioRoomSettings(item.clothStudio)
+     authoredStudioFallback=legacyStudio?copy:originalStudioBank()
+     authoredStudioBackdrop=legacyStudio?item.bg:originalStudioBackdrop
+    }
    }
    previousViewTab=null
    relight();ui()
@@ -2017,13 +2033,8 @@ function ui(){
  }
  section('Environment');color('Backdrop',bg,x=>bg=x)
  let palette=row();for(let c of ['#25262b','#736864','#bcb6aa','#637766','#445f87','#a44849','#923d79']){let b=btn(palette,'',()=>{bg=c;shade();ui()},false,c);b.className='swatch';b.style.background=c;b.setAttribute('aria-label',c)}
- if(isClothStudio()){
-  slider('Ambient',clothStudio.ambient,0,200,x=>{clothStudio.ambient=x;shade()},5)
-  slider('Bounce',clothStudio.bounce,0,100,x=>{clothStudio.bounce=x;shade()})
-  el(box,'small','Neutral Studio keeps bounce off. Choose a coloured backdrop to tint the reflected fill.')
- }else slider('Bounce',bounce,0,100,x=>{bounce=x;shade()})
- if(isClothStudio())el(box,'small','Exposure 100% · Cloth Lab Neutral. Your Main exposure is restored when you leave this preset.')
- else slider('Exposure',exposure,10,250,x=>{exposure=x;shade()})
+ slider('Bounce',isClothStudio()?clothStudio.bounce:bounce,0,100,x=>{if(isClothStudio())clothStudio.bounce=x;else bounce=x;shade()})
+ slider('Exposure',isClothStudio()?studioExposure:exposure,10,250,x=>{if(isClothStudio())studioExposure=x;else exposure=x;shade()})
  section('Camera')
  if(cam.isOrthographicCamera)el(box,'small','Orthographic · Pinch or scroll to adjust scale. Switch lenses from View.')
  else if(frame==='Match')el(box,'small','Photo Match uses the reference lens. Choose a lens from View to exit Match.')
@@ -2032,18 +2043,8 @@ function ui(){
  el(box,'small','Figures by Blender Studio & community · CC0')
  }else if(tab=='Lights'){
  el(panel,'small','Drag any numbered light. Each handle matches its source below. Flip moves it to the opposite side.','lightTip');section('Lighting presets')
- const applied=lights.some(l=>manualSun(l)||manualDirect(l))?'':lightingPreset
- options(['Studio','Dusk','Neon'],applied,preset)
- options([CLOTH_STUDIO],applied,preset)
- if(isClothStudio()){
-  const follow=btn(box,clothStudio.follow?'Follow view: On':'Follow view: Off',()=>setFollowView(!clothStudio.follow),clothStudio.follow)
-  follow.setAttribute('aria-pressed',String(clothStudio.follow))
-  const shadows=btn(box,clothStudio.shadows?'Cast shadows: On':'Cast shadows: Off',()=>{
-   clothStudio.shadows=!clothStudio.shadows;relight();ui()
-  },clothStudio.shadows)
-  shadows.setAttribute('aria-pressed',String(clothStudio.shadows))
-  el(box,'small','View-relative lights follow the camera. Lights aimed at a placed object stay in the scene.')
- }
+ const applied=isClothStudio()?studioPreset:lights.some(l=>manualSun(l)||manualDirect(l))?'':lightingPreset
+ options([studioPreset,'Dusk','Neon'],applied,preset)
  options(['Overcast','Hard Window'],applied,preset);options(['Rim Light','Warm Lamp'],applied,preset)
  options(['Rembrandt','Butterfly'],applied,preset)
  options(['Split','Top Light'],applied,preset)
@@ -2061,7 +2062,8 @@ function ui(){
  btn(box,lights.length===maxLights?'12 lights added':'＋ Add light · '+lights.length+' / '+maxLights,addLight).disabled=lights.length>=maxLights
  let d=lights[selected];section('Source '+(selected+1));options(['Sun','Direct','Spot','Point'],d.type,t=>setLightType(d,t))
  const targets=lab?.targets()||[]
- if(targets.length&&(sources[selected]?.isSpotLight||sources[selected]?.isPointLight)){
+ const canAim=d.type==='Spot'||d.type==='Point'||(isClothStudio()&&d.clothSource?d.type==='Direct':manualDirect(d))
+ if(targets.length&&canAim){
   el(box,'small','Light target')
   const picker=el(box,'select');picker.setAttribute('aria-label','Light target')
   el(picker,'option','Main model').value=''
@@ -2084,7 +2086,11 @@ function ui(){
  if(isClothStudio())clothLightSides[selected]=-(clothLightSides[selected]??1)
  setLightDirection(d,v,isClothStudio());adjustLight(d);ui()
  });btn(p,d.on?'Turn off':'Turn on',()=>{d.on=!d.on;relight();ui()});if(lights.length>1)btn(p,'Remove',()=>{lights.splice(selected,1);selected=isClothStudio()?Math.min(selected,lights.length-1):0;relight();ui()})
- el(box,'small',manualDirect(d)?'Direct is a nearby studio key with a wide beam and distance falloff. Choose Spot for an adjustable cone.':manualSun(d)?'Sun casts parallel rays from far away, so brightness doesn’t drop with distance.':d.type==='Direct'?'This preset uses its original directional key. Choose Direct for a nearby studio key.':'The first enabled Sun, Direct or Spot casts shadows.')
+ if(isClothStudio()){
+  const shadows=btn(box,'Cast shadows',()=>{clothStudio.shadows=!clothStudio.shadows;relight();ui()},clothStudio.shadows)
+  shadows.setAttribute('aria-pressed',String(clothStudio.shadows))
+ }
+ el(box,'small',(manualDirect(d)||isClothStudio()&&d.clothSource&&d.type==='Direct')?'Direct is a nearby studio key with a wide beam and distance falloff. Choose Spot for an adjustable cone.':manualSun(d)?'Sun casts parallel rays from far away, so brightness doesn’t drop with distance.':d.type==='Direct'?'This preset uses its original directional key. Choose Direct for a nearby studio key.':'The first enabled Sun, Direct or Spot casts shadows.')
  lightingLibrary()
  }else{
  poseUI()
@@ -3221,8 +3227,8 @@ $('#reset').onclick=()=>{
  }else if(tab==='Studio'){
   mode='Clay';clay='#e6d5bc';skin='#b97d5b';rough=65;metal=0
   if(isClothStudio()){
-   bg=CLOTH_BACKDROP;const reset=studioRoomSettings();clothStudio.ambient=reset.ambient;clothStudio.bounce=reset.bounce
-  }else{bg='#736864';bounce=55;exposure=110}
+   const reset=studioRoomSettings();bg=CLOTH_BACKDROP;clothStudio.ambient=reset.ambient;clothStudio.bounce=reset.bounce;studioExposure=100
+  }else{bg=originalStudioBackdrop;bounce=55;exposure=110}
   shade()
  }else if(tab==='Lights')return
  else if(subject===planeSubject){
@@ -3770,6 +3776,7 @@ function lightHandle(){
  if(active){let d=lights[selected];caption.textContent='#'+(selected+1)+' '+d.type+' · '+(d.on?Math.round(d.az)+'° / '+Math.round(d.el)+'° · '+(sourceDirection(selected).z>=0?'Near':'Far'):'Off')}
 }
 function adjustLight(d,i=selected){
+ if(renderLights()!==lights){dirty=true;return}
  const key=isClothStudio()&&!clothStudio.shadows?-1:lights.findIndex(l=>l.on&&l.power>0&&l.type!=='Point')
  if(key!==sources.findIndex(l=>l.castShadow)){relight();return}
  let l=sources[i]
@@ -3802,4 +3809,4 @@ async function restore(){
  }
 }
 
-preset('Studio');ui();restore()
+preset(studioPreset);ui();restore()
