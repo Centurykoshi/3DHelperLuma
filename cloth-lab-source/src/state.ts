@@ -1,4 +1,5 @@
 /* Modified in Skirt Lab: optional skirt presentation controls. Apache-2.0, see NOTICE. */
+import { STUDIO_COLORS_DEFAULTS, type StudioColors, type HexColor } from './render/studioColors';
 import type { ArchiveStatus } from './garment/clothArchive';
 import type { ClothFailure } from './garment/clothProtocol';
 import { GARMENT_KINDS, defaultTuning, type FabricTuning, type GarmentKind, type KindOf, type ShirtFit, type ShirtSleeve } from './garment/garments';
@@ -133,6 +134,7 @@ export interface AppState {
     lineShade: boolean;
   };
   light: LightState;
+  studioColors: StudioColors;
   view: { fov: number; background: Background };
 }
 
@@ -140,7 +142,7 @@ export const SKIN_TONES = ['#f1c7a8', '#d9a07c', '#a8714f', '#6b4630'] as const;
 export type SkinTone = (typeof SKIN_TONES)[number];
 /** 画布背景色（线稿模式下固定为纸色，不用这里的颜色） */
 export const BACKGROUNDS = ['#f2f3f5', '#e6e4df', '#787878', '#171717', '#ffffff'] as const;
-export type Background = (typeof BACKGROUNDS)[number];
+export type Background = HexColor;
 
 export const LIGHT_PRESETS: readonly { id: string; light: Pick<LightState, 'azimuth' | 'elevation' | 'rim'> }[] = [
   { id: 'rembrandt', light: { azimuth: -45, elevation: 40, rim: 0.2 } },
@@ -184,6 +186,7 @@ export function createInitialState(locale: Locale): AppState {
     tracking: { starting: null, frozen: false, timerSeconds: 5, countdown: null },
     shading: { mode: 'skin', skinTone: SKIN_TONES[0], notanThreshold: 0.35, toonSteps: 2, lineWidth: 1.5, lineThreshold: 12, lineShade: false },
     light: { azimuth: -45, elevation: 40, intensity: 2.6, ambient: 0.5, rim: 0.2 },
+    studioColors: { ...STUDIO_COLORS_DEFAULTS },
     view: { fov: 35, background: BACKGROUNDS[0] },
   };
 }

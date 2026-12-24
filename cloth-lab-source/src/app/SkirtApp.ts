@@ -8,6 +8,7 @@ import { chooseClothArchive } from '../ui/ClothArchiveDialog';
 import { FINISHES } from '../garment/garments';
 import { CameraRig, type Framing } from '../render/CameraRig';
 import { Lighting } from '../render/Lighting';
+import {darkBackdrop, type HexColor} from '../render/studioColors';
 import { Shading } from '../render/Shading';
 import { SKIRT_DISPLAY_DEFAULTS, type AppState, type Store } from '../state';
 import { download } from '../ui/controls';
@@ -99,7 +100,7 @@ export class SkirtApp {
   return {frame:this.renderedFrames,ready:this.garment.model.dressed,preparing:this.garment.preparing,
    indices:g.index?.count??0,vertices:p?.count??0,subject:half,figure:half==='upper'?s.garment.upperFigure:'lower',pose:s.garment[half].presetId,kind:s.garment[half].kind,
    counts:[p&&"version" in p?p.version:0,g.attributes.normal&&"version" in g.attributes.normal?g.attributes.normal.version:0],failure:s.garment.failure,webgpu:'gpu' in navigator,
-   wind:s.garment.wind.speed,visible:!this.paused,display:{...(s.skirtDisplay??SKIRT_DISPLAY_DEFAULTS)},camera:this.displayCamera.position.toArray(),projection:[...this.displayCamera.projectionMatrix.elements]};
+   wind:s.garment.wind.speed,visible:!this.paused,background:s.view.background,studioColors:{...s.studioColors},lightColors:this.lighting.colorDiagnostics(),display:{...(s.skirtDisplay??SKIRT_DISPLAY_DEFAULTS)},camera:this.displayCamera.position.toArray(),projection:[...this.displayCamera.projectionMatrix.elements]};
  }
  private apply(s:Readonly<AppState>,prev:Readonly<AppState>|null):void{
   const {garment:g}=s,half=s.subject==='upper'?'upper':'lower';
@@ -107,11 +108,13 @@ export class SkirtApp {
   this.garment.drag.enabled=!g.failure&&g.pulling;
   this.shading.apply(s.shading,{fabric:FINISHES[g[half].kind],seams:this.garment.model.seams});
   this.garment.setMaterials(this.shading.garmentMaterials);this.garment.sync(s);
-  this.lighting.apply(s.light);this.rig.setFov(s.view.fov);
+  this.lighting.apply(s.light,s.view.background,s.studioColors);this.rig.setFov(s.view.fov);
   const display=s.skirtDisplay??SKIRT_DISPLAY_DEFAULTS;
   this.grid.visible=display.grid;this.grid.position.y=scenePoint(figureFor(half,g.upperFigure),ORIGIN,new Vector3()).y+.00025;
   this.garment.model.platformShown=half==='lower'&&display.platform;
-  this.scene.background=new Color(this.shading.usesPaper?PAPER:s.view.background);
+  const backdrop=this.shading.usesPaper?PAPER:s.view.background;
+  this.scene.background=new Color(backdrop);
+  this.container.parentElement?.classList.toggle('dark-backdrop',darkBackdrop(backdrop as HexColor));
   if(!prev)return;
   if(s.subject!==prev.subject){this.view('torso-front',true);return;}
   const before=prev.garment[half],next=g[half];

@@ -11,6 +11,7 @@ import {
 } from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import type { LightState } from '../state';
+import {studioLightColors, type StudioColors, type HexColor} from './studioColors';
 
 /**
  * 主光方位角、高度角（度）→ 指向光源的单位向量，坐标为（右、上、朝镜头）：方位 0 为正对镜头方向打光，
@@ -48,6 +49,7 @@ export class Lighting {
   private readonly key = new DirectionalLight('#fff6ec', 1);
   private readonly rim = new DirectionalLight('#dfe8ff', 1);
   private readonly hemi = new HemisphereLight('#f2f4ff', '#3a3430', 1);
+  private readonly reflectedFill = new HemisphereLight('#ffffff','#ffffff',0);
   private state!: LightState;
 
   private readonly right = new Vector3();
@@ -77,17 +79,30 @@ export class Lighting {
     shadow.normalBias = 0.0015;
     shadow.radius = 3;
 
-    scene.add(this.key, this.key.target, this.rim, this.rim.target, this.hemi);
+    this.reflectedFill.visible=false;
+    scene.add(this.key, this.key.target, this.rim, this.rim.target, this.hemi, this.reflectedFill);
   }
 
-  apply(state: LightState): void {
+  apply(state: LightState, background:HexColor, colors:StudioColors): void {
     this.state = state;
+    const tint=studioLightColors(background,colors);
+    this.key.color.copy(tint.key);
+    this.rim.color.copy(tint.rim);
+    this.hemi.color.copy(tint.sky);
+    this.hemi.groundColor.copy(tint.ground);
+    this.reflectedFill.color.copy(tint.bounceSky);
+    this.reflectedFill.groundColor.copy(tint.bounceGround);
+    this.reflectedFill.intensity=state.ambient*tint.bounceScale;
+    this.reflectedFill.visible=this.reflectedFill.intensity>0;
     this.key.intensity = state.intensity;
     this.rim.intensity = state.rim * 2.5;
     this.rim.visible = state.rim > 0;
     this.hemi.intensity = state.ambient * 0.8;
     this.scene.environmentIntensity = state.ambient * 0.7;
   }
+
+  /** Actual light colors in the live renderer, for release diagnostics. */
+  colorDiagnostics(){return {key:'#'+this.key.color.getHexString(),rim:'#'+this.rim.color.getHexString(),sky:'#'+this.hemi.color.getHexString(),ground:'#'+this.hemi.groundColor.getHexString(),bounceSky:'#'+this.reflectedFill.color.getHexString(),bounceGround:'#'+this.reflectedFill.groundColor.getHexString(),bounceIntensity:this.reflectedFill.intensity,bounceActive:this.reflectedFill.visible};}
 
   /** 每帧根据镜头与主体位置摆放光源 */
   update(camera: Camera, target: Vector3, followView = true, castShadows = true): void {
