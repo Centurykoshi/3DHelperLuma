@@ -1,4 +1,4 @@
-import {studioReflection} from './reflection.js?v=52'
+import {studioReflection} from './reflection.js?v=54-cloth-actual'
 // Experimental drawing workspace. All additions belong to the lab group.
 // Camera and display overrides last only for the duration of a render.
 import {catalog} from './object-list.js?v=54'

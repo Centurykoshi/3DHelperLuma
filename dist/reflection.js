@@ -12,8 +12,8 @@ export function lightRoom(lights){
  for(const k of ['r','g','b'])sum[k]=1.65*sum[k]/(sum[k]+4)
  return sum
 }
-export function studioReflection(shader,fill){
- shader.uniforms.roomLight=room
+export function studioReflection(shader,fill,weight=room){
+ shader.uniforms.roomLight=weight
  let env=ShaderChunk.envmap_physical_pars_fragment
   .replace('return PI * envMapColor.rgb * envMapIntensity;',
    'return PI * envMapColor.rgb * envMapIntensity * roomLight;')
