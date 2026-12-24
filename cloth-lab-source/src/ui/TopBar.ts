@@ -1,7 +1,7 @@
 import type { ArchiveAction } from '../garment/clothArchive';
 import { languages, LOCALES, MESSAGES, tr } from '../i18n';
-import { SUBJECTS, setFineTuning, type Subject, shownHalf, type AppState, type Store } from '../state';
-import { button, h, segmented, select, showWhen, toggleButton, watch } from './controls';
+import { SUBJECTS, type Subject, shownHalf, type AppState, type Store } from '../state';
+import { button, h, segmented, select, showWhen, watch } from './controls';
 
 /** 场景和语言常驻页头，独立于可更换背景、缩放的画布。 */
 export function mountTopBar(store: Store<AppState>, header: HTMLElement, choose: (subject: Subject) => void): void {
@@ -26,17 +26,22 @@ export function mountTopBar(store: Store<AppState>, header: HTMLElement, choose:
   header.append(subjects, locales);
 }
 
-export function clothTools(store: Store<AppState>, run: (action: ArchiveAction) => void): HTMLElement {
-  const pull = toggleButton(store, { icon: 'palm', label: tr((m) => m.garment.pull) }, {
-    get: (s) => s.garment.pulling,
-    set: (s, on) => {
-      if (on) {
-        setFineTuning(s, false);
-        s.garment.held = false;
-      }
-      s.garment.pulling = on;
-    },
-  }, 'pull-cloth');
+export function clothTools(store: Store<AppState>, run: (action: ArchiveAction) => void, toggleHeld:()=>boolean): HTMLElement {
+  const hold=button(store,s=>s.garment.held?'Resume cloth':'Freeze folds',()=>{if(!toggleHeld())feedback.textContent='Wait for the cloth to be ready.';},'pull-hold');
+  hold.title='E — freeze or resume the last rendered cloth shape';
+  hold.setAttribute('aria-keyshortcuts','E');
+  const feedback=h('span',{class:'pull-feedback',role:'status','aria-live':'polite'});
+  const pullTools=h('div',{class:'pull-tools'},hold,feedback);
+  let phase='idle';
+  function refresh(){
+    const g=store.get().garment,active=phase==='holding'||phase==='settling';
+    hold.hidden=!active&&!g.held;
+    const status=g.held?'Frozen · E to resume':phase==='holding'?'Holding · E to freeze':phase==='settling'?'Releasing fabric':phase==='pinching'?'Pinch to move view':phase==='viewing'?'Wait for the view to settle':'';
+    if(feedback.textContent!==status)feedback.textContent=status;
+    feedback.hidden=!status;pullTools.hidden=!status;
+  }
+  document.addEventListener('cloth-pull-state',e=>{phase=String((e as CustomEvent).detail);refresh();});
+  watch(store,refresh);
   const save = button(store, { icon: 'save', label: tr((m) => m.garment.save) }, () => run('save'));
   const load = button(store, { icon: 'load', label: tr((m) => m.garment.load) }, () => run('load'));
   const message = h('span', { class: 'cloth-status', role: 'status' });
@@ -47,6 +52,6 @@ export function clothTools(store: Store<AppState>, run: (action: ArchiveAction) 
     message.textContent = garment.archive ? MESSAGES[locale].garment.archive[garment.archive] : '';
     if (garment.archive) timer = window.setTimeout(() => store.update((s) => { s.garment.archive = null; }), 2000);
   });
-  const tools = h('div', { class: 'cloth-tools' }, pull, save, load, message);
+  const tools = h('div', { class: 'cloth-tools-container' },pullTools,h('div',{class:'cloth-tools'},save,load,message));
   return showWhen(store, tools, (s) => shownHalf(s) !== null && !s.garment.failure);
 }

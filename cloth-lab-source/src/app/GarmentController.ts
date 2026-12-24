@@ -1,11 +1,12 @@
 /* Modified in Skirt Lab: optional skirt presentation controls. Apache-2.0, see NOTICE. */
 import { Vector3, type Camera } from 'three';
 import { ClothDrag } from '../ui/ClothDrag';
+import type {PinchDelta} from '../ui/PullGesture';
 import { ClothClient } from '../garment/ClothClient';
 import { garmentPoints } from './garmentFraming';
 import { DressedForm, type GarmentMaterials } from '../garment/DressedForm';
 import { applyRecord, clothNames, readCloth, writeCloth, type ArchiveAction, type ArchiveStatus, type ClothRecord } from '../garment/clothArchive';
-import type { ClothFailure, ClothShape, DressedFrame, DressedGarment, DressOptions } from '../garment/clothProtocol';
+import {poseArrays,type ClothFailure,type ClothShape,type DressedFrame,type DressedGarment,type DressOptions} from '../garment/clothProtocol';
 import { garmentSpec, sizedGarment, type GarmentKind, type GarmentSpec } from '../garment/garments';
 import { standingAngles } from '../torso/presets';
 import { CALM, type WindState } from '../garment/Wind';
@@ -69,11 +70,11 @@ export class GarmentController {
   private restoring: { record: ClothRecord; manual: boolean } | null = null;
 
   /** figure：一开始的人台；legs：下半身人台的网格；onFailure：报告布料错误，成功时清除 */
-  constructor(figure: Figure, legs: () => LegForm, canvas: HTMLCanvasElement, camera: Camera | (() => Camera), private readonly store: Store<AppState>, onFailure: (failure: ClothFailure | null) => void) {
+  constructor(figure: Figure, legs: () => LegForm, canvas: HTMLCanvasElement, camera: Camera | (() => Camera), private readonly store: Store<AppState>, onFailure: (failure: ClothFailure | null) => void,onPinch?:(delta:PinchDelta)=>void,cameraReady?:()=>boolean) {
     this.model = new DressedForm(figure, legs);
     this.frames = createFrames(figure);
     this.goal = createFrames(figure);
-    this.drag = new ClothDrag(canvas, camera, this.model);
+    this.drag = new ClothDrag(canvas, camera, this.model,onPinch,cameraReady);
     this.cloth = new ClothClient({
       grab: (dt) => {
         const grab = this.drag.sample(dt);
@@ -114,11 +115,13 @@ export class GarmentController {
           this.replay();
           return;
         }
+        this.latest=frame;
         this.model.show(frame);
         this.model.update(this.frames, 0, this.goal.stool);
       },
       stepped: (frame, immediate) => this.showStep(frame, immediate),
       unavailable: (failure) => {
+        this.drag.release();
         this.drapeMesh = null;
         this.dressing = false;
         this.model.undress();
@@ -132,6 +135,16 @@ export class GarmentController {
   get preparing(): boolean {
     return this.dressing && !this.model.dressed;
   }
+
+  /** Freeze the last complete native display frame, never an uncomputed pointer request. */
+  toggleHeld():boolean{
+    const g=this.store.get().garment;
+    if(!g.held&&(!this.latest||!this.model.dressed||this.dressing||this.pending||g.failure))return false;
+    this.drag.release();this.store.update(s=>{s.garment.held=!s.garment.held;});return true;
+  }
+
+  displayPose(){return poseArrays(this.model.shownLower??this.frames);}
+  workerDiagnostics(){return this.cloth.diagnostics();}
 
   setMaterials(materials: GarmentMaterials): void {
     this.model.setMaterials(materials);
@@ -322,7 +335,7 @@ export class GarmentController {
     if (this.goal.board) return this.restartAtTarget('frontSeat');
     this.startStanding();
     const frame = this.cloth.restart('standing');
-    if (frame) this.model.show(frame, true);
+    if (frame){this.latest=frame;this.model.show(frame,true);}
   }
 
   /** 一开始就把完整目标交给求解器，凳前起步的位移和落座速度由它统一控制。 */

@@ -16,3 +16,7 @@ The standalone and embedded versions use separate cloth archives. The same-origi
 The Display inspector includes six backdrops, a custom color picker and hex entry, and adjustable approximate color bounce. The Lighting inspector has independent key, ambient and rim colors. Colors and bounce persist in this browser, separately from named cloth folds; resets restore the original color settings. Studio retains the original neutral ambient environment, and bounce 0 disables background tint. The actual hemisphere light approximates indirect diffuse color, with neutral room specular illumination; this is not global illumination. Notan and unshaded Line art intentionally remain tonal drawing studies. No pattern, collision or simulation worker changes.
 
 Run `npm run test:studio` to check defaults, custom color validation, bounce direction and light independence.
+
+## Fabric pulling
+
+Click and drag directly on visible fabric; no Pull mode activation is required. The grab picks only the visible cloth face. Hold and drag; release to settle using the original bounded physics. Freeze folds (E) holds the last complete rendered native frame, not an uncomputed pointer location. Resume cloth (E) continues the simulation. Save folds retains named studies. Empty-space and modified drags control the camera; a second touch on the canvas relinquishes the fabric and starts pinch/pan until both fingers release.

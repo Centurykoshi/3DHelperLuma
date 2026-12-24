@@ -8,6 +8,8 @@ import { chooseClothArchive } from '../ui/ClothArchiveDialog';
 import { FINISHES } from '../garment/garments';
 import { CameraRig, type Framing } from '../render/CameraRig';
 import { Lighting } from '../render/Lighting';
+import {sameDraw,type DrawFingerprint} from '../ui/renderCadence';
+import {directPullEnabled} from '../ui/PullGesture';
 import {darkBackdrop, type HexColor} from '../render/studioColors';
 import { Shading } from '../render/Shading';
 import { SKIRT_DISPLAY_DEFAULTS, type AppState, type Store } from '../state';
@@ -36,6 +38,9 @@ export class SkirtApp {
  private observer?: ResizeObserver;
  private paused = false;
  private renderedFrames = 0;
+ private skippedGripFrames=0;
+ private drawRevision=0;
+ private lastGripDraw:DrawFingerprint|null=null;
 
  constructor(private readonly container: HTMLElement,private readonly store: Store<AppState>, legs: LegForm) {
   this.renderer = new WebGLRenderer({antialias:true});
@@ -53,7 +58,7 @@ export class SkirtApp {
   this.poseHandles=new PoseHandles(store,()=>this.displayCamera,{toScene:scenePoint,toBody:bodyPoint},this.renderer.domElement);
   this.garment=new GarmentController(FIGURES.lower,()=>legs,this.renderer.domElement,()=>this.displayCamera,store,(failure)=>{
    if(failure||store.get().garment.failure)store.update(s=>{s.garment.failure=failure});
-  });
+  },delta=>this.rig.handoffPinch(delta),()=>!this.rig.changingView);
   this.scene.add(this.garment.model.root);
   store.subscribe((s,prev)=>this.apply(s,prev));
   this.apply(store.get(),null);
@@ -73,12 +78,14 @@ export class SkirtApp {
  }
  set visible(value:boolean){
   if(this.paused===!value)return;
+  if(!value)this.garment.drag.release();
   this.paused=!value;this.lastTime=performance.now();
   this.renderer.setAnimationLoop(value?()=>this.frame():null);
  }
  view(id:string,immediate=false):void{
   const view=TORSO_VIEWS.find(v=>v.id===id);
   if(!view)return;
+  this.garment.drag.release();
   this.look(view.direction,view.up);if(immediate)this.rig.update(Infinity);
  }
  redress():void{
@@ -88,8 +95,10 @@ export class SkirtApp {
   }else this.garment.redress();
  }
  archiveCloth(action:ArchiveAction):void{
+  this.garment.drag.release();
   void this.garment.archive(action,(kind,names)=>chooseClothArchive(this.store.get().locale,action,kind,names));
  }
+ toggleHeld():boolean{return !this.paused&&this.garment.toggleHeld();}
  capture():void{
   this.render();
   this.renderer.domElement.toBlob(blob=>blob&&download(blob,`cloth-reference-${Date.now()}.png`),'image/png');
@@ -97,15 +106,23 @@ export class SkirtApp {
  diagnostics(){
   const s=this.store.get(),half=s.subject==='upper'?'upper':'lower',g=this.garment.model.cloth.geometry;
   const p=g.attributes.position;
-  return {frame:this.renderedFrames,ready:this.garment.model.dressed,preparing:this.garment.preparing,
+  return {frame:this.renderedFrames,skippedGripFrames:this.skippedGripFrames,worker:this.garment.workerDiagnostics(),changingView:this.rig.changingView,ready:this.garment.model.dressed,preparing:this.garment.preparing,
    indices:g.index?.count??0,vertices:p?.count??0,subject:half,figure:half==='upper'?s.garment.upperFigure:'lower',pose:s.garment[half].presetId,kind:s.garment[half].kind,
    counts:[p&&"version" in p?p.version:0,g.attributes.normal&&"version" in g.attributes.normal?g.attributes.normal.version:0],failure:s.garment.failure,webgpu:'gpu' in navigator,
-   wind:s.garment.wind.speed,visible:!this.paused,background:s.view.background,studioColors:{...s.studioColors},lightColors:this.lighting.colorDiagnostics(),display:{...(s.skirtDisplay??SKIRT_DISPLAY_DEFAULTS)},camera:this.displayCamera.position.toArray(),projection:[...this.displayCamera.projectionMatrix.elements]};
+   wind:s.garment.wind.speed,visible:!this.paused,held:s.garment.held,pullMode:!s.garment.fineTuning,directPull:true,pull:this.garment.drag.diagnostics(),background:s.view.background,studioColors:{...s.studioColors},lightColors:this.lighting.colorDiagnostics(),display:{...(s.skirtDisplay??SKIRT_DISPLAY_DEFAULTS)},camera:this.displayCamera.position.toArray(),projection:[...this.displayCamera.projectionMatrix.elements]};
  }
  private apply(s:Readonly<AppState>,prev:Readonly<AppState>|null):void{
+  this.drawRevision++;
   const {garment:g}=s,half=s.subject==='upper'?'upper':'lower';
   this.garment.model.visible=true;
-  this.garment.drag.enabled=!g.failure&&g.pulling;
+  if(prev){
+   const old=prev.garment[half],next=g[half],b=prev.garment;
+   if(s.subject!==prev.subject||next.kind!==old.kind||next.presetId!==old.presetId||next.angles.some((v,i)=>v!==old.angles[i])||
+      g.upperFigure!==b.upperFigure||g.fit!==b.fit||g.sleeve!==b.sleeve||g.pleatedLength!==b.pleatedLength||g.unbuttoned!==b.unbuttoned||
+      g.tuning[next.kind].stiffness!==b.tuning[next.kind].stiffness||g.tuning[next.kind].sharpness!==b.tuning[next.kind].sharpness||
+      s.view.fov!==prev.view.fov||s.skirtDisplay?.orthographic!==prev.skirtDisplay?.orthographic) this.garment.drag.release();
+  }
+  this.garment.drag.enabled=directPullEnabled(g);
   this.shading.apply(s.shading,{fabric:FINISHES[g[half].kind],seams:this.garment.model.seams});
   this.garment.setMaterials(this.shading.garmentMaterials);this.garment.sync(s);
   this.lighting.apply(s.light,s.view.background,s.studioColors);this.rig.setFov(s.view.fov);
@@ -115,6 +132,11 @@ export class SkirtApp {
   const backdrop=this.shading.usesPaper?PAPER:s.view.background;
   this.scene.background=new Color(backdrop);
   this.container.parentElement?.classList.toggle('dark-backdrop',darkBackdrop(backdrop as HexColor));
+  // The inspector sits beside (not over) the WebGL canvas. Continue the actual
+  // scene color beneath its glass; no screenshot, cloned canvas or render pass.
+  const shell=this.container.parentElement;
+  if(shell && shell.style.getPropertyValue('--studio-backdrop')!==backdrop)
+   shell.style.setProperty('--studio-backdrop',backdrop);
   if(!prev)return;
   if(s.subject!==prev.subject){this.view('torso-front',true);return;}
   const before=prev.garment[half],next=g[half];
@@ -133,6 +155,7 @@ export class SkirtApp {
   const{clientWidth:w,clientHeight:h}=this.container;if(!w||!h)return false;
   const bottom=Math.min(1/3,(this.container.getBoundingClientRect().bottom-toolbar.getBoundingClientRect().top)/h),canvas=this.renderer.domElement;
   if(canvas.clientWidth===w&&canvas.clientHeight===h&&this.toolbarFraction===bottom)return false;
+  this.garment.drag.release();this.drawRevision++;
   this.toolbarFraction=bottom;this.renderer.setSize(w,h);this.rig.resize(w,h);return true;
  }
  private frame():void{
@@ -141,14 +164,23 @@ export class SkirtApp {
   this.garment.update(dt);
   const s=this.store.get();
   this.container.classList.toggle('loading',this.garment.preparing);
-  if(s.subject==='lower'&&s.garment.lower.presetId&&!this.rig.manual&&this.garment.framingMoved)this.rig.follow(this.garment.framingPoints(),this.toolbarFraction);
-  this.rig.update(dt);
-  if(s.skirtDisplay?.autoOrbit&&!s.garment.pulling&&!s.garment.fineTuning&&!matchMedia('(prefers-reduced-motion: reduce)').matches){
+  const phase=this.garment.drag.phase,gripping=phase==='holding'||phase==='settling';
+  if(!gripping&&s.subject==='lower'&&s.garment.lower.presetId&&!this.rig.manual&&this.garment.framingMoved)this.rig.follow(this.garment.framingPoints(),this.toolbarFraction);
+  this.rig.update(dt);this.garment.drag.cameraChanged();
+  if(s.skirtDisplay?.autoOrbit&&!gripping&&phase!=='pinching'&&!s.garment.fineTuning&&!matchMedia('(prefers-reduced-motion: reduce)').matches){
    const p=this.rig.camera,t=this.rig.target;
    p.position.sub(t).applyAxisAngle(UP,dt*.38).add(t);p.lookAt(t);
   }
   this.syncDisplayCamera();
-  this.poseHandles.update();this.render();this.renderedFrames++;
+  this.poseHandles.update();
+  if(gripping){
+   const g=this.garment.model.cloth.geometry,p=g.attributes.position as import('three').BufferAttribute,n=g.attributes.normal as import('three').BufferAttribute;
+   const c=this.displayCamera;
+   const next:DrawFingerprint={geometry:g,positions:p?.version??0,normals:n?.version??0,camera:[...c.position.toArray(),...c.quaternion.toArray(),...c.projectionMatrix.elements],pose:this.garment.displayPose(),revision:this.drawRevision};
+   if(sameDraw(this.lastGripDraw,next)){this.skippedGripFrames++;return;}
+   this.lastGripDraw=next;
+  }else this.lastGripDraw=null;
+  this.render();this.renderedFrames++;
  }
  private get displayCamera(){return this.store.get().skirtDisplay?.orthographic?this.orthographic:this.rig.camera;}
  private syncDisplayCamera():void {

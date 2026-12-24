@@ -1,0 +1,85 @@
+/* Cloth Lab uses Luma's smoked frost, not an opaque document alongside a scene.
+   The shared scene-color underlay also works when the portrait sheet is below it. */
+#app { background-color:var(--studio-backdrop,#f2f3f5) }
+:root {
+  --frost-wash:rgb(19 24 30 / .72);
+  --frost-surface:linear-gradient(132deg,#ffffff1c,transparent 32%,transparent 74%,#dbeaff0b),var(--frost-wash);
+  --frost-edge:#f4f8ff55;
+  --frost-reflection:inset 0 1px 0 #ffffff35,inset 0 -1px 0 #ffffff0c;
+}
+:is(.panel,.skirt-help,.cloth-dialog,.viewport-notice,.cloth-status,#loading,.pull-tools) {
+  color-scheme:dark;
+  --text:#fbfcff;--text-2:#f0f2f6;--text-3:#e5e8ef;
+  --panel:#ffffff12;--surface:#070c152b;--surface-hover:#ffffff26;
+  --border:#f4f8ff45;--border-hover:#f4f8ff8c;--divider:#f2f6ff24;
+  --accent:#fbfbfe;--accent-hover:#fff;--accent-ink:#171c24;
+  --focus:#fff;--danger:#ffd5d0;--radius:9px;--radius-lg:12px;
+  --shadow-control:inset 0 0 0 1px #ffffff91,inset 0 1px 0 #ffffff64;
+  color:var(--text);
+}
+/* One composited layer on the inspector. Its rows share it rather than blurring
+   the scene again for every button, which matters during a live cloth pull. */
+#app .panel,dialog.skirt-help,dialog.cloth-dialog,#app .viewport-notice,#app .cloth-status {
+  background:var(--frost-surface);
+  -webkit-backdrop-filter:blur(18px) saturate(135%);backdrop-filter:blur(18px) saturate(135%);
+  border-color:var(--frost-edge);box-shadow:var(--frost-reflection);
+}
+#app .panel {border-radius:16px 0 0 16px;scrollbar-color:#f0f5ff70 transparent}
+.panel .section-head {font-weight:640;letter-spacing:-.018em}
+.panel .section:not([hidden]) ~ .section {border-top-color:transparent}
+.panel .section:not([hidden]) ~ .section::before {
+  display:block;content:'';height:1px;margin:-1px 20px 0;
+  background:linear-gradient(90deg,var(--divider),#ffffff0a 82%,transparent)
+}
+.panel :is(.foldout,.segmented:not(.tabs)) {background:var(--surface);box-shadow:inset 0 0 0 1px #ffffff15}
+.panel .segmented:not(.tabs) button[aria-pressed=true],
+.panel :is(.chip,.button)[aria-pressed=true],.panel .button.primary {
+  color:#121923;background:linear-gradient(145deg,#ffffffee,#e7edf8d9);
+  box-shadow:inset 0 1px 0 white,0 1px 3px #10172228
+}
+.panel .chip:not([aria-pressed=true]),.panel .button:not(.primary):not([aria-pressed=true]),
+.panel :is(.studio-color-picker,.studio-hex,.select),.cloth-dialog input,
+.skirt-help-close,.cloth-dialog .button:not(.primary) {
+  background-color:var(--panel);color:var(--text);
+  box-shadow:inset 0 1px 0 #ffffff20,inset 0 0 0 1px var(--border)
+}
+.panel :is(.studio-color-picker,.studio-hex,.select),.cloth-dialog input,.skirt-help-close {border-color:transparent}
+.panel .select option {background:#292f38;color:#fff}
+.panel .slider-end {color:var(--text-3)}
+.panel .slider-track {--thumb-shadow:0 0 0 1px #13192170,0 1px 2px #0004}
+.panel .toggle-track {background:#11182454;box-shadow:inset 0 0 0 1px #f1f5fb66}
+.panel .toggle input:checked + .toggle-track {background:#e1eaf5}
+.panel .toggle input:checked + .toggle-track::after {background:#26303c}
+.panel .studio-hex[aria-invalid=true] {outline:1px solid var(--danger)}
+.panel .studio-hex-error {color:var(--danger)}
+#app .panel :focus-visible, .skirt-help :focus-visible,.cloth-dialog :focus-visible {
+  outline:2px solid white;outline-offset:2px;box-shadow:0 0 0 4px #151a24a8
+}
+.panel .studio-preset-dot {border-color:#ffffffc0}
+@media(hover:hover){
+ .panel :is(.chip,.button,.select,.foldout > summary):not([aria-pressed=true]):not(:disabled):hover,
+ .skirt-help-close:hover,.cloth-dialog .button:not(:disabled):hover {background-color:var(--surface-hover);color:var(--text)}
+}
+.skirt-help-head {background:rgb(26 31 39 / .89)}
+dialog:is(.skirt-help,.cloth-dialog) {box-shadow:var(--frost-reflection),0 9px 28px #15192335;border:1px solid var(--frost-edge)}
+dialog:is(.skirt-help,.cloth-dialog)::backdrop {background:#0a0c111c}
+.cloth-dialog input,.viewport-notice textarea {background:var(--panel);color:var(--text);border:1px solid var(--border)}
+#app #loading {background:var(--frost-surface);box-shadow:var(--frost-reflection);color:var(--text)}
+#app,#app.dark-backdrop {
+ --float-glass:var(--frost-surface);--float-line:var(--frost-edge);--float-ink:#fbfcff;
+ --float-soft:#ffffff24;--float-shadow:var(--frost-reflection),0 3px 10px #0d121921
+}
+@media (orientation:portrait),(max-width:620px) and (min-height:441px),(max-width:559px){
+ #app .panel{border-radius:16px 16px 0 0}
+}
+@media (prefers-reduced-transparency:reduce),(prefers-contrast:more){
+ :root {--frost-surface:#242a33}
+ #app :is(.panel,.toolbar,.cloth-tools,.pull-tools,.top-bar .wordmark,.skirt-help-button,.embed-back,.viewport-notice,.cloth-status),
+ dialog:is(.cloth-dialog,.skirt-help){-webkit-backdrop-filter:none;backdrop-filter:none}
+}
+@media (forced-colors:active){
+ :root{--frost-surface:Canvas;--frost-reflection:none;--frost-edge:CanvasText}
+ #app,#app.dark-backdrop{--float-ink:CanvasText;--float-glass:Canvas}
+ #app .panel,dialog:is(.skirt-help,.cloth-dialog){background:Canvas;color:CanvasText;-webkit-backdrop-filter:none;backdrop-filter:none}
+ .panel [aria-pressed=true],.panel input:checked+.toggle-track{outline:2px solid Highlight;outline-offset:-2px}
+}

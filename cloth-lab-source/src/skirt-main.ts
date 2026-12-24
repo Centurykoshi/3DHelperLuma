@@ -8,11 +8,13 @@ import {applyLocale,tr} from './i18n';
 import {readStudioPreferences,saveStudioPreferences} from './render/studioColors';
 import {button,h} from './ui/controls';
 import {clothTools} from './ui/TopBar';
+import {freezeShortcut} from './ui/PullGesture';
 import {clothNotice} from './ui/ClothNotice';
 import {createToolbar} from './ui/Toolbar';
 import {createSkirtPanel} from './ui/SkirtPanel';
 import './style.css';
 import './skirt.css';
+import './studio-glass.css';
 
 const state=createInitialState('en');
 state.subject='lower';
@@ -61,10 +63,7 @@ if(embedded){
 }
 const helpButton=h('button',{type:'button',class:'skirt-help-button','aria-label':'Help','aria-haspopup':'dialog',title:'Help'},'?');
 if(embedded){
- const back=h('button',{type:'button',class:'embed-back','aria-label':'Back to Luma',title:'Back to Luma'});
- const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
- svg.setAttribute('viewBox','0 0 24 24');svg.setAttribute('aria-hidden','true');svg.setAttribute('fill','none');svg.setAttribute('stroke','currentColor');svg.setAttribute('stroke-width','1.8');svg.setAttribute('stroke-linecap','round');svg.setAttribute('stroke-linejoin','round');
- const path=document.createElementNS(svg.namespaceURI,'path');path.setAttribute('d','M19 12H5m7-7-7 7 7 7');svg.append(path);back.append(svg);
+ const back=h('button',{type:'button',class:'embed-back','aria-label':'Back to Luma',title:'Back to Luma'},'> LUMA');
  header.append(back);
  back.addEventListener('click',()=>signal('cloth-lab:close-request'));
 }
@@ -80,7 +79,8 @@ const help=h('dialog',{class:'skirt-help','aria-labelledby':'skirt-help-title'},
   h('li',{},'Choose Tops or Bottoms, pick a garment, then try a pose. Tops have male and female forms; bottoms share the original lower-body form.'),
   h('li',{},'Drag the stage to orbit. Scroll or pinch to zoom.'),
   h('li',{},'In Lighting and Display, change light colors, select a backdrop or choose any custom color. Background bounce is an approximate reflected fill, not full global illumination. Colors are saved on this browser.'),
-  h('li',{},'Turn on Pull fabric to drag the cloth. Use Redrape to settle it again or Freeze to hold the current shape.'),
+  h('li',{},'Click and drag a visible garment directly. Release to let it settle. Press E (or Freeze folds on touch) to hold the current rendered shape; E or Resume cloth restarts simulation. Save folds stores a named study.'),
+  h('li',{},'Drag empty space or use Shift, Ctrl, Alt or the right mouse button for the camera. A second touch releases the fabric and starts pinch/pan. Use Redrape to settle a new shape.'),
  )),
  h('section',{},h('h3',{},'Credits and license'),
   h('p',{},'Based on ',external('https://github.com/moayuisuda/handref','HandRef by moayuisuda'),', under the ',external('./credits/LICENSE','Apache License 2.0'),'. Read the ',external('./credits/NOTICE','original NOTICE'),'. The matching live lower-body mesh is based on ',external('https://static.makehumancommunity.org/about/license.html','MakeHuman CC0 assets'),'.'),
@@ -91,7 +91,7 @@ const help=h('dialog',{class:'skirt-help','aria-labelledby':'skirt-help-title'},
 header.append(helpButton);
 document.body.append(help);
 const positionHelp=()=>help.style.setProperty('--help-right',Math.max(12,document.documentElement.clientWidth-helpButton.getBoundingClientRect().right)+'px');
-helpButton.addEventListener('click',()=>{positionHelp();help.showModal()});
+helpButton.addEventListener('click',()=>{app?.garment.drag.release();positionHelp();help.showModal()});
 window.addEventListener('resize',()=>{if(help.open)positionHelp()});
 help.addEventListener('click',(event)=>{if(event.target!==help)return;const r=help.getBoundingClientRect();if(event.clientX<r.left||event.clientX>r.right||event.clientY<r.top||event.clientY>r.bottom)help.close()});
 help.addEventListener('close',()=>helpButton.focus());
@@ -106,7 +106,7 @@ async function boot(){
   app=new SkirtApp(viewport,store,legs);
   const toolbar=createToolbar(store,id=>app?.view(id),()=>app?.capture());
   const notice=clothNotice(store,()=>app?.redress());
-  viewport.append(app.poseHandles.element,clothTools(store,action=>app?.archiveCloth(action)),notice,h('div',{class:'viewport-tools'},toolbar));
+  viewport.append(app.poseHandles.element,clothTools(store,action=>app?.archiveCloth(action),()=>app?.toggleHeld()??false),notice,h('div',{class:'viewport-tools'},toolbar));
   const aside=createSkirtPanel(store,()=>app?.redress());
   shell.append(aside);
   app.start(toolbar,null);
@@ -121,5 +121,12 @@ async function boot(){
   console.warn(e);
  }
 }
+document.addEventListener('keydown',event=>{
+ if(!freezeShortcut(event)||!app||document.querySelector('dialog[open]'))return;
+ const target=event.target;
+ if(target instanceof Element&&(target.closest('input,textarea,select,[contenteditable]:not([contenteditable=false]),[role=textbox]')))return;
+ if(store.get().garment.fineTuning&&!store.get().garment.held)return;
+ if(app.toggleHeld())event.preventDefault();
+});
 void boot();
 

@@ -20,7 +20,15 @@ const blue=studioLightColors('#0000ff',{...defaults,bounce:100});
 assert(red.sky.r>red.sky.b&&red.ground.r>red.ground.b);
 assert(blue.sky.b>blue.sky.r&&blue.ground.b>blue.ground.r);
 assert(red.key.equals(blue.key)&&red.rim.equals(blue.rim));
-assert(red.bounceScale>2 && blue.bounceScale>2);
+assert(red.bounceScale>9 && blue.bounceScale>9);
+const redDefault=studioLightColors('#ff0000',defaults);
+const blueDefault=studioLightColors('#0000ff',defaults);
+// Effective reflected irradiance at default ambient (.46) is materially
+// stronger than the old default 0.46*.55*2.55=.645 intensity.
+assert(redDefault.bounceScale*.46>2.4&&blueDefault.bounceScale*.46>2.4);
+assert(redDefault.bounceScale<red.bounceScale&&blueDefault.bounceScale<blue.bounceScale);
+const green=studioLightColors('#00ff00',{...defaults,bounce:100});
+assert(green.bounceScale<red.bounceScale&&green.bounceScale<blue.bounceScale);
 assert(red.bounceGround.r>red.bounceSky.r&&blue.bounceGround.b>blue.bounceSky.b);
 assert(studioLightColors('#ffffff',{...defaults,bounce:100}).bounceScale<1);
 const colors=studioLightColors(STUDIO_BACKGROUND,{...defaults,key:'#ff0000',rim:'#00ff00',ambient:'#0000ff'});
