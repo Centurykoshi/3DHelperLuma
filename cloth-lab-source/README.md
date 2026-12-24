@@ -10,3 +10,9 @@ This source is the clothing-only adaptation of upstream HandRef 466996fd06950d68
 For changes, run `npm ci` and `npm run build` in this folder, then replace the contents of the repository's `../dist/cloth-lab/` with the contents of this folder's generated `dist/`. Preserve the credits and test the nested URL from the root Luma `dist/` first. Vite uses a relative base so the scripts, worker and model all resolve within the nested path.
 
 The standalone and embedded versions use separate cloth archives. The same-origin embed contract is used to pause the renderer when returning to Luma and to resume it when reopening without changing the user's Freeze state.
+
+## Backdrop and colored lighting
+
+The Display inspector includes six backdrops, a custom color picker and hex entry, and adjustable approximate color bounce. The Lighting inspector has independent key, ambient and rim colors. Colors and bounce persist in this browser, separately from named cloth folds; resets restore the original color settings. Studio retains the original neutral ambient environment, and bounce 0 disables background tint. The actual hemisphere light approximates indirect diffuse color, with neutral room specular illumination; this is not global illumination. Notan and unshaded Line art intentionally remain tonal drawing studies. No pattern, collision or simulation worker changes.
+
+Run `npm run test:studio` to check defaults, custom color validation, bounce direction and light independence.

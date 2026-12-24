@@ -26,6 +26,7 @@ function animate(frames, duration) {
 openButton.addEventListener('click', () => {
  if (dialog.open) return
  dialog.showModal()
+ requestAnimationFrame(() => { if(dialog.open && !closing) dialog.classList.add('workspace-visible') })
  if (!frame.hasAttribute('src')) {
   childReady = false
   hostBar.hidden = false
@@ -42,21 +43,24 @@ openButton.addEventListener('click', () => {
   send('cloth-lab:activate')
  }
  animate([
-  {opacity: 0, translate: '0 14px', scale: '.987'},
-  {opacity: 1, translate: '0 0', scale: '1'},
- ], 260)
+  {opacity: 0, transform: 'translateY(12px) scale(.99)'},
+  {opacity: 1, transform: 'none'},
+ ], 340)
 })
 
 function returnToLuma() {
  if (!dialog.open || closing) return
  closing = true
  send('cloth-lab:deactivate')
+ dialog.classList.remove('workspace-visible')
+ const current = getComputedStyle(dialog)
  const activeMotion = animate([
-  {opacity: getComputedStyle(dialog).opacity},
-  {opacity: 0, translate: '0 8px', scale: '.992'},
- ], 170)
+  {opacity: current.opacity, transform: current.transform},
+  {opacity: 0, transform: 'translateY(10px) scale(.99)'},
+ ], 280)
  const finish = () => {
   dialog.close()
+  dialog.classList.remove('workspace-visible')
   motion?.cancel()
   motion = undefined
   closing = false

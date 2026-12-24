@@ -5,6 +5,7 @@ import {SkirtApp} from './app/SkirtApp';
 import {buildLegForm} from './torso/dressForm';
 import {createInitialState,Store} from './state';
 import {applyLocale,tr} from './i18n';
+import {readStudioPreferences,saveStudioPreferences} from './render/studioColors';
 import {button,h} from './ui/controls';
 import {clothTools} from './ui/TopBar';
 import {clothNotice} from './ui/ClothNotice';
@@ -25,7 +26,13 @@ state.garment.pulling=false;
 state.light={azimuth:4,elevation:69,intensity:2.8,ambient:.46,rim:.5};
 state.view.fov=24;
 state.view.background='#f2f3f5';
+const preferences=readStudioPreferences();
+if(preferences){state.view.background=preferences.background;state.studioColors=preferences.colors;}
 const store=new Store(state);
+store.subscribe((s,prev)=>{
+ if(s.view.background!==prev.view.background||JSON.stringify(s.studioColors)!==JSON.stringify(prev.studioColors))
+  saveStudioPreferences({background:s.view.background,colors:s.studioColors});
+});
 const header=document.querySelector<HTMLElement>('.top-bar')!;
 const setLocale=(locale: typeof state.locale)=>{applyLocale(locale);document.title='Cloth Lab · HandRef garment study';};
 setLocale(state.locale);store.subscribe((s,prev)=>{if(prev.locale!==s.locale)setLocale(s.locale)});
@@ -54,7 +61,10 @@ if(embedded){
 }
 const helpButton=h('button',{type:'button',class:'skirt-help-button','aria-label':'Help','aria-haspopup':'dialog',title:'Help'},'?');
 if(embedded){
- const back=h('button',{type:'button',class:'embed-back','aria-label':'Back to Luma',title:'Back to Luma'},'‹');
+ const back=h('button',{type:'button',class:'embed-back','aria-label':'Back to Luma',title:'Back to Luma'});
+ const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
+ svg.setAttribute('viewBox','0 0 24 24');svg.setAttribute('aria-hidden','true');svg.setAttribute('fill','none');svg.setAttribute('stroke','currentColor');svg.setAttribute('stroke-width','1.8');svg.setAttribute('stroke-linecap','round');svg.setAttribute('stroke-linejoin','round');
+ const path=document.createElementNS(svg.namespaceURI,'path');path.setAttribute('d','M19 12H5m7-7-7 7 7 7');svg.append(path);back.append(svg);
  header.append(back);
  back.addEventListener('click',()=>signal('cloth-lab:close-request'));
 }
@@ -69,6 +79,7 @@ const help=h('dialog',{class:'skirt-help','aria-labelledby':'skirt-help-title'},
  h('section',{},h('h3',{},'Using the garments'),h('ul',{},
   h('li',{},'Choose Tops or Bottoms, pick a garment, then try a pose. Tops have male and female forms; bottoms share the original lower-body form.'),
   h('li',{},'Drag the stage to orbit. Scroll or pinch to zoom.'),
+  h('li',{},'In Lighting and Display, change light colors, select a backdrop or choose any custom color. Background bounce is an approximate reflected fill, not full global illumination. Colors are saved on this browser.'),
   h('li',{},'Turn on Pull fabric to drag the cloth. Use Redrape to settle it again or Freeze to hold the current shape.'),
  )),
  h('section',{},h('h3',{},'Credits and license'),

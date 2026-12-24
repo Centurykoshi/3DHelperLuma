@@ -5,6 +5,8 @@
  * no camera tracking or hand controls are constructed.
  */
 import { MathUtils } from 'three';
+import {BACKDROP_PRESETS, STUDIO_BACKGROUND, STUDIO_COLORS_DEFAULTS, type HexColor} from '../render/studioColors';
+import {studioColorField} from './StudioColorField';
 import { HALVES, UPPER_FIGURES, type Half } from '../torso/figures';
 import { KINDS, SHIRT_BUTTONS, SHIRT_FITS, SHIRT_SLEEVES, PLEATED_LENGTH, DEFAULT_PLEATED_LENGTH, SHARPNESS_RANGE, STIFFNESS_RANGE } from '../garment/garments';
 import { tr, type Messages } from '../i18n';
@@ -315,6 +317,8 @@ function lightSection(store: S): HTMLElement {
     slider(store, tr((m) => m.light.strength), { ...RANGES.intensity, format: (v) => v.toFixed(1) }, light('intensity')),
     slider(store, tr((m) => m.light.ambient), { ...RANGES.ambient, format: (v) => v.toFixed(2) }, light('ambient')),
     slider(store, tr((m) => m.light.rim), { ...RANGES.rim, format: (v) => v.toFixed(2) }, light('rim')),
+    ...(['key','ambient','rim'] as const).map(key=>row(store,({key:'Key color',ambient:'Ambient color',rim:'Rim color'})[key],studioColorField(store,({key:'Key light color',ambient:'Ambient light color',rim:'Rim light color'})[key],{get:s=>s.studioColors[key],set:(s,v)=>{s.studioColors[key]=v;}}))),
+    button(store,'Reset light colors',()=>store.update(s=>{const {key,ambient,rim}=STUDIO_COLORS_DEFAULTS;Object.assign(s.studioColors,{key,ambient,rim});})),
     displayControl(store,'shadows'),displayControl(store,'followLight'),
   ]);
 }
@@ -330,9 +334,16 @@ function viewSection(store: S): HTMLElement {
     { ...RANGES.fov, format: deg, ends: [tr((m) => m.view.telephoto), tr((m) => m.view.wide)] },
     view('fov'),
   );
-  const backgrounds=([['studio','#f2f3f5'],['white','#ffffff'],['gray','#787878'],['dark','#171717']] as const).map(([id,value])=>({value,label:forkLabel(id)}));
+  const backdropBind:Binding<AppState,HexColor>=view('background');
+  const backgrounds=chips(store,BACKDROP_PRESETS.map(({label,color})=>({value:color,label})),(s,c)=>s.view.background===c,(s,c)=>backdropBind.set(s,c),3);
+  backgrounds.classList.add('studio-backdrop-presets');
+  for(const [i,b] of Array.from(backgrounds.querySelectorAll('button')).entries()){b.prepend(h('span',{class:'studio-preset-dot',style:'background:'+BACKDROP_PRESETS[i].color,'aria-hidden':'true'}));}
   return section(store, 'view', forkLabel('display'), [
     fov,displayControl(store,'orthographic'),displayControl(store,'autoOrbit'),displayControl(store,'grid'),showWhen(store,displayControl(store,'platform'),s=>s.subject==='lower'),
-    row(store,tr(m=>m.view.background),segmented(store,backgrounds,view('background'))),
+    h('div',{class:'studio-backdrop-label'},'Background'),backgrounds,
+    row(store,'Custom',studioColorField(store,'Custom background color',backdropBind)),
+    slider(store,'Background bounce',{min:0,max:100,step:1,format:v=>Math.round(v)+'%',ends:['Off','Strong']},{get:s=>s.studioColors.bounce,set:(s,v)=>{s.studioColors.bounce=v;}}),
+    h('p',{class:'hint studio-bounce-hint'},'Approximate reflected light. Studio stays neutral; Notan and unshaded Line art remain tonal studies.'),
+    button(store,'Reset background',()=>store.update(s=>{s.view.background=STUDIO_BACKGROUND;s.studioColors.bounce=STUDIO_COLORS_DEFAULTS.bounce;})),
   ]);
 }
