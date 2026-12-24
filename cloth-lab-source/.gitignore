@@ -1,0 +1,6 @@
+node_modules/
+.vite/
+.DS_Store
+
+# Local rebuild output
+dist/

@@ -1,8 +1,0 @@
-Geometry adapted from https://github.com/moayuisuda/handref-assets
-Revision 6873a2aac8059e19da860b62e3d04d5a1b57b247
-
-site/models/hand-right.glb — WebXR Input Profiles generic-hand.
-MIT license, Copyright (c) 2019 Amazon. See LICENSE-webxr-assets.md.
-site/models/legs.glb — MakeHuman, CC0.
-The application uses its own posing, garment and rendering code.
-Geist Latin variable font — SIL Open Font License 1.1. See LICENSE-geist.txt.

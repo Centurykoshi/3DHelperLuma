@@ -1,0 +1,114 @@
+/* Clothing-only HandRef adaptation. Original code copyright 2026 moayuisuda.
+ * Apache-2.0; see LICENSE and NOTICE in the deployed /credits/ directory. */
+import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
+import {SkirtApp} from './app/SkirtApp';
+import {buildLegForm} from './torso/dressForm';
+import {createInitialState,Store} from './state';
+import {applyLocale,tr} from './i18n';
+import {button,h} from './ui/controls';
+import {clothTools} from './ui/TopBar';
+import {clothNotice} from './ui/ClothNotice';
+import {createToolbar} from './ui/Toolbar';
+import {createSkirtPanel} from './ui/SkirtPanel';
+import './style.css';
+import './skirt.css';
+
+const state=createInitialState('en');
+state.subject='lower';
+state.garment.lower.kind='skirt';
+// The approved original-repository shirt study: Women's regular long, two open buttons.
+// No changes to the source pattern, mannequin, fabric defaults or worker simulation.
+state.garment.upperFigure='female';
+state.garment.unbuttoned=3;
+state.garment.wind={speed:2.5,azimuth:0};
+state.garment.pulling=false;
+state.light={azimuth:4,elevation:69,intensity:2.8,ambient:.46,rim:.5};
+state.view.fov=24;
+state.view.background='#f2f3f5';
+const store=new Store(state);
+const header=document.querySelector<HTMLElement>('.top-bar')!;
+const setLocale=(locale: typeof state.locale)=>{applyLocale(locale);document.title='Cloth Lab · HandRef garment study';};
+setLocale(state.locale);store.subscribe((s,prev)=>{if(prev.locale!==s.locale)setLocale(s.locale)});
+const viewport=document.querySelector<HTMLElement>('#viewport')!;
+const loading=document.querySelector<HTMLElement>('#loading')!;
+const msg=loading.querySelector('p')!;
+const message=(x:string)=>{msg.textContent=x};
+let app:SkirtApp|null=null;
+// Optional same-origin embed contract. The standalone page never broadcasts.
+const embedded=window.parent!==window;
+let embedActive=true,mounted=false,bootFailed=false;
+const signal=(type:string)=>{if(embedded)window.parent.postMessage({type,active:embedActive,ready:mounted,failed:bootFailed},location.origin)};
+if(embedded){
+ window.addEventListener('message',event=>{
+  if(event.origin!==location.origin||event.source!==window.parent)return;
+  const type=event.data?.type;
+  if(type==='cloth-lab:activate'||type==='cloth-lab:deactivate'){
+   embedActive=type==='cloth-lab:activate';
+   if(app)app.visible=embedActive;
+  }else if(type!=='cloth-lab:status-request')return;
+  signal('cloth-lab:ready');
+ });
+ document.addEventListener('keydown',event=>{
+  if(event.key==='Escape'&&!event.defaultPrevented&&!document.querySelector('dialog[open]'))signal('cloth-lab:close-request');
+ });
+}
+const helpButton=h('button',{type:'button',class:'skirt-help-button','aria-label':'Help','aria-haspopup':'dialog',title:'Help'},'?');
+if(embedded){
+ const back=h('button',{type:'button',class:'embed-back','aria-label':'Back to Luma',title:'Back to Luma'},'‹');
+ header.append(back);
+ back.addEventListener('click',()=>signal('cloth-lab:close-request'));
+}
+const external=(href:string,label:string)=>h('a',{href,target:'_blank',rel:'noopener'},label);
+const help=h('dialog',{class:'skirt-help','aria-labelledby':'skirt-help-title'},
+ h('div',{class:'skirt-help-head'},
+  h('h2',{id:'skirt-help-title'},'Cloth Lab help'),
+  h('form',{method:'dialog'},h('button',{type:'submit',class:'skirt-help-close','aria-label':'Close help',autofocus:''},'×')),
+ ),
+ h('section',{},h('h3',{},'How it works'),
+  h('p',{},'Cloth Lab uses HandRef’s cloth simulator. The garment follows the pose and responds to gravity, wind and pulls. The simulation requires a browser with WebGPU support.')),
+ h('section',{},h('h3',{},'Using the garments'),h('ul',{},
+  h('li',{},'Choose Tops or Bottoms, pick a garment, then try a pose. Tops have male and female forms; bottoms share the original lower-body form.'),
+  h('li',{},'Drag the stage to orbit. Scroll or pinch to zoom.'),
+  h('li',{},'Turn on Pull fabric to drag the cloth. Use Redrape to settle it again or Freeze to hold the current shape.'),
+ )),
+ h('section',{},h('h3',{},'Credits and license'),
+  h('p',{},'Based on ',external('https://github.com/moayuisuda/handref','HandRef by moayuisuda'),', under the ',external('./credits/LICENSE','Apache License 2.0'),'. Read the ',external('./credits/NOTICE','original NOTICE'),'. The matching live lower-body mesh is based on ',external('https://static.makehumancommunity.org/about/license.html','MakeHuman CC0 assets'),'.'),
+  h('p',{},'The data used in this project was obtained from ',external('http://mocap.cs.cmu.edu','mocap.cs.cmu.edu'),'. The database was created with funding from NSF EIA-0196217.'),
+  h('p',{},external('./credits/ATTRIBUTION.txt','All acknowledgments')),
+ ),
+);
+header.append(helpButton);
+document.body.append(help);
+const positionHelp=()=>help.style.setProperty('--help-right',Math.max(12,document.documentElement.clientWidth-helpButton.getBoundingClientRect().right)+'px');
+helpButton.addEventListener('click',()=>{positionHelp();help.showModal()});
+window.addEventListener('resize',()=>{if(help.open)positionHelp()});
+help.addEventListener('click',(event)=>{if(event.target!==help)return;const r=help.getBoundingClientRect();if(event.clientX<r.left||event.clientX>r.right||event.clientY<r.top||event.clientY>r.bottom)help.close()});
+help.addEventListener('close',()=>helpButton.focus());
+
+const shell=document.querySelector<HTMLElement>('#app')!;
+Object.defineProperty(window,'handrefSkirtLab',{value:{diagnostics:()=>app?.diagnostics()??{ready:false,preparing:true}},writable:false});
+async function boot(){
+ try{
+  const r=await fetch('./models/legs.glb');if(!r.ok)throw new Error('The original lower-body model could not load.');
+  const {scene}=await new GLTFLoader().parseAsync(await r.arrayBuffer(),'');
+  const legs=buildLegForm(scene);
+  app=new SkirtApp(viewport,store,legs);
+  const toolbar=createToolbar(store,id=>app?.view(id),()=>app?.capture());
+  const notice=clothNotice(store,()=>app?.redress());
+  viewport.append(app.poseHandles.element,clothTools(store,action=>app?.archiveCloth(action)),notice,h('div',{class:'viewport-tools'},toolbar));
+  const aside=createSkirtPanel(store,()=>app?.redress());
+  shell.append(aside);
+  app.start(toolbar,null);
+  app.visible=embedActive;mounted=true;signal('cloth-lab:ready');
+  window.dispatchEvent(new Event('skirt-lab:mounted'));
+ }catch(e){
+  bootFailed=true;signal('cloth-lab:ready');
+  loading.classList.add('failed');
+  const detail=e instanceof Error?e.message:'';
+  message(/webgl context/i.test(detail)?'3D view unavailable. Enable hardware acceleration in a browser with WebGL2 and WebGPU, then retry.':detail||'The garment viewer could not start.');
+  loading.append(button(store,tr(m=>m.app.retry),()=>location.reload()));
+  console.warn(e);
+ }
+}
+void boot();
+

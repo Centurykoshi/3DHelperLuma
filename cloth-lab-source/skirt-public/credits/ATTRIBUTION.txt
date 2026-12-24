@@ -1,0 +1,9 @@
+Cloth Lab — independent clothing-only adaptation
+Upstream: https://github.com/moayuisuda/handref
+Pinned upstream commit 466996fd06950d689c0c94669e7b832b0a0a53dc.
+HandRef original code copyright 2026 moayuisuda. Distribution under Apache License, Version 2.0: see LICENSE and NOTICE.
+This adaptation restricts the entry and UI to clothing modes: all six garments, original upper figures and lower form while preserving the upstream garment generation, WebGPU solver, body and collider, and original physical material defaults. The clothing-only controls, startup selection, compact title, Help and embedding are presentation adaptations. No assets or code from the independently reconstructed AnotherHandRef website are included. It is not an official HandRef release.
+The paired lower-body mesh (legs.glb) and fitted collision source are based on MakeHuman CC0 assets. https://github.com/makehumancommunity/makehuman
+The data used in this project was obtained from mocap.cs.cmu.edu. The database was created with funding from NSF EIA-0196217.
+Motion data is used only within the supplied poses, not separately sold or redistributed as a dataset.
+Three.js and the Geist fonts use the licenses included with this build. No hand model, camera inference, tracking model, training data, or evaluation dataset is included.
