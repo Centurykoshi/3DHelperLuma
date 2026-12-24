@@ -26,7 +26,7 @@ export function mountTopBar(store: Store<AppState>, header: HTMLElement, choose:
   header.append(subjects, locales);
 }
 
-export function clothTools(store: Store<AppState>, run: (action: ArchiveAction) => void, toggleHeld:()=>boolean): HTMLElement {
+export function clothTools(store: Store<AppState>, run: (action: ArchiveAction) => void, toggleHeld:()=>boolean, resetPose:()=>void): HTMLElement {
   const hold=button(store,s=>s.garment.held?'Resume cloth':'Freeze folds',()=>{if(!toggleHeld())feedback.textContent='Wait for the cloth to be ready.';},'pull-hold');
   hold.title='E — freeze or resume the last rendered cloth shape';
   hold.setAttribute('aria-keyshortcuts','E');
@@ -42,6 +42,14 @@ export function clothTools(store: Store<AppState>, run: (action: ArchiveAction) 
   }
   document.addEventListener('cloth-pull-state',e=>{phase=String((e as CustomEvent).detail);refresh();});
   watch(store,refresh);
+  const pull=button(store,{icon:'palm',label:'Pull Fabric'},()=>store.update(s=>{s.pullFabricEnabled=!s.pullFabricEnabled;}),'pull-fabric');
+  watch(store,s=>{
+    pull.setAttribute('aria-pressed',String(s.pullFabricEnabled));
+    pull.title=s.pullFabricEnabled
+      ? (s.garment.held?'Pull Fabric on · resume cloth to drag':s.garment.fineTuning?'Pull Fabric on · exit joint editing to drag':'Pull Fabric on · click and drag visible cloth')
+      : 'Pull Fabric off · drag to orbit the camera';
+  });
+  const reset=button(store,{icon:'reset',label:'Reset pose'},resetPose,'reset-pose');
   const save = button(store, { icon: 'save', label: tr((m) => m.garment.save) }, () => run('save'));
   const load = button(store, { icon: 'load', label: tr((m) => m.garment.load) }, () => run('load'));
   const message = h('span', { class: 'cloth-status', role: 'status' });
@@ -52,6 +60,6 @@ export function clothTools(store: Store<AppState>, run: (action: ArchiveAction) 
     message.textContent = garment.archive ? MESSAGES[locale].garment.archive[garment.archive] : '';
     if (garment.archive) timer = window.setTimeout(() => store.update((s) => { s.garment.archive = null; }), 2000);
   });
-  const tools = h('div', { class: 'cloth-tools-container' },pullTools,h('div',{class:'cloth-tools'},save,load,message));
+  const tools = h('div', { class: 'cloth-tools-container' },pullTools,h('div',{class:'cloth-tools'},pull,reset,save,load,message));
   return showWhen(store, tools, (s) => shownHalf(s) !== null && !s.garment.failure);
 }

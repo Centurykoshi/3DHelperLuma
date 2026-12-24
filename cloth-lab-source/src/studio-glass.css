@@ -2,14 +2,14 @@
    The shared scene-color underlay also works when the portrait sheet is below it. */
 #app { background-color:var(--studio-backdrop,#f2f3f5) }
 :root {
-  --frost-wash:rgb(19 24 30 / .72);
+  --frost-wash:rgb(19 24 30 / .66);
   --frost-surface:linear-gradient(132deg,#ffffff1c,transparent 32%,transparent 74%,#dbeaff0b),var(--frost-wash);
   --frost-edge:#f4f8ff55;
   --frost-reflection:inset 0 1px 0 #ffffff35,inset 0 -1px 0 #ffffff0c;
 }
 :is(.panel,.skirt-help,.cloth-dialog,.viewport-notice,.cloth-status,#loading,.pull-tools) {
   color-scheme:dark;
-  --text:#fbfcff;--text-2:#f0f2f6;--text-3:#e5e8ef;
+  --text:#fbfcff;--text-2:#f7f8fc;--text-3:#f4f6fa;
   --panel:#ffffff12;--surface:#070c152b;--surface-hover:#ffffff26;
   --border:#f4f8ff45;--border-hover:#f4f8ff8c;--divider:#f2f6ff24;
   --accent:#fbfbfe;--accent-hover:#fff;--accent-ink:#171c24;
@@ -82,4 +82,30 @@ dialog:is(.skirt-help,.cloth-dialog)::backdrop {background:#0a0c111c}
  #app,#app.dark-backdrop{--float-ink:CanvasText;--float-glass:Canvas}
  #app .panel,dialog:is(.skirt-help,.cloth-dialog){background:Canvas;color:CanvasText;-webkit-backdrop-filter:none;backdrop-filter:none}
  .panel [aria-pressed=true],.panel input:checked+.toggle-track{outline:2px solid Highlight;outline-offset:-2px}
+}
+
+/* Help shares the archive strip's centerline, without joining its actions. */
+#app {--archive-inset:16px;--archive-width:46px;--help-size:34px}
+#app .cloth-tools {right:var(--archive-inset);width:var(--archive-width)}
+#app .top-bar .skirt-help-button {
+ right:calc(var(--archive-inset) + (var(--archive-width) - var(--help-size))/2);
+ width:var(--help-size);height:var(--help-size)
+}
+@media (max-width:740px){#app{--archive-inset:12px}}
+
+/* White glyphs live on the common smoked-glass surface. Keep individual
+   archive tools lightly glazed, not solid cards or nested blurred layers. */
+@media (forced-colors:none){
+ #app .top-bar .skirt-help-button {color:#fff}
+ #app .cloth-tools button.button {
+  color:#fff;background:rgb(255 255 255 / .08);
+  border-color:transparent;box-shadow:inset 0 1px 0 #ffffff22,inset 0 0 0 1px #ffffff24
+ }
+ #app .cloth-tools button.button:not(:disabled):hover {background:rgb(255 255 255 / .17)}
+ #app .cloth-tools button.button[aria-pressed=true] {
+  background:rgb(255 255 255 / .26);box-shadow:inset 0 0 0 1px #ffffff76
+ }
+ #app :is(.cloth-tools button.button,.top-bar .skirt-help-button):focus-visible {
+  outline:2px solid white;outline-offset:1px
+ }
 }

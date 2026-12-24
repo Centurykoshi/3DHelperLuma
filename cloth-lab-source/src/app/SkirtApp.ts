@@ -10,9 +10,10 @@ import { CameraRig, type Framing } from '../render/CameraRig';
 import { Lighting } from '../render/Lighting';
 import {sameDraw,type DrawFingerprint} from '../ui/renderCadence';
 import {directPullEnabled} from '../ui/PullGesture';
+import {fabricColor} from '../render/fabricColors';
 import {darkBackdrop, type HexColor} from '../render/studioColors';
 import { Shading } from '../render/Shading';
-import { SKIRT_DISPLAY_DEFAULTS, type AppState, type Store } from '../state';
+import { SKIRT_DISPLAY_DEFAULTS, resetClothPose, type AppState, type Store } from '../state';
 import { download } from '../ui/controls';
 import { PoseHandles } from '../ui/PoseHandles';
 import { GarmentController } from './GarmentController';
@@ -40,6 +41,7 @@ export class SkirtApp {
  private renderedFrames = 0;
  private skippedGripFrames=0;
  private drawRevision=0;
+ private resettingPose=false;
  private lastGripDraw:DrawFingerprint|null=null;
 
  constructor(private readonly container: HTMLElement,private readonly store: Store<AppState>, legs: LegForm) {
@@ -99,6 +101,11 @@ export class SkirtApp {
   void this.garment.archive(action,(kind,names)=>chooseClothArchive(this.store.get().locale,action,kind,names));
  }
  toggleHeld():boolean{return !this.paused&&this.garment.toggleHeld();}
+ resetPose():void{
+  if(this.paused||this.store.get().garment.failure)return;
+  this.garment.drag.release();this.rig.preserveCurrentFraming();this.resettingPose=true;
+  try{this.store.update(resetClothPose);}finally{this.resettingPose=false;}
+ }
  capture():void{
   this.render();
   this.renderer.domElement.toBlob(blob=>blob&&download(blob,`cloth-reference-${Date.now()}.png`),'image/png');
@@ -109,7 +116,7 @@ export class SkirtApp {
   return {frame:this.renderedFrames,skippedGripFrames:this.skippedGripFrames,worker:this.garment.workerDiagnostics(),changingView:this.rig.changingView,ready:this.garment.model.dressed,preparing:this.garment.preparing,
    indices:g.index?.count??0,vertices:p?.count??0,subject:half,figure:half==='upper'?s.garment.upperFigure:'lower',pose:s.garment[half].presetId,kind:s.garment[half].kind,
    counts:[p&&"version" in p?p.version:0,g.attributes.normal&&"version" in g.attributes.normal?g.attributes.normal.version:0],failure:s.garment.failure,webgpu:'gpu' in navigator,
-   wind:s.garment.wind.speed,visible:!this.paused,held:s.garment.held,pullMode:!s.garment.fineTuning,directPull:true,pull:this.garment.drag.diagnostics(),background:s.view.background,studioColors:{...s.studioColors},lightColors:this.lighting.colorDiagnostics(),display:{...(s.skirtDisplay??SKIRT_DISPLAY_DEFAULTS)},camera:this.displayCamera.position.toArray(),projection:[...this.displayCamera.projectionMatrix.elements]};
+   wind:s.garment.wind.speed,visible:!this.paused,held:s.garment.held,pullMode:s.pullFabricEnabled,directPull:directPullEnabled(s.garment,s.pullFabricEnabled),pull:this.garment.drag.diagnostics(),fabric:{selected:fabricColor(s.fabricColors,s.garment[half].kind),mode:s.shading.mode,...this.garment.model.fabricColorDiagnostics()},background:s.view.background,studioColors:{...s.studioColors},lightColors:this.lighting.colorDiagnostics(),display:{...(s.skirtDisplay??SKIRT_DISPLAY_DEFAULTS)},camera:this.displayCamera.position.toArray(),projection:[...this.displayCamera.projectionMatrix.elements]};
  }
  private apply(s:Readonly<AppState>,prev:Readonly<AppState>|null):void{
   this.drawRevision++;
@@ -122,9 +129,10 @@ export class SkirtApp {
       g.tuning[next.kind].stiffness!==b.tuning[next.kind].stiffness||g.tuning[next.kind].sharpness!==b.tuning[next.kind].sharpness||
       s.view.fov!==prev.view.fov||s.skirtDisplay?.orthographic!==prev.skirtDisplay?.orthographic) this.garment.drag.release();
   }
-  this.garment.drag.enabled=directPullEnabled(g);
+  this.garment.drag.enabled=directPullEnabled(g,s.pullFabricEnabled);
   this.shading.apply(s.shading,{fabric:FINISHES[g[half].kind],seams:this.garment.model.seams});
   this.garment.setMaterials(this.shading.garmentMaterials);this.garment.sync(s);
+  this.garment.model.setFabricColor(s.shading.mode==='skin'?s.fabricColors[g[half].kind]??null:null);
   this.lighting.apply(s.light,s.view.background,s.studioColors);this.rig.setFov(s.view.fov);
   const display=s.skirtDisplay??SKIRT_DISPLAY_DEFAULTS;
   this.grid.visible=display.grid;this.grid.position.y=scenePoint(figureFor(half,g.upperFigure),ORIGIN,new Vector3()).y+.00025;
@@ -137,7 +145,7 @@ export class SkirtApp {
   const shell=this.container.parentElement;
   if(shell && shell.style.getPropertyValue('--studio-backdrop')!==backdrop)
    shell.style.setProperty('--studio-backdrop',backdrop);
-  if(!prev)return;
+  if(!prev||this.resettingPose)return;
   if(s.subject!==prev.subject){this.view('torso-front',true);return;}
   const before=prev.garment[half],next=g[half];
   const poseChanged=next.presetId!==null&&next.presetId!==before.presetId;

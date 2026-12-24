@@ -42,10 +42,10 @@ canvas.dispatchEvent(evt());assert.equal(picks,1);assert.equal(drag.phase,'idle'
 assert.equal(drag.diagnostics().activePointer,null);drag.release();
 console.log('PASS exact pose duplicate rule, validated draw invalidation, real grip class camera gate, stable-camera empty-space miss');
 
-// Direct mode is independent of the former activation state.
+// Pull starts disabled; explicit selection is independent of legacy activation state.
 const idle={failure:null,fineTuning:false,held:false,pulling:false};
-assert(directPullEnabled(idle));assert(!directPullEnabled({...idle,held:true}));
-assert(!directPullEnabled({...idle,fineTuning:true}));assert(!directPullEnabled({...idle,failure:{reason:'worker'}}));
+assert(!directPullEnabled(idle));assert(!directPullEnabled(idle,false));assert(directPullEnabled(idle,true));assert(!directPullEnabled({...idle,held:true},true));
+assert(!directPullEnabled({...idle,fineTuning:true},true));assert(!directPullEnabled({...idle,failure:{reason:'worker'}},true));
 const captured=new Set<number>();
 const directCanvas=Object.assign(new EventTarget(),{
  classList:{toggle(){},remove(){},add(){}},getBoundingClientRect:()=>({left:0,top:0,width:100,height:100}),
@@ -56,8 +56,18 @@ const directModel={root:{visible:true,worldToLocal:(p:Vector3)=>p},dressed:true,
  pickCloth(){directPicks++;return {point:new Vector3(0,0,-1),face:{a:0,b:1,c:2},barycoord:new Vector3(.25,.25,.5)}}};
 const direct=new ClothDrag(directCanvas as unknown as HTMLCanvasElement,new PerspectiveCamera(),directModel as never);
 direct.enabled=directPullEnabled(idle);
+const initial=evt();directCanvas.dispatchEvent(initial);assert.equal(directPicks,0);assert(!initial.defaultPrevented);
+direct.enabled=directPullEnabled(idle,true);
 directCanvas.dispatchEvent(Object.assign(evt(),{shiftKey:true}));assert.equal(directPicks,0);
 directCanvas.dispatchEvent(evt());assert.equal(directPicks,1);assert.equal(direct.phase,'holding');
 assert(captured.has(1));assert.equal(direct.sample(.02)?.id,1);
-direct.release();assert.equal(direct.phase,'idle');assert.equal(captured.size,0);assert.equal(direct.sample(.02),null);
-console.log('PASS default direct fabric hit with no activation, modifier camera bypass, release clears live grab and capture');
+// Disabling while held clears capture, removes the intercept and stops real grab packets.
+direct.enabled=directPullEnabled(idle,false);
+assert.equal(direct.phase,'idle');assert.equal(captured.size,0);assert.equal(direct.sample(.02),null);
+const disabled=evt();directCanvas.dispatchEvent(disabled);
+assert.equal(directPicks,1);assert(!disabled.defaultPrevented);assert.equal(direct.phase,'idle');
+// Re-enabling restores direct picking; toggles don't activate a new garment or pose.
+direct.enabled=directPullEnabled(idle,true);
+directCanvas.dispatchEvent(evt());assert.equal(directPicks,2);assert.equal(direct.phase,'holding');
+direct.release();assert.equal(direct.phase,'idle');assert.equal(captured.size,0);
+console.log('PASS default camera-only, ON enables direct cloth drag, OFF releases grip/capture and bypasses picking, ON resumes, modifier camera bypass');

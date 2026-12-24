@@ -32,6 +32,8 @@ import { BUTTON_ID, FABRIC_ID, readPose, type DressedFrame, type DressedGarment,
 import { BUTTON_RADIUS, BUTTON_THICKNESS, SHANK_RADIUS } from './placket';
 import { patternFrames } from './pattern';
 import { PART_ATTRIBUTE } from '../render/LineArtPass';
+import {UPPER_FABRIC_COLOR,LOWER_FABRIC_COLOR,paintFabricGroups,paintFabricTrim,visibleMaterialColor} from '../render/fabricColors';
+import type {HexColor} from '../render/studioColors';
 import { SeamTexture } from './SeamTexture';
 import type { SkinnedTrim } from './trims';
 import { INFLUENCES, LinearBlendSkin, type SkinWeights } from '../torso/skinning';
@@ -91,6 +93,7 @@ export class DressedForm {
   private anchors: Uint32Array = new Uint32Array();
   private buttonVertices: Uint32Array = new Uint32Array();
   private materials: GarmentMaterials | null = null;
+  private fabricColor:HexColor|null=null;
   /** 最近一帧模拟结果对应的姿态 */
   private bound: TorsoFrames;
   /** 裙身只绑定骨盆，腿不能抢在布面之前穿过去。下装按布料的同一进度插值人台与凳面。 */
@@ -151,6 +154,19 @@ export class DressedForm {
     });
   }
 
+  /** Color changes affect existing visual attributes only, never worker data. */
+  setFabricColor(value:HexColor|null):void{
+    if(this.fabricColor===value)return;
+    this.fabricColor=value;this.paintFabric();
+  }
+  private paintFabric():void{
+    paintFabricGroups(this.cloth.geometry,this.fabricColor??(this.lower?LOWER_FABRIC_COLOR:UPPER_FABRIC_COLOR));
+    if(this.collar)paintFabricTrim(this.collar.geometry,this.fabricColor??UPPER_FABRIC_COLOR);
+  }
+  fabricColorDiagnostics(){
+    return {custom:this.fabricColor,cloth:visibleMaterialColor(this.cloth.geometry,0),hardware:visibleMaterialColor(this.cloth.geometry,1)};
+  }
+
   setMaterials(materials: GarmentMaterials): void {
     this.materials = materials;
     this.applyMaterials();
@@ -209,6 +225,7 @@ export class DressedForm {
     this.shanks = trims.anchors.length ? buttonInstances(new CylinderGeometry(SHANK_RADIUS, SHANK_RADIUS, 1, 12), trims.anchors.length) : null;
     for (const mesh of [this.collar, this.buttons, this.shanks]) if (mesh) this.root.add(mesh);
     this.applyMaterials();
+    if(this.fabricColor)this.paintFabric();
   }
 
   /** 模拟出的一帧衣服：形状，以及它对应的姿态（衣服的绑定姿态）。站姿重置和抓取时立即显示，其他帧从当前形状平滑过渡 */
@@ -399,8 +416,8 @@ function collarGeometry(trim: SkinnedTrim): BufferGeometry {
 const BUTTON_LIFT = 0.0015;
 /** 衣服都是米白：最能看清褶子的明暗。纽扣深一些（贝壳扣的灰褐），看得出扣子；皮带是棕色皮革配深色牛角扣 */
 // Keep upper garments and collars at the original HandRef tint; only the approved lower preview is warmer.
-const CLOTH_COLOR = '#d9d4ca';
-const LOWER_CLOTH_COLOR = '#a8a197';
+const CLOTH_COLOR = UPPER_FABRIC_COLOR;
+const LOWER_CLOTH_COLOR = LOWER_FABRIC_COLOR;
 const PART_COLORS: Record<GarmentPart['material'], string> = { cloth: CLOTH_COLOR, leather: '#8a7058', horn: '#4b3f36' };
 const BUTTON_COLOR = '#c3bcb1';
 

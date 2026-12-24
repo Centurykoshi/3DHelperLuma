@@ -11,8 +11,8 @@ export function freezeShortcut(e:Pick<KeyboardEvent,'key'|'repeat'|'isComposing'
  return !e.defaultPrevented&&!e.repeat&&!e.isComposing&&!e.shiftKey&&!e.altKey&&!e.ctrlKey&&!e.metaKey&&e.key.toLowerCase()==='e';
 }
 
-/** Fabric is directly draggable. Only an error, joint-edit mode or Freeze
- * temporarily takes cloth out of the pointer path; no activation toggle. */
-export function directPullEnabled(g:{failure:unknown;fineTuning:boolean;held:boolean}):boolean{
- return !g.failure&&!g.fineTuning&&!g.held;
+/** Explicitly selected fabric drag. Camera-only mode, errors, joint-edit
+ * mode and Freeze gate the real grip path without changing the garment. */
+export function directPullEnabled(g:{failure:unknown;fineTuning:boolean;held:boolean},selected=false):boolean{
+ return selected&&!g.failure&&!g.fineTuning&&!g.held;
 }
