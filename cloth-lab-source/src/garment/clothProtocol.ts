@@ -2,6 +2,7 @@ import { TORSO_JOINT_COUNT, type TorsoFrames } from '../torso/skeleton';
 import type { UpperFigure } from '../torso/figures';
 import type { FabricTuning, GarmentKind, ShirtFit, ShirtSleeve } from './garments';
 import type { CutSheet } from './cut';
+import type { FullBodyFit, LegacyFullBodyFit } from './fullBodyFit';
 import type { Trims } from './trims';
 import type { WindState } from './Wind';
 
@@ -62,6 +63,10 @@ export interface DressOptions {
   upperFigure: UpperFigure;
   kind: GarmentKind;
   fit: ShirtFit;
+  fullBodyFit?: FullBodyFit;
+  fullBodyFitVersion?: string;
+  /** Earlier isolated fit studies stored named anchors. */
+  dressFit?: LegacyFullBodyFit;
   sleeve: ShirtSleeve;
   pleatedLength: number | null;
   tuning: FabricTuning;

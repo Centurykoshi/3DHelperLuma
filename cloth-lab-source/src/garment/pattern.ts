@@ -1,3 +1,5 @@
+import {LongGoreChart} from './photoLongGores';
+import {PELVIS} from '../torso/skeleton';
 import { buildDressTrim } from './dressTrim';
 import { Vector3 } from 'three';
 import { BodyShape } from '../torso/bodyShape';
@@ -148,6 +150,24 @@ function buildTop(spec: TopSpec, figure: Figure, body: BodyShape, frames: TorsoF
       hang.leash[i] += (waist.height - p.y) * 0.65;
     }
   });
+  // The annular lower cloth is sewn to the real hip seam but otherwise
+  // hangs like native Long skirt. Preserve every shared rim vertex and
+  // existing neckline/cuff anchor; no additional fixed point.
+  if(spec.photoLongGores){
+    const marked=new Set<number>(),anchor=new Vector3();
+    draft.panels.forEach(({chart},i)=>{
+      if(!(chart instanceof LongGoreChart))return;
+      for(const v of panels[i].vertices){
+        const p=points[v];
+        if(marked.has(v)||p.y>=chart.topY-1e-5)continue;marked.add(v);
+        chart.anchor(p,anchor).toArray(hang.anchors,v*3);
+        hang.joints.fill(PELVIS,v*INFLUENCES,(v+1)*INFLUENCES);
+        hang.weights.fill(0,v*INFLUENCES,(v+1)*INFLUENCES);hang.weights[v*INFLUENCES]=1;
+        hang.leash[v]=p.distanceTo(anchor)*1.03+TETHER;
+        hang.clearance[v]=Infinity;
+      }
+    });
+  }
   let buttons = split ? Uint32Array.from(fasteners, (f) => f.center) : placeButtons(heights, mesh.positions);
   if (spec.sundress?.jacket) {
     const front = panels[pieceOf('outer-front-L')].vertices;

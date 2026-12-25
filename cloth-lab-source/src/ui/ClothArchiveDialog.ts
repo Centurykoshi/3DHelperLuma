@@ -1,10 +1,10 @@
 import { MESSAGES, type Locale } from '../i18n';
-import type { ArchiveAction } from '../garment/clothArchive';
+import type { ArchiveAction, ArchiveLoadChoice } from '../garment/clothArchive';
 import type { GarmentKind } from '../garment/garments';
 import { h } from './controls';
 
 /** 原生模态框负责限制焦点、Esc 取消和关闭后把焦点还给工具按钮。 */
-export function chooseClothArchive(locale: Locale, action: ArchiveAction, kind: GarmentKind, names: string[]): Promise<string | null> {
+export function chooseClothArchive(locale: Locale, action: ArchiveAction, kind: GarmentKind, names: string[], choices?:ArchiveLoadChoice[]): Promise<string | null> {
   const m = MESSAGES[locale].garment;
   const labels = m.archiveDialog;
   const title = h('h2', { id: 'cloth-dialog-title' }, m[action], h('span', {}, m.kinds[kind]));
@@ -37,6 +37,16 @@ export function chooseClothArchive(locale: Locale, action: ArchiveAction, kind: 
     };
     form.append(h('label', {}, labels.name, input), warning);
     actions.append(submit);
+  } else if (choices!==undefined) {
+    if(choices.length){
+      const list=h('div',{class:'cloth-saves'});
+      for(const choice of choices){
+        const item=h('button',{type:'button',class:'button archive-choice'},
+          h('span',{},choice.name??(labels.legacyDraft+(choice.original70?' · 70 '+m.dressFits.relaxed:choice.fit?' · '+choice.fit.fullBodyFit:''))),h('small',{},m.kinds[choice.kind]));
+        item.onclick=()=>dialog.close(choice.id);list.append(item);
+      }
+      form.append(list);
+    }else form.append(h('p',{},m.archive.empty));
   } else if (names.length) {
     const list = h('div', { class: 'cloth-saves' });
     for (const name of names.sort((a, b) => a.localeCompare(b, locale, { numeric: true }))) {

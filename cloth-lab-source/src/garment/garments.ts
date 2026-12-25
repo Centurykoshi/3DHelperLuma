@@ -1,4 +1,5 @@
 import {IVORY_KAMEEZ} from './photoKameez';
+import { fullBodyFitSpec, type FullBodyFit } from './fullBodyFit';
 import type { ShirtBlock } from './shirtPattern';
 import type { FabricFinish } from '../render/materials';
 import type { Half, UpperFigure } from '../torso/figures';
@@ -10,7 +11,7 @@ import type { Quilting } from './cut';
  * 长度单位米，高度按人体空间（skeleton.ts，站立时离地的高度）。
  */
 
-export const DRESS_KINDS = ['aline', 'midi', 'maxi', 'cascade', 'cropped', 'swing', 'ruched', 'tiered', 'puff', 'maxi-tailored', 'photo-kameez-natural-eased'] as const;
+export const DRESS_KINDS = ['aline', 'midi', 'maxi', 'cascade', 'cropped', 'swing', 'ruched', 'tiered', 'puff', 'maxi-tailored', 'photo-kameez-natural-eased', 'photo-kameez-gore-front-ease-test'] as const;
 export const TOPS = ['shirt', 'coat', 'down', 'photo-red-top'] as const;
 export const TOP_KINDS = [...TOPS, ...DRESS_KINDS] as const;
 export const isDress = (kind: GarmentKind): kind is typeof DRESS_KINDS[number] =>
@@ -95,6 +96,8 @@ export interface TopSpec extends CommonSpec {
   photoBorders?: {cuff:number;hem:number};
   photoHip?: {height:number;radii:[number,number]};
   photoTailoring?: {front:number;back:number;waist:number;hip:number;hem:number;dart:number};
+  /** Held opt-in: real lower annular gores, not preformed wrinkles. */
+  photoLongGores?: {hemGirth:number;frontHemExtra?:number};
   photoSilhouette?: {waistEase:[number,number];hipTaper:[number,number]};
   /** Independently cut bodice and gathered skirt; only the fitted Maxi uses this block. */
   tailoredMaxi?: { block: ShirtBlock; fullness: number; skirtCell: number; waistCell?: number;
@@ -248,6 +251,7 @@ export function tunedFabric({ fabric }: GarmentSpec, { stiffness, sharpness }: F
 /** 面料：同一种衣服不论版型都相同 */
 const FABRICS: Record<GarmentKind, Fabric> = {
   'photo-kameez-natural-eased': IVORY_KAMEEZ.fabric,
+  'photo-kameez-gore-front-ease-test': IVORY_KAMEEZ.fabric,
   tiered: { density: 0.17, stretch: 1e-7, rigidity: 8.2e-6, sharpness: 0.25, thickness: 0.0035, friction: 0.38, damping: 3 },
   puff: { density: 0.19, stretch: 1e-7, rigidity: 1.15e-5, sharpness: 0.4, thickness: 0.0035, friction: 0.4, damping: 3 },
   cascade: { density: 0.16, stretch: 1e-7, rigidity: 7e-6, sharpness: 0.16, thickness: 0.0035, friction: 0.35, damping: 3 },
@@ -276,6 +280,7 @@ const FABRICS: Record<GarmentKind, Fabric> = {
 /** 面料表面的质感 */
 export const FINISHES: Record<GarmentKind, FabricFinish> = {
   'photo-kameez-natural-eased': { roughness: 0.68, sheen: 0.42, sheenRoughness: 0.48, specularIntensity: 0.32, clearcoat: 0, clearcoatRoughness: 0 },
+  'photo-kameez-gore-front-ease-test': { roughness: 0.68, sheen: 0.42, sheenRoughness: 0.48, specularIntensity: 0.32, clearcoat: 0, clearcoatRoughness: 0 },
   tiered: { roughness: 0.72, sheen: 0.42, sheenRoughness: 0.5, specularIntensity: 0.3, clearcoat: 0, clearcoatRoughness: 0 },
   puff: { roughness: 0.68, sheen: 0.3, sheenRoughness: 0.5, specularIntensity: 0.32, clearcoat: 0, clearcoatRoughness: 0 },
   cascade: { roughness: 0.48, sheen: 0.65, sheenRoughness: 0.32, specularIntensity: 0.42, clearcoat: 0, clearcoatRoughness: 0 },
@@ -526,7 +531,7 @@ function dresses(figure: UpperFigure): Record<typeof DRESS_KINDS[number], TopSpe
     closing: { style: 'zip', width: 0.084 },
     sleeve: { ...shirt.sleeve, bicep: short.bicep + 0.012, end: short.bicep - 0.008, band: 0, cuffEase: 0, slack: 0.014 },
   };
-  return {
+  const base:Record<Exclude<typeof DRESS_KINDS[number], 'photo-kameez-gore-front-ease-test'>,TopSpec> = {
     cascade: {
       ...fitted, hem: 0.092, hemRise: 0.052, cell: 0.021, fabric: FABRICS.cascade,
       drape: { ...fitted.drape, hem: [0.445, 0.368] },
@@ -613,6 +618,12 @@ function dresses(figure: UpperFigure): Record<typeof DRESS_KINDS[number], TopSpe
       cell:0.0145, fabric:FABRICS['photo-kameez-natural-eased'],
     },
   };
+  // Private native cut comparison. Distinct kinds preserve stable solver cache and archive IDs;
+  // original body, neckline/cuffs, fabric and the legacy ivory spec remain unmodified.
+  const ivory=base['photo-kameez-natural-eased'];
+  return {...base,
+    'photo-kameez-gore-front-ease-test':{...ivory,photoLongGores:{hemGirth:female?1.90:2.02,frontHemExtra:.12}},
+  };
 }
 
 const DRESSES = { male: dresses('male'), female: dresses('female') };
@@ -666,14 +677,14 @@ const trousers: TrousersSpec = {
 const BOTTOMS = { pleated, skirt, trousers };
 
 /** 上装按人台选纸样，下装只有一套。相同选择返回同一对象，用作模拟缓存的键。 */
-export function garmentSpec(kind: TopKind, fit: ShirtFit, upperFigure: UpperFigure, sleeve?: ShirtSleeve): TopSpec;
-export function garmentSpec(kind: GarmentKind, fit: ShirtFit, upperFigure: UpperFigure, sleeve?: ShirtSleeve): GarmentSpec;
-export function garmentSpec(kind: GarmentKind, fit: ShirtFit, upperFigure: UpperFigure, sleeve: ShirtSleeve = 'long'): GarmentSpec {
+export function garmentSpec(kind: TopKind, fit: ShirtFit, upperFigure: UpperFigure, sleeve?: ShirtSleeve, dressFit?: FullBodyFit): TopSpec;
+export function garmentSpec(kind: GarmentKind, fit: ShirtFit, upperFigure: UpperFigure, sleeve?: ShirtSleeve, dressFit?: FullBodyFit): GarmentSpec;
+export function garmentSpec(kind: GarmentKind, fit: ShirtFit, upperFigure: UpperFigure, sleeve: ShirtSleeve = 'long', dressFit: FullBodyFit = 70): GarmentSpec {
   const tops = WARDROBES[upperFigure];
   if (kind === 'shirt') return tops.shirt[fit][sleeve];
   if (kind === 'photo-red-top') return PHOTO_RED_TOP[upperFigure][sleeve];
   if (kind === 'coat' || kind === 'down') return tops[kind];
-  if (isDress(kind)) return DRESSES[upperFigure][kind];
+  if (isDress(kind)) return fullBodyFitSpec(DRESSES[upperFigure][kind],kind,upperFigure,dressFit);
   return BOTTOMS[kind];
 }
 

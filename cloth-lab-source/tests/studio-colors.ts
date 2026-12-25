@@ -3,12 +3,13 @@ import {Color} from 'three';
 import {parseHex,sanitizeStudio,studioLightColors,darkBackdrop,BACKDROP_PRESETS,STUDIO_BACKGROUND,STUDIO_COLORS_DEFAULTS} from '../src/render/studioColors';
 const defaults={...STUDIO_COLORS_DEFAULTS};
 assert.equal(BACKDROP_PRESETS.length,6);
+assert.equal(STUDIO_BACKGROUND,'#5a3030');assert.equal(BACKDROP_PRESETS[0].color,'#5a3030');const maroon=studioLightColors(STUDIO_BACKGROUND,defaults);assert(maroon.bounceScale>0&&maroon.bounceGround.r>maroon.bounceGround.g);
 assert.equal(new Set(BACKDROP_PRESETS.map(p=>p.color)).size,6);
 assert.equal(parseHex(' 80FEA3 '),'#80fea3');
 assert.equal(parseHex('#ffff'),null);
 assert.equal(parseHex('transparent'),null);
 assert.equal(parseHex('url(https://invalid)'),null);
-const studio=studioLightColors(STUDIO_BACKGROUND,defaults);
+const studio=studioLightColors('#f2f3f5',defaults);
 for(const [name,color] of Object.entries({key:'#fff6ec',rim:'#dfe8ff',sky:'#f2f4ff',ground:'#3a3430'})){
  assert((studio as Record<string,Color>)[name].equals(new Color(color)),'Original '+name+' preserved');
 }
@@ -31,7 +32,7 @@ const green=studioLightColors('#00ff00',{...defaults,bounce:100});
 assert(green.bounceScale<red.bounceScale&&green.bounceScale<blue.bounceScale);
 assert(red.bounceGround.r>red.bounceSky.r&&blue.bounceGround.b>blue.bounceSky.b);
 assert(studioLightColors('#ffffff',{...defaults,bounce:100}).bounceScale<1);
-const colors=studioLightColors(STUDIO_BACKGROUND,{...defaults,key:'#ff0000',rim:'#00ff00',ambient:'#0000ff'});
+const colors=studioLightColors('#f2f3f5',{...defaults,key:'#ff0000',rim:'#00ff00',ambient:'#0000ff'});
 assert(colors.key.equals(new Color('#ff0000')));
 assert(colors.rim.equals(new Color('#00ff00')));
 assert(colors.sky.equals(new Color('#0000ff')));

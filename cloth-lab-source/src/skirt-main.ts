@@ -3,7 +3,7 @@
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {SkirtApp} from './app/SkirtApp';
 import {buildLegForm} from './torso/dressForm';
-import {createInitialState,Store} from './state';
+import {createInitialState,SKIRT_DISPLAY_DEFAULTS,Store} from './state';
 import {applyLocale,tr} from './i18n';
 import {readStudioPreferences,saveStudioPreferences} from './render/studioColors';
 import {readFabricPreferences,saveFabricPreferences} from './render/fabricColors';
@@ -28,19 +28,20 @@ state.garment.wind={speed:2.5,azimuth:0};
 state.garment.pulling=false;
 
 state.view.fov=24;
-state.view.background='#f2f3f5';
+state.view.background='#5a3030';
 const preferences=readStudioPreferences();
 if(preferences){
  state.view.background=preferences.background;
  state.studioColors.bounce=preferences.colors.bounce;
  state.light.sources[0].color=preferences.colors.key;
  state.light.sources[1].color=preferences.colors.rim;
+ if(typeof preferences.followLight==='boolean')state.skirtDisplay={...SKIRT_DISPLAY_DEFAULTS,...state.skirtDisplay,followLight:preferences.followLight};
 }
 state.fabricColors=readFabricPreferences();
 const store=new Store(state);
 store.subscribe((s,prev)=>{
- if(s.view.background!==prev.view.background||JSON.stringify(s.studioColors)!==JSON.stringify(prev.studioColors))
-  saveStudioPreferences({background:s.view.background,colors:s.studioColors});
+ if(s.view.background!==prev.view.background||JSON.stringify(s.studioColors)!==JSON.stringify(prev.studioColors)||s.skirtDisplay?.followLight!==prev.skirtDisplay?.followLight)
+  saveStudioPreferences({background:s.view.background,colors:s.studioColors,followLight:(s.skirtDisplay??SKIRT_DISPLAY_DEFAULTS).followLight});
  if(JSON.stringify(s.fabricColors)!==JSON.stringify(prev.fabricColors))saveFabricPreferences(s.fabricColors);
 });
 const header=document.querySelector<HTMLElement>('.top-bar')!;
@@ -84,6 +85,7 @@ const help=h('dialog',{class:'skirt-help','aria-labelledby':'skirt-help-title'},
  ),
  h('section',{},h('h3',{},'How it works'),
   h('p',{},'Cloth Lab uses HandRef’s cloth simulator. The garment follows the pose and responds to gravity, wind and pulls. The simulation requires a browser with WebGPU support.')),
+ h('section',{},h('h3',{},'Garment fit'),h('p',{},'Fit uses tested settings for A-line and Maxi on both figures, and Belted midi on the female figure. Other garment fits are pending. Choose 70 Relaxed for the original cut. Load folds preserves earlier saved shapes and the original Ivory cut. Select a style and open Fabric behavior to adjust stiffness and creases. Allow the native cloth simulation to settle after changing fit.')),
  h('section',{},h('h3',{},'Using the garments'),h('ul',{},
   h('li',{},'Choose Bottoms, Tops or Full body. For dresses, try Stride, Knee lift or Side step, or use Joints to pose the arms and legs together.'),
   h('li',{},'Drag the stage to orbit. Scroll or pinch to zoom.'),

@@ -81,7 +81,8 @@ export const zh = {
   /** 衣褶：衣服（garment/garments.ts）与上半身的姿势（torso/presets.ts、torso/joints.ts）；左右指人自己的左右 */
   garment: {
     title: '衣服',
-    kinds: { 'maxi-tailored':'裁片长连衣裙', 'photo-kameez-natural-eased':'米白长衫照片练习', 'photo-red-top':'红色长衫上半身练习', tiered: '多层中长裙', puff: '泡泡袖伞裙', cascade: '波浪长裙', cropped: '短外套裙', swing: '伞摆短裙', ruched: '抽褶短裙', aline: 'A字裙', midi: '束腰中裙', maxi: '长连衣裙', shirt: '衬衫', coat: '大衣', down: '羽绒服', pleated: '百褶裙', skirt: '长裙', trousers: '西裤' },
+    kinds: { 'photo-kameez-gore-front-ease-test':'米白长衫', 'maxi-tailored':'裁片长连衣裙', 'photo-kameez-natural-eased':'米白・旧原版', 'photo-red-top':'红色长衫上半身练习', tiered: '多层中长裙', puff: '泡泡袖伞裙', cascade: '波浪长裙', cropped: '短外套裙', swing: '伞摆短裙', ruched: '抽褶短裙', aline: 'A字裙', midi: '束腰中裙', maxi: '长连衣裙', shirt: '衬衫', coat: '大衣', down: '羽绒服', pleated: '百褶裙', skirt: '长裙', trousers: '西裤' },
+    styleLabel:'款式', materialLabel:'材质', fabricBehaviorLabel:'织物行为', resetFabricLabel:'重置',
     figure: '款式',
     figures: { male: '男款', female: '女款' },
     fit: '版型',
@@ -91,6 +92,7 @@ export const zh = {
     short: '短',
     long: '长',
     fits: { slim: '修身', regular: '标准', loose: '宽松' },
+    dressFits: { tight:'紧身', default:'标准', relaxed:'宽松' },
     unbutton: '解扣（从领口到下摆）',
     stiffness: '软硬',
     soft: '软',
@@ -118,7 +120,7 @@ export const zh = {
     pull: '拉扯布料',
     save: '保存褶皱',
     load: '读取褶皱',
-    archiveDialog: { name: '存档名称', cancel: '取消', save: '保存', overwrite: '覆盖保存', duplicate: '已有同名存档，覆盖后原版本将被替换。' },
+    archiveDialog: { legacyDraft:'自动保存裁片', name: '存档名称', cancel: '取消', save: '保存', overwrite: '覆盖保存', duplicate: '已有同名存档，覆盖后原版本将被替换。' },
     archive: {
       saved: '已保存到本机', loaded: '已读取', empty: '这件衣服还没有存档',
       busy: '请等衣服准备好', failed: '无法读写本地存档', incompatible: '纸样已变，无法读取存档',

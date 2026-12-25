@@ -14,7 +14,7 @@ import {directPullEnabled} from '../ui/PullGesture';
 import {fabricColor,photoDefaultFabricColor} from '../render/fabricColors';
 import {darkBackdrop, type HexColor} from '../render/studioColors';
 import { Shading } from '../render/Shading';
-import { clothingTab, poseFigure, type ClothingTab, SKIRT_DISPLAY_DEFAULTS, resetClothPose, type AppState, type Store } from '../state';
+import { activeFullBodyFit, clothingTab, poseFigure, type ClothingTab, SKIRT_DISPLAY_DEFAULTS, resetClothPose, type AppState, type Store } from '../state';
 import { download } from '../ui/controls';
 import { PoseHandles } from '../ui/PoseHandles';
 import { GarmentController } from './GarmentController';
@@ -112,7 +112,7 @@ export class SkirtApp {
  }
  archiveCloth(action:ArchiveAction):void{
   this.garment.drag.release();
-  void this.garment.archive(action,(kind,names)=>chooseClothArchive(this.store.get().locale,action,kind,names));
+  void this.garment.archive(action,(kind,names,choices)=>chooseClothArchive(this.store.get().locale,action,kind,names,choices));
  }
  toggleHeld():boolean{return !this.paused&&this.garment.toggleHeld();}
  resetPose():void{
@@ -145,6 +145,7 @@ export class SkirtApp {
    const old=prev.garment[half],next=g[half],b=prev.garment;
    if(s.subject!==prev.subject||next.kind!==old.kind||next.presetId!==old.presetId||next.angles.some((v,i)=>v!==old.angles[i])||
       g.upperFigure!==b.upperFigure||g.fit!==b.fit||g.sleeve!==b.sleeve||g.pleatedLength!==b.pleatedLength||g.unbuttoned!==b.unbuttoned||
+      (tab==='full'&&activeFullBodyFit(s)!==activeFullBodyFit(prev))||
       g.tuning[next.kind].stiffness!==b.tuning[next.kind].stiffness||g.tuning[next.kind].sharpness!==b.tuning[next.kind].sharpness||
       s.view.fov!==prev.view.fov||s.skirtDisplay?.orthographic!==prev.skirtDisplay?.orthographic) this.garment.drag.release();
   }

@@ -2,7 +2,7 @@
 import { Color, MathUtils } from 'three';
 
 export type HexColor = `#${string}`;
-export const STUDIO_BACKGROUND = '#f2f3f5';
+export const STUDIO_BACKGROUND = '#5a3030';
 export const BACKDROP_PRESETS = [
   {label:'Studio', color:STUDIO_BACKGROUND},
   {label:'White', color:'#ffffff'},
@@ -13,7 +13,7 @@ export const BACKDROP_PRESETS = [
 ] as const;
 export const STUDIO_COLORS_DEFAULTS = {key:'#fff6ec',ambient:'#f2f4ff',rim:'#dfe8ff',bounce:55} as const;
 export interface StudioColors { key:HexColor; ambient:HexColor; rim:HexColor; bounce:number }
-export interface StudioPreferences { background:HexColor; colors:StudioColors }
+export interface StudioPreferences { background:HexColor; colors:StudioColors; followLight?:boolean }
 const GROUND = '#3a3430';
 
 export function parseHex(value: unknown): HexColor | null {
@@ -32,7 +32,7 @@ export function studioLightColors(background:HexColor, colors:StudioColors) {
   const base=new Color(STUDIO_COLORS_DEFAULTS.ambient);
   const ambient=new Color(colors.ambient);
   // Studio uses the original environment. All other backgrounds influence the fill.
-  const f=background===STUDIO_BACKGROUND?0:MathUtils.clamp(colors.bounce,0,100)/100;
+  const f=background==='#f2f3f5'?0:MathUtils.clamp(colors.bounce,0,100)/100;
   const bounced=new Color(background);
   sky.lerp(bounced,f*.65);
   ground.lerp(bounced,f*.90);
@@ -40,7 +40,7 @@ export function studioLightColors(background:HexColor, colors:StudioColors) {
   sky.multiply(tint);ground.multiply(tint);
   // A dedicated diffuse fill is necessary in the existing bright studio: merely
   // tinting the weak hemisphere changes the shadow hue too little. Keep the room
-  // bounce at exactly zero for Studio and for the disabled setting. Limit extra
+  // bounce at exactly zero for the original neutral gray and for the disabled setting. Limit extra
   // energy from neutral bright backgrounds; colored surfaces can add a stronger
   // reflected hue, weighted toward surfaces facing the lower hemisphere.
   const peak=Math.max(bounced.r,bounced.g,bounced.b), low=Math.min(bounced.r,bounced.g,bounced.b);
@@ -64,12 +64,13 @@ export function darkBackdrop(background:HexColor) {
 
 export function sanitizeStudio(value:unknown):StudioPreferences|null {
   if(!value||typeof value!=='object') return null;
-  const v=value as {background?:unknown;colors?:Partial<StudioColors>};
+  const v=value as {background?:unknown;colors?:Partial<StudioColors>;followLight?:unknown};
   const background=parseHex(v.background);
   if(!background||!v.colors||typeof v.colors!=='object') return null;
   const {key,ambient,rim,bounce}=v.colors;
   return {
     background,
+    ...(typeof v.followLight==='boolean'?{followLight:v.followLight}:{}),
     colors:{
       key:parseHex(key)??STUDIO_COLORS_DEFAULTS.key,
       ambient:parseHex(ambient)??STUDIO_COLORS_DEFAULTS.ambient,

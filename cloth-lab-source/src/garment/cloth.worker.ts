@@ -1,4 +1,5 @@
 /// <reference lib="webworker" />
+import {recordDressFit} from './fullBodyFit';
 import { Vector3 } from 'three';
 import { createFrames, type TorsoFrames } from '../torso/skeleton';
 import { INFLUENCES } from '../torso/skinning';
@@ -100,7 +101,9 @@ async function handle(data: ClothRequest): Promise<void> {
     }
     // 消息串行处理，只缓存已成功打开的设备，失败后下一次穿衣重新申请。
     const opened = gpu ?? await openGpu();
-    const spec = garmentSpec(data.kind, data.fit, data.upperFigure, data.sleeve);
+    const fit=recordDressFit(data.kind,data.upperFigure,data.fullBodyFit,data.dressFit,data.fullBodyFitVersion);
+    if(fit===null){post({type:'unavailable',id:data.id,failure:{reason:'simulation',detail:'Unverified fit recipe'}});return;}
+    const spec = garmentSpec(data.kind, data.fit, data.upperFigure, data.sleeve, fit);
     // 只保留最近一次裁好的裙长，拖动滑杆不会积累几十份网格。
     let pattern = patterns.get(spec);
     if (!pattern || pattern.length !== data.pleatedLength) {

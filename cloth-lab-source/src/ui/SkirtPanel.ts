@@ -9,13 +9,15 @@ import {BACKDROP_PRESETS, STUDIO_BACKGROUND, STUDIO_COLORS_DEFAULTS, type HexCol
 import {studioColorField} from './StudioColorField';
 import {fabricColor,setFabricPreference} from '../render/fabricColors';
 import { HALVES, UPPER_FIGURES, type Half } from '../torso/figures';
-import { DRESS_KINDS, TOPS, BOTTOM_KINDS, SHIRT_BUTTONS, SHIRT_FITS, SHIRT_SLEEVES, PLEATED_LENGTH, DEFAULT_PLEATED_LENGTH, SHARPNESS_RANGE, STIFFNESS_RANGE } from '../garment/garments';
+import { VISIBLE_DRESS_KINDS, isLegacyIvory } from '../garment/garmentVisibility';
+import { TOPS, BOTTOM_KINDS, SHIRT_BUTTONS, SHIRT_FITS, SHIRT_SLEEVES, PLEATED_LENGTH, DEFAULT_PLEATED_LENGTH, SHARPNESS_RANGE, STIFFNESS_RANGE } from '../garment/garments';
 import { tr, type Messages } from '../i18n';
-import { LIGHT_TYPES, studioLights, type Source, LIGHT_PRESETS, SKIRT_DISPLAY_DEFAULTS, RANGES, SHADING_MODES, shownHalf, clothingTab, selectClothingTab, type ClothingTab, alterGarment, applyTorsoPreset, setTorsoAngles, setUpperFigure, Store, type AppState } from '../state';
+import { createFullBodyFitControl } from './FullBodyFitControl';
+import { LIGHT_TYPES, resetStudioLighting, type Source, LIGHT_PRESETS, SKIRT_DISPLAY_DEFAULTS, RANGES, SHADING_MODES, shownHalf, clothingTab, selectClothingTab, type ClothingTab, alterGarment, applyTorsoPreset, setTorsoAngles, setUpperFigure, Store, type AppState } from '../state';
 import { TORSO_LOWER, TORSO_UPPER, jointDofs } from '../torso/joints';
 import { FULL_PRESETS, TORSO_PRESETS } from '../torso/presets';
 import { ARM_JOINTS, LEG_JOINTS, SIDES as TORSO_SIDES, limbName, baseName, torsoJoint } from '../torso/skeleton';
-import { button, chips, group, h, row, section, segmented, showWhen, slider, text, toggle, watch, type Binding, type Label } from './controls';
+import { button, chips, foldout, group, h, row, section, segmented, showWhen, slider, text, toggle, watch, type Binding, type Label } from './controls';
 import { WIND_FROM, WIND_SPEED } from '../garment/Wind';
 
 const TABS = [...HALVES, 'full'] as const;
@@ -45,14 +47,35 @@ function garmentSection(store: S, redress: () => void): HTMLElement {
     { get: (s) => s.garment.upperFigure, set: setUpperFigure },
   );
   const kindOf = (tab: ClothingTab) => {
-    const half = tab === 'full' ? 'upper' : tab;
-    const kinds = tab === 'full' ? DRESS_KINDS : tab === 'upper' ? TOPS : BOTTOM_KINDS;
+    if(tab==='full'){
+      // Select the native garment first, then expose only its relevant properties.
+      // A loaded hidden legacy cut is represented by a temporary option that
+      // cannot be selected as a new garment, but remains fully usable/savable.
+      const legacy=h('option',{value:'',disabled:'',hidden:''});
+      const options=VISIBLE_DRESS_KINDS.map(value=>h('option',{value},text(store,tr(m=>m.garment.kinds[value]))));
+      const picker=h('select',{class:'select garment-style-select'},...options,legacy);
+      picker.onchange=()=>{
+        const kind=VISIBLE_DRESS_KINDS.find(k=>k===picker.value);
+        if(kind)store.update(s=>alterGarment(s,g=>{if(clothingTab(s)==='full')g.upper.kind=kind}));
+      };
+      watch(store,s=>{
+        const kind=s.garment.upper.kind;
+        picker.setAttribute('aria-label',tr(m=>m.garment.styleLabel)(s));
+        legacy.hidden=!isLegacyIvory(kind);
+        legacy.value=isLegacyIvory(kind)?kind:'';
+        legacy.textContent=isLegacyIvory(kind)?tr(m=>m.garment.kinds[kind])(s):'';
+        if(isLegacyIvory(kind)||VISIBLE_DRESS_KINDS.some(k=>k===kind))picker.value=kind;
+      });
+      const selected=row(store,tr(m=>m.garment.styleLabel),picker);selected.classList.add('garment-style-row');
+      return selected;
+    }
+    const half=tab;
+    const kinds=tab==='upper'?TOPS:BOTTOM_KINDS;
     const picker = segmented(
       store,
       kinds.map((value) => ({ value, label: tr((m) => m.garment.kinds[value]) })),
       bind((g) => g[half].kind, (g, v) => (g[half].kind = v)),
     );
-    if (tab === 'full') picker.classList.add('dress-picker');
     return picker;
   };
   const fit = segmented(
@@ -104,12 +127,18 @@ function garmentSection(store: S, redress: () => void): HTMLElement {
     get:s=>fabricColor(s.fabricColors,selectedKind(s)),
     set:(s,value)=>setFabricPreference(s.fabricColors,selectedKind(s),value),
   });
-  const resetColor=button(store,'Reset fabric color',()=>store.update(s=>{delete s.fabricColors[selectedKind(s)];}));
-  const fabricControls=group(row(store,'Fabric color',clothColor),resetColor,
-    h('p',{class:'hint'},'Custom fabric color is shown in Default shading.'));
+  const resetColor=button(store,tr(m=>m.garment.resetFabricLabel),()=>store.update(s=>{delete s.fabricColors[selectedKind(s)];}));
+  resetColor.setAttribute('aria-label','Reset fabric color');resetColor.setAttribute('title','Reset fabric color');
+  const fabricControls=h('div',{class:'garment-material-properties'},
+    h('h3',{class:'garment-property-heading'},text(store,tr(m=>m.garment.materialLabel))),
+    row(store,'Fabric color',h('span',{class:'garment-color-inline'},clothColor,resetColor)),
+    h('p',{class:'hint garment-material-hint'},'Custom fabric color is shown in Default shading.'),
+    foldout(store,tr(m=>m.garment.fabricBehaviorLabel),[stiffness,sharpness]));
+
   return section(store, 'garment', tr((m) => m.garment.title), [
     ...TABS.map((tab) => showWhen(store, kindOf(tab), (s) => clothingTab(s) === tab)),
     showWhen(store, row(store, tr((m) => m.garment.figure), upperFigure), (s) => s.subject === 'upper'),
+    createFullBodyFitControl(store),
     showWhen(store, group(
       showWhen(store, row(store, tr((m) => m.garment.fit), fit), (s) => s.garment.upper.kind === 'shirt'),
       row(store, tr((m) => m.garment.sleeve), sleeve),
@@ -117,8 +146,6 @@ function garmentSection(store: S, redress: () => void): HTMLElement {
     ), (s) => s.subject === 'upper' && (s.garment.upper.kind === 'shirt' || s.garment.upper.kind === 'photo-red-top')),
     showWhen(store, pleatedLength, (s) => s.subject === 'lower' && s.garment.lower.kind === 'pleated'),
     fabricControls,
-    stiffness,
-    sharpness,
     button(store, tr((m) => m.garment.redress), () => {
       store.update((s) => (s.garment.held = false));
       redress();
@@ -345,7 +372,7 @@ function lightSection(store: S, controls: HTMLElement): HTMLElement {
     slider(store,'Environment',{...RANGES.ambient,format:v=>v.toFixed(2)},{
       get:s=>s.light.ambient,set:(s,v)=>{s.light.ambient=v;}
     }),
-    button(store,'Reset lighting',()=>store.update(s=>{s.light=studioLights();})),
+    button(store,'Reset lighting',()=>store.update(resetStudioLighting)),
     displayControl(store,'shadows'),displayControl(store,'followLight'),
   ]);
 }
@@ -370,7 +397,7 @@ function viewSection(store: S): HTMLElement {
     h('div',{class:'studio-backdrop-label'},'Background'),backgrounds,
     row(store,'Custom',studioColorField(store,'Custom background color',backdropBind)),
     slider(store,'Background bounce',{min:0,max:100,step:1,format:v=>Math.round(v)+'%',ends:['Off','Strong']},{get:s=>s.studioColors.bounce,set:(s,v)=>{s.studioColors.bounce=v;}}),
-    h('p',{class:'hint studio-bounce-hint'},'Approximate reflected light. Studio stays neutral; Notan and unshaded Line art remain tonal studies.'),
+    h('p',{class:'hint studio-bounce-hint'},'Approximate reflected light. The studio backdrop affects diffuse bounce; Notan and unshaded Line art remain tonal studies.'),
     button(store,'Reset background',()=>store.update(s=>{s.view.background=STUDIO_BACKGROUND;s.studioColors.bounce=STUDIO_COLORS_DEFAULTS.bounce;})),
   ]);
 }

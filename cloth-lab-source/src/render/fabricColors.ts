@@ -10,7 +10,7 @@ export const LOWER_FABRIC_COLOR='#a8a197';
 export type FabricColors=Partial<Record<GarmentKind,HexColor>>;
 export function photoDefaultFabricColor(kind:GarmentKind):HexColor|null{
  if(kind==='photo-red-top')return '#c30c29';
- if(kind==='photo-kameez-natural-eased')return '#e6d8b6';
+ if(kind==='photo-kameez-natural-eased'||kind==='photo-kameez-gore-front-ease-test')return '#e6d8b6';
  return null;
 }
 export function defaultFabricColor(kind:GarmentKind):HexColor{

@@ -3,6 +3,7 @@ import { STUDIO_COLORS_DEFAULTS, type StudioColors, type HexColor } from './rend
 import type {FabricColors} from './render/fabricColors';
 import type { ArchiveStatus } from './garment/clothArchive';
 import type { ClothFailure } from './garment/clothProtocol';
+import { selectedDressFit, setDressFit, supportsDressFit, resolveFitValue, type FullBodyFitChoices, type FullBodyFit } from './garment/fullBodyFit';
 import { GARMENT_KINDS, isDress, defaultTuning, type FabricTuning, type GarmentKind, type KindOf, type ShirtFit, type ShirtSleeve } from './garment/garments';
 import { DEFAULT_WIND, type WindState } from './garment/Wind';
 import type { HandStyle } from './hand/body';
@@ -76,8 +77,12 @@ export interface DressedHalf<K extends GarmentKind = GarmentKind> {
 
 export const SKIRT_DISPLAY_DEFAULTS = {
   orthographic: false, autoOrbit: false, grid: false,
-  platform: true, shadows: true, followLight: true,
+  platform: true, shadows: true, followLight: false,
 };
+export function resetStudioLighting(s:AppState):void {
+  s.light=studioLights();
+  s.skirtDisplay={...SKIRT_DISPLAY_DEFAULTS,...s.skirtDisplay,followLight:false};
+}
 export interface AppState {
   skirtDisplay?: typeof SKIRT_DISPLAY_DEFAULTS;
   /** Cloth Lab starts camera-only; the hand control enables pulling. */
@@ -113,6 +118,8 @@ export interface AppState {
     inactiveUpper: DressedHalf<KindOf['upper']>;
     upperFigure: UpperFigure;
     fit: ShirtFit;
+    /** Independent Full Body fit choice per dress and body form. */
+    dressFits: FullBodyFitChoices;
     sleeve: ShirtSleeve;
     /** 百褶裙腰头以下的长度（厘米）。未调节时使用原版长度。 */
     pleatedLength: number | null;
@@ -161,7 +168,7 @@ export interface AppState {
 export const SKIN_TONES = ['#f1c7a8', '#d9a07c', '#a8714f', '#6b4630'] as const;
 export type SkinTone = (typeof SKIN_TONES)[number];
 /** 画布背景色（线稿模式下固定为纸色，不用这里的颜色） */
-export const BACKGROUNDS = ['#f2f3f5', '#e6e4df', '#787878', '#171717', '#ffffff'] as const;
+export const BACKGROUNDS = ['#5a3030', '#e6e4df', '#787878', '#171717', '#ffffff'] as const;
 export type Background = HexColor;
 
 export const LIGHT_PRESETS: readonly { id: string; light: Pick<Source, 'azimuth' | 'elevation'> }[] = [
@@ -191,6 +198,7 @@ export function createInitialState(locale: Locale): AppState {
       inactiveUpper: { kind: 'maxi', ...presetPose('stand'), editing: null },
       upperFigure: 'male',
       fit: 'regular',
+      dressFits: {},
       sleeve: 'long',
       pleatedLength: null,
       unbuttoned: 0,
@@ -279,6 +287,15 @@ export const shownHalf = (s: Readonly<AppState>): Half | null => (s.subject === 
 export type ClothingTab = Half | 'full';
 export const clothingTab = (s: Readonly<AppState>): ClothingTab =>
   s.subject !== 'upper' ? 'lower' : isDress(s.garment.upper.kind) ? 'full' : 'upper';
+
+export const activeFullBodyFit = (s: Readonly<AppState>): FullBodyFit =>
+  clothingTab(s) === 'full' ? selectedDressFit(s.garment.dressFits,s.garment.upper.kind,s.garment.upperFigure) : 70;
+export const hasFullBodyFit = (s: Readonly<AppState>): boolean =>
+  clothingTab(s) === 'full' && supportsDressFit(s.garment.upper.kind,s.garment.upperFigure);
+export function selectFullBodyFit(s: AppState, fit: FullBodyFit): void {
+  if(!hasFullBodyFit(s)||activeFullBodyFit(s)===resolveFitValue(s.garment.upper.kind,s.garment.upperFigure,fit).effective)return;
+  alterGarment(s,g=>{setDressFit(g.dressFits,g.upper.kind,g.upperFigure,fit);});
+}
 
 export function selectClothingTab(s: AppState, tab: ClothingTab): void {
   const g = s.garment;
