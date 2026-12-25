@@ -11,7 +11,7 @@ import { CameraRig, type Framing } from '../render/CameraRig';
 import { Lighting } from '../render/Lighting';
 import {sameDraw,type DrawFingerprint} from '../ui/renderCadence';
 import {directPullEnabled} from '../ui/PullGesture';
-import {fabricColor} from '../render/fabricColors';
+import {fabricColor,photoDefaultFabricColor} from '../render/fabricColors';
 import {darkBackdrop, type HexColor} from '../render/studioColors';
 import { Shading } from '../render/Shading';
 import { clothingTab, poseFigure, type ClothingTab, SKIRT_DISPLAY_DEFAULTS, resetClothPose, type AppState, type Store } from '../state';
@@ -152,7 +152,7 @@ export class SkirtApp {
   this.shading.apply(s.shading,{fabric:FINISHES[g[half].kind],seams:this.garment.model.seams});
   this.garment.setMaterials(this.shading.garmentMaterials);this.garment.sync(s);
   this.garment.suspended=false;
-  this.garment.model.setFabricColor(s.shading.mode==='skin'?s.fabricColors[g[half].kind]??null:null);
+  this.garment.model.setFabricColor(s.shading.mode==='skin'?s.fabricColors[g[half].kind]??photoDefaultFabricColor(g[half].kind):null);
   this.lighting.apply(s.light,s.view.background,s.studioColors);this.rig.setFov(s.view.fov);
   const display=s.skirtDisplay??SKIRT_DISPLAY_DEFAULTS;
   this.grid.visible=display.grid;this.grid.position.y=scenePoint(poseFigure(s,half),ORIGIN,new Vector3()).y+.00025;

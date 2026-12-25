@@ -27,6 +27,9 @@ export function applyRecord(s: AppState, record: ClothRecord): void {
       g.fit = options.fit;
       g.sleeve = options.sleeve;
       g.unbuttoned = options.unbuttoned;
+    } else if (options.kind === 'photo-red-top') {
+      g.sleeve = options.sleeve;
+      g.unbuttoned = options.unbuttoned;
     }
   } else {
     if (options.kind === 'pleated') g.pleatedLength = options.pleatedLength;
@@ -59,7 +62,7 @@ function open(): Promise<IDBDatabase> {
 }
 
 // 自动记录不在命名空间内，即使用户把存档取名为 draft 也不会冲突。
-function recordKey(kind: GarmentKind, name?: string): string[] {
+export function recordKey(kind: GarmentKind, name?: string): string[] {
   return name === undefined ? [kind, 'draft'] : [kind, 'manual', name];
 }
 

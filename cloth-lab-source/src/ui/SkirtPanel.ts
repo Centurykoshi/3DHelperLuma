@@ -111,10 +111,10 @@ function garmentSection(store: S, redress: () => void): HTMLElement {
     ...TABS.map((tab) => showWhen(store, kindOf(tab), (s) => clothingTab(s) === tab)),
     showWhen(store, row(store, tr((m) => m.garment.figure), upperFigure), (s) => s.subject === 'upper'),
     showWhen(store, group(
-      row(store, tr((m) => m.garment.fit), fit),
+      showWhen(store, row(store, tr((m) => m.garment.fit), fit), (s) => s.garment.upper.kind === 'shirt'),
       row(store, tr((m) => m.garment.sleeve), sleeve),
       row(store, tr((m) => m.garment.unbutton), unbutton),
-    ), (s) => s.subject === 'upper' && s.garment.upper.kind === 'shirt'),
+    ), (s) => s.subject === 'upper' && (s.garment.upper.kind === 'shirt' || s.garment.upper.kind === 'photo-red-top')),
     showWhen(store, pleatedLength, (s) => s.subject === 'lower' && s.garment.lower.kind === 'pleated'),
     fabricControls,
     stiffness,

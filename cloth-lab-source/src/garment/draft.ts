@@ -1,5 +1,7 @@
+import { attachGatheredTiers } from './tieredDress';
 import { draftSundress, addJacket } from './sundress';
 import { shirtPattern } from './shirtPattern';
+import { photoKameezPaper } from './photoKameezPaper';
 import { bisect } from '../math/bisect';
 import { Vector3 } from 'three';
 import { smoothUnion } from '../math/sdf';
@@ -40,6 +42,11 @@ export interface DraftCurve {
 
 export interface DraftPanel {
   name: string;
+  cell?: number;
+  /** Optional metric paper grid spacing by row; only a flat-cut adaptive panel uses it. */
+  paperCellAtV?: (v: number) => number;
+  /** Exact inverse placement for analytically cut skirt gores. */
+  placePaper?: (u: number,v: number) => [number, number];
   chart: Chart;
   /** 轮廓：依次的边（曲线名、是否反向），首尾相接 */
   outline: { curve: string; reverse: boolean }[];
@@ -112,14 +119,21 @@ const GATHER_BAND = 0.045;
 /** 袖山加高的量到离肩关节这么远处（米）收完 */
 const CAP_END = 0.14;
 
-export function draftGarment(spec: TopSpec, body: BodyShape, frames: TorsoFrames): Draft {
-  const shell = shellField(spec, body, frames);
+export function draftGarment(spec: TopSpec, body: BodyShape, frames: TorsoFrames, surface?: Field): Draft {
+  const shell = surface ?? shellField(spec, body, frames);
+  if (spec.tailoredMaxi) {
+    const { block } = spec.tailoredMaxi;
+    const bodice: TopSpec = { ...spec, tailoredMaxi: undefined, block, yoke: 1.39, hem: spec.drape.waist!.height, hemRise: 0 };
+    const draft = draftGarment(bodice, body, frames, shell);
+    return attachGatheredTiers(draft,spec);
+  }
   if (spec.sundress) {
     const dress = draftSundress(spec, spec.sundress, shell);
     if (spec.sundress.jacket) addJacket(dress, draftGarment(spec.sundress.jacket, body, frames));
     return dress;
   }
   const torso = new TorsoChart(shell);
+  const square = spec.photoNeck?.shape === 'square' ? spec.photoNeck : null;
   const nodes = new Map<string, Vector3>();
   const curves = new Map<string, DraftCurve>();
   const panels: DraftPanel[] = [];
@@ -164,7 +178,7 @@ export function draftGarment(spec: TopSpec, body: BodyShape, frames: TorsoFrames
     { s: 'L', sign: 1, side: 'left' as const },
   ];
   /** 各侧的节点参数 */
-  const at: Record<string, { neck: number; edgeHem: number; edgeNeck: number; yoke: number; shoulder: number }> = {};
+  const at: Record<string, { neck: number; edgeHem: number; edgeNeck: number; yoke: number; shoulder: number; neckB?: number }> = {};
   for (const { s, sign, side } of sides) {
     // 袖窿：坐标图上的一圈，底在侧缝上（腋下），顶在肩点；前后各宽 armhole.width，上半部收窄
     const shoulder = frames.p[torsoJoint(limbName('shoulder', side))];
@@ -182,7 +196,9 @@ export function draftGarment(spec: TopSpec, body: BodyShape, frames: TorsoFrames
     const loopPath = (a0: number, a1: number) => along(a0, a1, (alpha) => alpha).map(([alpha]) => loop(alpha));
     // 前片上沿（肩缝）与袖窿、领口的交点：前后位置在 spec.shoulder 处
     const shoulderAlpha = bisect((alpha) => z(...loop(alpha)) - spec.shoulder, Math.PI / 2, Math.PI);
-    const neckA = bisect((a) => z(a, neckS) - spec.shoulder, 0, sign * Math.PI);
+    const neckPoint = square ? torso.coords(traceDown(shell,sign*(square.halfWidth ?? 0.104),spec.shoulder)) : null;
+    const neckA = neckPoint?.[0] ?? bisect((a) => z(a, neckS) - spec.shoulder, 0, sign * Math.PI);
+    const neckB = neckPoint?.[1] ?? neckS;
     // 育克缝与袖窿后侧的交点
     const yokeAlpha = spec.yoke === null ? shoulderAlpha : 2 * Math.PI - Math.acos((middle - spec.yoke) / half);
     node(`A${s}`, torso, loop(0));
@@ -190,13 +206,13 @@ export function draftGarment(spec: TopSpec, body: BodyShape, frames: TorsoFrames
     // 没有育克时后片直接到肩缝，袖窿后段的终点就是肩点
     const yokeNode = spec.yoke === null ? `S${s}` : `B${s}`;
     if (spec.yoke !== null) node(yokeNode, torso, loop(yokeAlpha));
-    node(`N${s}`, torso, [neckA, neckS]);
+    node(`N${s}`, torso, [neckA, neckB]);
     node(`H${s}`, torso, [sideA, hemAt(sideA)]);
     const front = `front-${s}`;
     const back = 'back';
     const upper = spec.yoke === null ? back : 'yoke';
     curve(`side-${s}`, torso, along(hemAt(sideA), depth, (b) => b).map(([b]) => [sideA, b]), `H${s}`, `A${s}`, back);
-    if (spec.block?.dart) {
+    if (spec.block?.dart || (square && spec.photoTailoring?.dart)) {
       const tip = node(`D${s}`, torso, [sign * 0.73, depth - 0.03]);
       const path = along(0, 1, (t) => t).map(([t]): [number, number] => [sideA + (tip[0] - sideA) * t, depth + (tip[1] - depth) * t]);
       curve(`dart-${s}`, torso, path, `A${s}`, `D${s}`, null, true);
@@ -205,21 +221,23 @@ export function draftGarment(spec: TopSpec, body: BodyShape, frames: TorsoFrames
     curve(`armhole-back-${s}`, torso, loopPath(2 * Math.PI, yokeAlpha), `A${s}`, yokeNode, back);
     if (spec.yoke !== null) curve(`armhole-yoke-${s}`, torso, loopPath(yokeAlpha, shoulderAlpha), `B${s}`, `S${s}`, 'yoke');
     const shoulderPoint = loop(shoulderAlpha);
-    curve(`shoulder-${s}`, torso, along(0, 1, (t) => t).map(([t]) => [neckA + (shoulderPoint[0] - neckA) * t, neckS + (shoulderPoint[1] - neckS) * t]), `N${s}`, `S${s}`, upper);
-    at[s] = { neck: neckA, edgeHem: 0, edgeNeck: 0, yoke: loop(yokeAlpha)[0], shoulder: shoulderAlpha };
+    curve(`shoulder-${s}`, torso, along(0, 1, (t) => t).map(([t]) => [neckA + (shoulderPoint[0] - neckA) * t, neckB + (shoulderPoint[1] - neckB) * t]), `N${s}`, `S${s}`, upper);
+    at[s] = { neck: neckA, edgeHem: 0, edgeNeck: 0, yoke: loop(yokeAlpha)[0], shoulder: shoulderAlpha, neckB };
 
     // 前中的边（门襟的两边，或上层前片的一边）：竖直平面 x = ±width / 2 与衣身的交线
-    if (!lapSide || lapSide === s) {
+    if (square) { /* Single uninterrupted front panel, created after the sleeves. */ }
+    else if (!lapSide || lapSide === s) {
       const edgeX = (sign * closing.width) / 2;
       const edgeAt = (b: number) => spec.openJacket ? edgeX * (0.82 + 0.5 * ramp(b, 1.22, neckS)) : edgeX;
       const onEdge = (b: number) => bisect((a) => x(a, b) - edgeAt(b), 0, sideA);
       const hemA = bisect((a) => x(a, hemAt(a)) - edgeAt(hemAt(a)), 0, sideA);
       const neckEdgeA = bisect((a) => x(a, neckS) - edgeAt(neckS), 0, neckA);
+      const edgeB = neckS;
       node(`EH${s}`, torso, [hemA, hemAt(hemA)]);
-      node(`EN${s}`, torso, [neckEdgeA, neckS]);
-      const path = along(hemAt(hemA), neckS, (b) => b).map(([b]): [number, number] => [onEdge(b), b]);
+      node(`EN${s}`, torso, [neckEdgeA, edgeB]);
+      const path = along(hemAt(hemA), edgeB, (b) => b).map(([b]): [number, number] => [onEdge(b), b]);
       path[0] = [hemA, hemAt(hemA)];
-      path[path.length - 1] = [neckEdgeA, neckS];
+      path[path.length - 1] = [neckEdgeA, edgeB];
       curve(`front-edge-${s}`, torso, path, `EH${s}`, `EN${s}`, split ? `placket-${s}` : 'placket');
       curve(`hem-front-${s}`, torso, along(sideA, hemA, hemAt), `H${s}`, `EH${s}`, front);
       curve(`neck-front-${s}`, torso, along(neckA, neckEdgeA, () => neckS), `N${s}`, `EN${s}`, standTop ? 'stand' : front);
@@ -268,13 +286,18 @@ export function draftGarment(spec: TopSpec, body: BodyShape, frames: TorsoFrames
       ],
       pinned: false,
       cuff: false,
-      stiffness: null,
+      stiffness: spec.photoBorders ? (_,t) => 1+0.7*ramp(t,length-spec.photoBorders!.cuff,length-spec.photoBorders!.cuff+0.025) : null,
       shift: cap === null ? null : (psi, t) => [
         0,
         sleeveSpec.slack * ramp(t, BICEP_AT, length) - cap * ((1 - Math.cos(psi)) / 2) * (1 - ramp(t, sleeve.armholeAt(psi)[0], CAP_END)),
       ],
-      gather: null,
-      marks: [],
+      // Gather the actual flat sleeve opening into an elastic hem. The
+      // cut retains the extra length; only the narrow sewn channel shrinks.
+      gather: spec.sleeveGather ? (t) => 1 - (sleeveSpec.cuffEase /
+        (2*Math.PI*sleeveSpec.end+sleeveSpec.cuffEase)) * ramp(t,length-0.035,length) : null,
+      marks: spec.photoBorders ? [length-spec.photoBorders.cuff,length-0.014].map(t=>({
+        path:along(0,2*Math.PI,()=>t), groove:false, stitched:true
+      })) : [],
       quilted: spec.quilting !== null,
     });
     if (cuff) {
@@ -303,10 +326,31 @@ export function draftGarment(spec: TopSpec, body: BodyShape, frames: TorsoFrames
   }
 
   // 前中、下摆、后领口、育克缝、领座
-  node('C', torso, [0, neckS]);
-  if (split) node(center('R'), torso, [0, neckS]);
+  if (!square) {
+    node('C', torso, [0, neckS]);
+    if (split) node(center('R'), torso, [0, neckS]);
+  }
   const { R, L } = at;
-  curve('neck-back', torso, along(L.neck, R.neck + 2 * Math.PI, () => neckS), 'NL', 'NR', standTop ? 'stand' : spec.yoke === null ? 'back' : 'yoke');
+  let rearNeck=along(L.neck,R.neck+2*Math.PI,()=>neckS);
+  if(square){
+    // The former constant chart-elevation semicircle wrapped an excessively
+    // long path around the shoulder shell. The unseen back receives a
+    // shallow *projected* scoop, with its endpoints still the same sewn
+    // shoulder nodes. Keep angle unwrapped across the rear meridian.
+    const left=nodes.get('NL')!,right=nodes.get('NR')!;
+    const rearCoords=(p:Vector3):[number,number]=>{
+      const [a,b]=torso.coords(p);return [a<0?a+2*Math.PI:a,b];
+    };
+    rearNeck=along(0,1,()=>0).map(([t])=>{
+      if(t===0)return rearCoords(left);
+      if(t===1)return rearCoords(right);
+      const x=left.x+(right.x-left.x)*t;
+      const y=left.y+(right.y-left.y)*t-0.052*Math.sin(Math.PI*t);
+      const z=bisect(z=>shell(x,y,z),-0.42,spec.shoulder);
+      return rearCoords(new Vector3(x,y,z));
+    });
+  }
+  curve('neck-back',torso,rearNeck,'NL','NR',standTop?'stand':spec.yoke===null?'back':'yoke');
   curve('hem-back', torso, along(Math.PI / 2, (3 * Math.PI) / 2, hemAt), 'HL', 'HR', 'back');
   if (spec.yoke !== null) {
     const yoke = spec.yoke;
@@ -320,7 +364,35 @@ export function draftGarment(spec: TopSpec, body: BodyShape, frames: TorsoFrames
   const gather = seat && beltGather(spec, seat);
   /** 衣身的前后片：切展加布、皮带收拢。middle 为衣身这一面的中线所在的角度 */
   const bodice = (name: string, middle: number, outline: DraftPanel['outline'], stiffness: DraftPanel['stiffness'] = null) =>
-    panel(name, outline, { shift: spreadShift(spec, torso, middle), stiffness, gather, quilted });
+    panel(name, outline, { shift: spreadShift(spec, torso, middle),
+      stiffness: spec.photoBorders ? (a,b,p) => {
+        let edge=1;
+        if(square && spec.photoTailoring && name==='front-photo'){
+          // A narrow facing follows the actually cut neckline. The opening
+          // remains free to respond to the body rather than blanket pinned.
+          const corner=nodes.get('SQL')!, width=Math.abs(corner.x), top=nodes.get('NL')!.y;
+          const bottomDistance=Math.abs(p.y-corner.y), verticalDistance=Math.abs(Math.abs(p.x)-width);
+          const nearBottom=Math.abs(p.x)<width+0.008 ? 1-ramp(bottomDistance,0.005,0.022):0;
+          const nearSide=p.y>=corner.y-0.007&&p.y<=top+0.004 ? 1-ramp(verticalDistance,0.005,0.022):0;
+          edge+=1.6*Math.max(nearBottom,nearSide);
+        }else if(square && spec.photoTailoring && name==='back'){
+          // Same narrow facing at the free edge, without a movable new collar.
+          const aa=a<0?a+2*Math.PI:a;
+          for(let i=1;i<rearNeck.length;i++){
+            const [u,v]=rearNeck[i-1],[w,h]=rearNeck[i];
+            if(aa>=u&&aa<=w){
+              const expected=v+(h-v)*(aa-u)/Math.max(1e-9,w-u);
+              edge+=0.9*(1-ramp(Math.abs(b-expected),0.005,0.020));
+              break;
+            }
+          }
+        }
+        return Math.max(stiffness?.(a,b,p)??1,edge,1+0.9*ramp(b,spec.hem+spec.photoBorders!.hem,spec.hem+spec.photoBorders!.hem-0.028));
+      } : stiffness,
+      marks: square && spec.photoBorders ? [spec.hem+0.018,spec.hem+spec.photoBorders.hem].map(b=>({
+        path:along(middle-Math.PI/2,middle+Math.PI/2,()=>b),groove:false,stitched:true
+      })) : [],
+      gather, quilted });
   /** 前片从侧缝起到领口的一段：侧缝、袖窿、肩缝、领口 */
   const frontSide = (s: string) => [
     o(`side-${s}`),
@@ -330,7 +402,35 @@ export function draftGarment(spec: TopSpec, body: BodyShape, frames: TorsoFrames
   /** 前片到这一侧的边为止 */
   const frontToEdge = (s: string) => bodice(`front-${s}`, 0, [...frontSide(s), o(`front-edge-${s}`, true), o(`hem-front-${s}`, true)]);
   let lap: Draft['lap'] = null;
-  if (lapSide) {
+  if (square) {
+    // For a true projected square, keep the vertical sides at constant x
+    // on the native body shell, and the lower boundary at constant world y.
+    // Its three cut edges are real open edges rather than a painted shape.
+    const shoulderR=nodes.get('NR')!, shoulderL=nodes.get('NL')!;
+    const level=Math.min(shoulderR.y,shoulderL.y)-square.drop;
+    const frontPoint=(x:number,y:number):[number,number] => {
+      const z=bisect(z=>shell(x,y,z),spec.shoulder,0.42);
+      return torso.coords(new Vector3(x,y,z));
+    };
+    const neckEnds:Record<string,[number,number]>={};
+    for(const {s} of sides){
+      const n=nodes.get(`N${s}`)!;
+      const pts=along(0,1,()=>0).map(([t])=>t===0?torso.coords(n):frontPoint(n.x,n.y+(level-n.y)*t));
+      const bottom=pts.at(-1)!;
+      neckEnds[s]=bottom;
+      node(`SQ${s}`,torso,bottom);
+      curve(`square-front-${s}`,torso,pts,`N${s}`,`SQ${s}`,null);
+    }
+    const bottom=along(0,1,()=>0).map(([t])=>frontPoint(shoulderR.x+(shoulderL.x-shoulderR.x)*t,level));
+    bottom[0]=neckEnds.R;bottom[bottom.length-1]=neckEnds.L;
+    curve('square-front-bottom',torso,bottom,'SQR','SQL',null);
+    curve('hem-photo-front',torso,along(Math.PI/2,-Math.PI/2,hemAt),'HL','HR','front-photo');
+    bodice('front-photo',0,[
+      o('side-R'),...(spec.photoTailoring?.dart?[o('dart-R'),o('dart-R',true)]:[]),o('armhole-front-R'),o('shoulder-R',true),
+      o('square-front-R'),o('square-front-bottom'),o('square-front-L',true),
+      o('shoulder-L'),o('armhole-front-L',true),...(spec.photoTailoring?.dart?[o('dart-L'),o('dart-L',true)]:[]),o('side-L',true),o('hem-photo-front')
+    ]);
+  } else if (lapSide) {
     // 上层前片越过前中线，盖到另一侧的边上
     const upper = lapSide === 'R' ? 'L' : 'R';
     curve('hem-lap', torso, along(upper === 'R' ? -Math.PI / 2 : Math.PI / 2, at[lapSide].edgeHem, hemAt), `H${upper}`, `EH${lapSide}`, `front-${upper}`);
@@ -403,7 +503,19 @@ export function draftGarment(spec: TopSpec, body: BodyShape, frames: TorsoFrames
   }
   const collarFold = standTop ? (a: number, out: Vector3) => torso.point(a, standTop(a), out) : null;
   const { block } = spec;
-  const paper = block ? (measure: Measure) => shirtPattern(spec, block, measure) : undefined;
+  // Fine detail only where the flat sewn garment has bust darts, sleeve
+  // compression and wrist gathering. Lower panels remain at the v6 budget.
+  if(square && spec.photoTailoring) for(const panel of panels){
+    if(panel.name==='front-photo'||panel.name==='back'){
+      panel.cell=0.0195;panel.shift=null;
+      panel.paperCellAtV=(v:number) => 0.0195-0.0055*ramp(v,0.72,0.91);
+    }else if(panel.name.startsWith('sleeve-')){
+      panel.cell=0.0175;
+      panel.paperCellAtV=(v:number)=>0.0175-0.0045*ramp(v,0.10,0.21)*(1-ramp(v,0.37,0.49));
+    }
+  }
+  const paper = square && spec.photoTailoring ? (measure:Measure)=>photoKameezPaper(spec,measure)
+    : block ? (measure: Measure) => shirtPattern(spec, block, measure) : undefined;
   return { paper, shell, collarFold, beltSeat: seat, nodes, curves, panels, lap };
 }
 
@@ -435,8 +547,22 @@ function shellField(spec: TopSpec, body: BodyShape, frames: TorsoFrames): Field 
       const phase = angle*style.flutes + 0.54*Math.sin(3*angle+t) + 0.28*Math.sin(5*angle);
       fold = style.amplitude * t*(1.58-0.58*t) * (Math.cos(phase) + 0.14*Math.sin(phase*2));
     }
-    const a = from[0] + (to[0] - from[0]) * t + fold;
-    const b = from[1] + (to[1] - from[1]) * t + fold;
+    const hip=lower?spec.photoHip:undefined;
+    const fromRadii=hip && y<hip.height?hip.radii:from;
+    const toRadii=hip && y>=hip.height?hip.radii:to;
+    const fitT=hip ? y>=hip.height?ramp(y,waist!.height,hip.height):ramp(y,hip.height,hem):t;
+    let a = fromRadii[0] + (toRadii[0] - fromRadii[0]) * fitT + fold;
+    let b = fromRadii[1] + (toRadii[1] - fromRadii[1]) * fitT + fold;
+    const silhouette=spec.photoSilhouette;
+    if(silhouette && waist){
+      // Ease under the bust only, retaining the sleeve-cap/shoulder profile.
+      // Local high-hip taper ends above the knee/leg-clearance-critical zone.
+      const ease=ramp(y,1.215,waist.height)*ramp(y,0.91,waist.height);
+      const hip=ramp(y,1.10,0.90)*ramp(y,0.72,0.90);
+      const smooth=(t:number)=>t*t*(3-2*t);
+      a+=silhouette.waistEase[0]*smooth(ease)-silhouette.hipTaper[0]*smooth(hip);
+      b+=silhouette.waistEase[1]*smooth(ease)-silhouette.hipTaper[1]*smooth(hip);
+    }
     // 椭圆的距离近似（同人台的椭球）
     const capHeight = style ? 0.108 : DRAPE_CAP;
     const cap = Math.max(y - DRAPE_TOP, 0) / capHeight;

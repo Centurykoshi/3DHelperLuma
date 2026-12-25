@@ -8,7 +8,13 @@ import {parseHex,type HexColor} from './studioColors';
 export const UPPER_FABRIC_COLOR='#d9d4ca';
 export const LOWER_FABRIC_COLOR='#a8a197';
 export type FabricColors=Partial<Record<GarmentKind,HexColor>>;
+export function photoDefaultFabricColor(kind:GarmentKind):HexColor|null{
+ if(kind==='photo-red-top')return '#c30c29';
+ if(kind==='photo-kameez-natural-eased')return '#e6d8b6';
+ return null;
+}
 export function defaultFabricColor(kind:GarmentKind):HexColor{
+ const photo=photoDefaultFabricColor(kind);if(photo)return photo;
  return (BOTTOM_KINDS as readonly GarmentKind[]).includes(kind)?LOWER_FABRIC_COLOR:UPPER_FABRIC_COLOR;
 }
 export function fabricColor(colors:FabricColors,kind:GarmentKind):HexColor{
