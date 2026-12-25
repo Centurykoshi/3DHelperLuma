@@ -1,7 +1,7 @@
 import {rotationControl} from './pivot.js?v=62'
 import {anatomyPose,sculptSurface} from './anatomy-detail.js?v=1'
 import {studioReflection,lightRoom} from './reflection.js?v=54-cloth-actual'
-import {CLOTH_STUDIO as LEGACY_CLOTH_STUDIO,CLOTH_BACKDROP,studioRoomSettings,clothLightingFill,studioSources,nativeLabToneMapping,direction as clothDirection,directionAngles,labInputAngles,wrapLabAzimuth} from './cloth-studio-light.js?v=2-actual'
+import {CLOTH_STUDIO as LEGACY_CLOTH_STUDIO,CLOTH_BACKDROP,studioRoomSettings,clothLightingFill,nativeLabToneMapping,direction as clothDirection,directionAngles,labInputAngles,wrapLabAzimuth} from './cloth-studio-light.js?v=2-actual'
 import {characters} from './characters.js?v=55'
 import {loadFace,faceState,presets as expressions} from './expression.js?v=41'
 import {createLab} from './experimental.js?v=67-cloth-actual'
@@ -93,18 +93,24 @@ const originalStudioBank=()=>[
  light('Sun','#ffe4bf',340,-42,38),light('Direct','#b6d8ff',125,53,15),light('Direct','#ffe3bf',390,152,32)
 ]
 let lightingPreset=studioPreset,clothStudio=studioRoomSettings(),studioExposure=100
+let recalledClothStudio=false,worldStudioBounce=55,worldStudioExposure=110
 let authoredStudioFallback=originalStudioBank(),authoredStudioBackdrop=originalStudioBackdrop
-const isClothStudio=()=>lightingPreset===studioPreset
+const isStudioPreset=()=>lightingPreset===studioPreset
+// Only an identifiable older saved rig can still opt into the Lab renderer.
+const isClothStudio=()=>isStudioPreset()&&recalledClothStudio
 // Pose/Lights/Studio share the ordinary Main stage. Specialized reference
 // framing, anatomy labels, head studies and Perspective retain the old room.
-const useClothRoom=()=>isClothStudio()&&!study&&!studyPending&&frame!=='Match'&&
+const ordinaryStudio=()=>isStudioPreset()&&!study&&!studyPending&&frame!=='Match'&&
  !['Perspective','Asaro','Expression'].includes(tab)&&subject!=='Asaro Head'&&subject!=='Expression'
-const renderLights=()=>isClothStudio()&&!useClothRoom()?authoredStudioFallback:lights
+const protectedStudio=()=>isStudioPreset()&&!ordinaryStudio()
+const useClothRoom=()=>isClothStudio()&&ordinaryStudio()
+const studioShadowsOff=()=>ordinaryStudio()&&!clothStudio.shadows
+const renderLights=()=>protectedStudio()?authoredStudioFallback:lights
 const viewLight=d=>useClothRoom()&&clothStudio.follow&&d.viewSpace===true&&!d.focus
-let previousRoomState=false,previousViewTab
+let previousRoomState=false,previousProtectedStudio=false,previousViewTab
 const previousViewQ=new T.Quaternion(0,0,0,0)
 function syncClothStudioView(){
- const room=useClothRoom(),changed=room!==previousRoomState
+ const room=useClothRoom(),changed=room!==previousRoomState||protectedStudio()!==previousProtectedStudio
  if(changed)relight()
  if(room&&(changed||!previousViewQ.equals(cam.quaternion)||previousViewTab!==tab)){
   for(let i=0;i<lights.length;i++)if(lights[i].viewSpace)sources[i]&&positionLight(sources[i],lights[i])
@@ -173,15 +179,16 @@ function addLight(){
 function preset(n){
  const setup=extraLighting[n]
  lightingPreset=n
+ recalledClothStudio=false
  previousViewTab=null
- if(isClothStudio()){
+ if(isStudioPreset()){
   clothStudio=studioRoomSettings();studioExposure=100
   authoredStudioFallback=originalStudioBank();authoredStudioBackdrop=originalStudioBackdrop
-  lights=studioSources.map(d=>({...d,clothSource:true,viewSpace:true}))
-  bg=CLOTH_BACKDROP
+  lights=originalStudioBank()
+  bg=originalStudioBackdrop
  }else{
-  lights=setup?setup.build():n=='Neon'?[light('Direct','#ff448f',340,-70,12),light('Direct','#36dbff',390,72,25)]:n=='Dusk'?[light('Sun','#ff934a',430,-75,8),light('Direct','#859fff',185,60,35)]:[light('Sun','#ffe4bf',340,-42,38),light('Direct','#b6d8ff',125,53,15),light('Direct','#ffe3bf',390,152,32)]
-  bg=setup?.backdrop??{Neon:'#28243d',Dusk:'#694e52',Studio:'#736864'}[n]
+  lights=setup?setup.build():n=='Neon'?[light('Direct','#ff448f',340,-70,12),light('Direct','#36dbff',390,72,25)]:n=='Dusk'?[light('Sun','#ff934a',430,-75,8),light('Direct','#859fff',185,60,35)]:originalStudioBank()
+  bg=setup?.backdrop??{Neon:'#28243d',Dusk:'#694e52'}[n]
  }
  selected=0;relight()
 }
@@ -264,10 +271,10 @@ function positionLight(l,d){
 let sources=[]
 function relight(){
  const setup=extraLighting[lightingPreset],room=useClothRoom(),bank=renderLights()
- previousRoomState=room
+ previousRoomState=room;previousProtectedStudio=protectedStudio()
  // In Three r160 the radius parameter is sampled in PCF, not PCFSoft.
  // Keep the existing presets on their original filtering path.
- const first=room&&!clothStudio.shadows?null:bank.find(d=>d.on&&d.power>0&&d.type!=='Point')||bank[0]
+ const first=studioShadowsOff()?null:bank.find(d=>d.on&&d.power>0&&d.type!=='Point')||bank[0]
  const explicit=first&&(manualSun(first)||manualDirect(first))
  const filter=(room||setup||explicit)?T.PCFShadowMap:T.PCFSoftShadowMap
  if(r.shadowMap.type!==filter){
@@ -324,7 +331,7 @@ function syncStudio(){
 function shade(){
  syncStudio()
  const labRoom=useClothRoom()
- const c=new T.Color(!labRoom&&isClothStudio()?authoredStudioBackdrop:bg)
+ const c=new T.Color(protectedStudio()?authoredStudioBackdrop:bg)
  sphere.material.uniforms.col.value.copy(c)
  sphere.visible=!labRoom;scene.background=labRoom?c:null
  const desiredTone=labRoom?nativeLabToneMapping():T.ACESFilmicToneMapping
@@ -338,12 +345,13 @@ function shade(){
   syncClothRoom()
  }else{
   clothBounceLight.visible=false
-  reflectedFill.value.copy(c).multiplyScalar(bounce/55*.65)
-  hemi.color.set('#e7ecff').multiplyScalar(.36).add(c.clone().multiplyScalar(bounce/28))
-  hemi.groundColor.copy(c).multiplyScalar(bounce/10);hemi.intensity=extraLighting[lightingPreset]?.ambient??1
+  const fillBounce=ordinaryStudio()?worldStudioBounce:bounce
+  reflectedFill.value.copy(c).multiplyScalar(fillBounce/55*.65)
+  hemi.color.set('#e7ecff').multiplyScalar(.36).add(c.clone().multiplyScalar(fillBounce/28))
+  hemi.groundColor.copy(c).multiplyScalar(fillBounce/10);hemi.intensity=extraLighting[lightingPreset]?.ambient??1
  }
  setMaterialRoom()
- mat.color.set(mode=='Clay'?clay:skin);fabric.color.set(suit);mat.roughness=rough/100;mat.metalness=metal/100;r.toneMappingExposure=(labRoom?studioExposure:exposure)/100
+ mat.color.set(mode=='Clay'?clay:skin);fabric.color.set(suit);mat.roughness=rough/100;mat.metalness=metal/100;r.toneMappingExposure=(labRoom?studioExposure:ordinaryStudio()?worldStudioExposure:exposure)/100
  if(customModel)customModel.surface(library.get(ready)?.clay?mat:null)
  else if(model)model.material=model.geometry.userData.faceMaterials||(study?studyGhost:mat)
  const showCloth=!study
@@ -1953,7 +1961,10 @@ function lightingLibrary(){
     input.setAttribute('aria-invalid','true');input.focus();return
    }
    const item={name,single,items:(single?[lights[selected]]:lights).map(d=>({...d})),bg,lightingPreset,selected}
-   if(!single&&isClothStudio())item.clothStudio={...clothStudio}
+   if(!single&&isStudioPreset()){
+    if(isClothStudio())item.clothStudio={...clothStudio}
+    else item.worldStudio={bounce:worldStudioBounce,shadows:clothStudio.shadows}
+   }
    if(!writeLighting([item,...lightingSaves])){
     error.textContent='Could not save on this device. Check available storage and try again.'
     input.focus();return
@@ -1984,13 +1995,16 @@ function lightingLibrary(){
     lights[selected]=d
    }else{
     const fromOptIn=item.lightingPreset===LEGACY_CLOTH_STUDIO
-    const legacyStudio=item.lightingPreset===studioPreset&&(!item.clothStudio||copy.every(d=>!d.clothSource))
+    const fromTaggedStudio=item.lightingPreset===studioPreset&&!item.worldStudio&&
+     !!item.clothStudio&&copy.some(d=>d.clothSource===true)
     lights=copy;selected=clamp(item.selected||0,0,lights.length-1);bg=item.bg
     lightingPreset=fromOptIn?studioPreset:item.lightingPreset
-    if(isClothStudio()){
-     clothStudio=studioRoomSettings(item.clothStudio)
-     authoredStudioFallback=legacyStudio?copy:originalStudioBank()
-     authoredStudioBackdrop=legacyStudio?item.bg:originalStudioBackdrop
+    recalledClothStudio=fromOptIn||fromTaggedStudio
+    if(isStudioPreset()){
+     clothStudio=studioRoomSettings(isClothStudio()?item.clothStudio:item.worldStudio??item.clothStudio)
+     if(!isClothStudio())worldStudioBounce=clothStudio.bounce
+     authoredStudioFallback=isClothStudio()?originalStudioBank():copy
+     authoredStudioBackdrop=isClothStudio()?originalStudioBackdrop:item.bg
     }
    }
    previousViewTab=null
@@ -2033,8 +2047,12 @@ function ui(){
  }
  section('Environment');color('Backdrop',bg,x=>bg=x)
  let palette=row();for(let c of ['#25262b','#736864','#bcb6aa','#637766','#445f87','#a44849','#923d79']){let b=btn(palette,'',()=>{bg=c;shade();ui()},false,c);b.className='swatch';b.style.background=c;b.setAttribute('aria-label',c)}
- slider('Bounce',isClothStudio()?clothStudio.bounce:bounce,0,100,x=>{if(isClothStudio())clothStudio.bounce=x;else bounce=x;shade()})
- slider('Exposure',isClothStudio()?studioExposure:exposure,10,250,x=>{if(isClothStudio())studioExposure=x;else exposure=x;shade()})
+ slider('Bounce',isClothStudio()?clothStudio.bounce:isStudioPreset()?worldStudioBounce:bounce,0,100,x=>{
+  if(isClothStudio())clothStudio.bounce=x;else if(isStudioPreset())worldStudioBounce=x;else bounce=x;shade()
+ })
+ slider('Exposure',isClothStudio()?studioExposure:isStudioPreset()?worldStudioExposure:exposure,10,250,x=>{
+  if(isClothStudio())studioExposure=x;else if(isStudioPreset())worldStudioExposure=x;else exposure=x;shade()
+ })
  section('Camera')
  if(cam.isOrthographicCamera)el(box,'small','Orthographic · Pinch or scroll to adjust scale. Switch lenses from View.')
  else if(frame==='Match')el(box,'small','Photo Match uses the reference lens. Choose a lens from View to exit Match.')
@@ -2043,7 +2061,7 @@ function ui(){
  el(box,'small','Figures by Blender Studio & community · CC0')
  }else if(tab=='Lights'){
  el(panel,'small','Drag any numbered light. Each handle matches its source below. Flip moves it to the opposite side.','lightTip');section('Lighting presets')
- const applied=isClothStudio()?studioPreset:lights.some(l=>manualSun(l)||manualDirect(l))?'':lightingPreset
+ const applied=isStudioPreset()?studioPreset:lights.some(l=>manualSun(l)||manualDirect(l))?'':lightingPreset
  options([studioPreset,'Dusk','Neon'],applied,preset)
  options(['Overcast','Hard Window'],applied,preset);options(['Rim Light','Warm Lamp'],applied,preset)
  options(['Rembrandt','Butterfly'],applied,preset)
@@ -2085,8 +2103,8 @@ function ui(){
  const v=sourceWorldDirection(selected).reflect(cam.getWorldDirection(point()))
  if(isClothStudio())clothLightSides[selected]=-(clothLightSides[selected]??1)
  setLightDirection(d,v,isClothStudio());adjustLight(d);ui()
- });btn(p,d.on?'Turn off':'Turn on',()=>{d.on=!d.on;relight();ui()});if(lights.length>1)btn(p,'Remove',()=>{lights.splice(selected,1);selected=isClothStudio()?Math.min(selected,lights.length-1):0;relight();ui()})
- if(isClothStudio()){
+ });btn(p,d.on?'Turn off':'Turn on',()=>{d.on=!d.on;relight();ui()});if(lights.length>1)btn(p,'Remove',()=>{lights.splice(selected,1);selected=isStudioPreset()?Math.min(selected,lights.length-1):0;relight();ui()})
+ if(isStudioPreset()){
   const shadows=btn(box,'Cast shadows',()=>{clothStudio.shadows=!clothStudio.shadows;relight();ui()},clothStudio.shadows)
   shadows.setAttribute('aria-pressed',String(clothStudio.shadows))
  }
@@ -3228,6 +3246,8 @@ $('#reset').onclick=()=>{
   mode='Clay';clay='#e6d5bc';skin='#b97d5b';rough=65;metal=0
   if(isClothStudio()){
    const reset=studioRoomSettings();bg=CLOTH_BACKDROP;clothStudio.ambient=reset.ambient;clothStudio.bounce=reset.bounce;studioExposure=100
+  }else if(isStudioPreset()){
+   bg=originalStudioBackdrop;worldStudioBounce=55;worldStudioExposure=110
   }else{bg=originalStudioBackdrop;bounce=55;exposure=110}
   shade()
  }else if(tab==='Lights')return
@@ -3777,7 +3797,7 @@ function lightHandle(){
 }
 function adjustLight(d,i=selected){
  if(renderLights()!==lights){dirty=true;return}
- const key=isClothStudio()&&!clothStudio.shadows?-1:lights.findIndex(l=>l.on&&l.power>0&&l.type!=='Point')
+ const key=studioShadowsOff()?-1:lights.findIndex(l=>l.on&&l.power>0&&l.type!=='Point')
  if(key!==sources.findIndex(l=>l.castShadow)){relight();return}
  let l=sources[i]
  positionLight(l,d)
