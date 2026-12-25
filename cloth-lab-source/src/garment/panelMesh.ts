@@ -61,7 +61,7 @@ export function sew({ nodes, curves, panels, paper }: Pick<Draft, 'nodes' | 'cur
   const meshes = panels.map((panel) => {
     const piece = pieces?.get(panel.name);
     const boundary = piece && paperOutline(piece, panel, distance);
-    return meshPanel(panel, curves, ids, points, h, boundary);
+    return meshPanel(panel, curves, ids, points, panel.cell ?? h, boundary);
   });
   const marked = (key: 'pinned' | 'cuff') => new Set(meshes.flatMap(({ vertices }, i) => (panels[i][key] ? vertices : [])));
   return { points, curves: ids, panels: meshes, folds, pinned: marked('pinned'), cuff: marked('cuff') };
@@ -153,12 +153,12 @@ function meshPanel(panel: DraftPanel, curves: Map<string, DraftCurve>, curveIds:
     row(minus.length - 1, curveIds.get(name === 'placket-L' ? 'tab-L' : 'tab-R')![0]);
     fine = triangulatePoints(boundary, m, name);
   } else {
-    fine = triangulate(boundary, h, name, runs.find((run) => run.fold));
-    if (!drape) placePattern(fine, params);
+    fine = triangulate(boundary, h, name, runs.find((run) => run.fold), paper ? panel.paperCellAtV : undefined);
+    if (!drape && !panel.placePaper) placePattern(fine, params);
     for (let i = m * 2; i < fine.uv.length; i += 2) {
       const [a, b] = drape
         ? interpolate(drape.triangles, drape.cut, params, fine.uv[i], fine.uv[i + 1])
-        : [params[i], params[i + 1]];
+        : panel.placePaper?.(fine.uv[i],fine.uv[i+1]) ?? [params[i], params[i + 1]];
       inside.push(chart.point(a, b, new Vector3()));
     }
   }
@@ -204,7 +204,7 @@ export interface Triangulation {
 }
 
 /** 平面里的轮廓（逆时针或顺时针的闭合折线）铺满边长约 h 的三角形：内部按裁片布点，做约束 Delaunay 剖分，去掉轮廓外的三角形 */
-export function triangulate(outline: number[], h: number, name: string, crease?: CutOutline['runs'][number]): Triangulation {
+export function triangulate(outline: number[], h: number, name: string, crease?: CutOutline['runs'][number], cellAtV?: (v: number) => number): Triangulation {
   const m = outline.length / 2;
   const uv = [...outline];
   let minU = Infinity, maxU = -Infinity, minV = Infinity, maxV = -Infinity;
@@ -214,9 +214,9 @@ export function triangulate(outline: number[], h: number, name: string, crease?:
     minV = Math.min(minV, uv[i * 2 + 1]);
     maxV = Math.max(maxV, uv[i * 2 + 1]);
   }
-  const row = (start: number, v: number) => {
-    for (let u = start; u < maxU; u += h) {
-      if (insidePolygon(uv, m, u, v) && !nearOutline(uv, m, u, v, h)) uv.push(u, v);
+  const row = (start: number, v: number, cell = h) => {
+    for (let u = start; u < maxU; u += cell) {
+      if (insidePolygon(uv, m, u, v) && !nearOutline(uv, m, u, v, cell)) uv.push(u, v);
     }
   };
   if (crease) {
@@ -226,6 +226,14 @@ export function triangulate(outline: number[], h: number, name: string, crease?:
       const i = (2 * (crease.start + k)) % outline.length;
       const u = uv[i];
       row(u - Math.floor((u - minU) / h) * h, uv[i + 1]);
+    }
+  } else if (cellAtV) {
+    const spacing = Math.sqrt(3) / 2;
+    for (let k = 0, v = minV + cellAtV(minV) * spacing / 2; v < maxV; k++) {
+      const cell = cellAtV(v);
+      if (!(cell > 0 && Number.isFinite(cell))) throw new Error(name + ': invalid adaptive paper spacing');
+      row(minU + ((k % 2) * cell) / 2, v, cell);
+      v += cell * spacing;
     }
   } else {
     const rowHeight = (h * Math.sqrt(3)) / 2;

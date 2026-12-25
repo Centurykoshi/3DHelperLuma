@@ -178,7 +178,7 @@ export class GarmentController {
       kind, fit, sleeve, upperFigure, spec: garmentSpec(kind, fit, upperFigure, sleeve),
       pleatedLength: kind === 'pleated' ? s.garment.pleatedLength : null,
       tuning: { ...tuning[kind] },
-      unbuttoned: kind === 'shirt' ? s.garment.unbuttoned : 0,
+      unbuttoned: kind === 'shirt' || kind === 'photo-red-top' ? s.garment.unbuttoned : 0,
     };
     if (this.requested) {
       const requested = this.requested;

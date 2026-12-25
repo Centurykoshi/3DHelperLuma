@@ -1,3 +1,4 @@
+import {IVORY_KAMEEZ} from './photoKameez';
 import type { ShirtBlock } from './shirtPattern';
 import type { FabricFinish } from '../render/materials';
 import type { Half, UpperFigure } from '../torso/figures';
@@ -9,8 +10,8 @@ import type { Quilting } from './cut';
  * 长度单位米，高度按人体空间（skeleton.ts，站立时离地的高度）。
  */
 
-export const DRESS_KINDS = ['aline', 'midi', 'maxi', 'cascade', 'cropped', 'swing', 'ruched'] as const;
-export const TOPS = ['shirt', 'coat', 'down'] as const;
+export const DRESS_KINDS = ['aline', 'midi', 'maxi', 'cascade', 'cropped', 'swing', 'ruched', 'tiered', 'puff', 'maxi-tailored', 'photo-kameez-natural-eased'] as const;
+export const TOPS = ['shirt', 'coat', 'down', 'photo-red-top'] as const;
 export const TOP_KINDS = [...TOPS, ...DRESS_KINDS] as const;
 export const isDress = (kind: GarmentKind): kind is typeof DRESS_KINDS[number] =>
   DRESS_KINDS.some(dress => dress === kind);
@@ -89,6 +90,17 @@ interface CommonSpec {
 
 /** 上衣 */
 export interface TopSpec extends CommonSpec {
+  /** Square-neck photo study only; true panel cut and sewn allowance. */
+  photoNeck?: {shape:'square';drop:number;halfWidth?:number};
+  photoBorders?: {cuff:number;hem:number};
+  photoHip?: {height:number;radii:[number,number]};
+  photoTailoring?: {front:number;back:number;waist:number;hip:number;hem:number;dart:number};
+  photoSilhouette?: {waistEase:[number,number];hipTaper:[number,number]};
+  /** Independently cut bodice and gathered skirt; only the fitted Maxi uses this block. */
+  tailoredMaxi?: { block: ShirtBlock; fullness: number; skirtCell: number; waistCell?: number;
+    tiers?: { joins: readonly number[]; fullness: readonly number[] } };
+  /** A physical elastic opening, applied only to the two puff sleeves. */
+  sleeveGather?: boolean;
   sundress?: {
     neckline: number;
     dip: number;
@@ -235,6 +247,9 @@ export function tunedFabric({ fabric }: GarmentSpec, { stiffness, sharpness }: F
 
 /** 面料：同一种衣服不论版型都相同 */
 const FABRICS: Record<GarmentKind, Fabric> = {
+  'photo-kameez-natural-eased': IVORY_KAMEEZ.fabric,
+  tiered: { density: 0.17, stretch: 1e-7, rigidity: 8.2e-6, sharpness: 0.25, thickness: 0.0035, friction: 0.38, damping: 3 },
+  puff: { density: 0.19, stretch: 1e-7, rigidity: 1.15e-5, sharpness: 0.4, thickness: 0.0035, friction: 0.4, damping: 3 },
   cascade: { density: 0.16, stretch: 1e-7, rigidity: 7e-6, sharpness: 0.16, thickness: 0.0035, friction: 0.35, damping: 3 },
   cropped: { density: 0.24, stretch: 1e-7, rigidity: 1.1e-5, sharpness: 0.32, thickness: 0.004, friction: 0.45, damping: 3 },
   swing: { density: 0.18, stretch: 1e-7, rigidity: 1.2e-5, sharpness: 0.48, thickness: 0.0035, friction: 0.4, damping: 3 },
@@ -242,8 +257,10 @@ const FABRICS: Record<GarmentKind, Fabric> = {
   aline: { density: 0.18, stretch: 1e-7, rigidity: 1.6e-5, sharpness: 0.48, thickness: 0.0035, friction: 0.4, damping: 3 },
   midi: { density: 0.24, stretch: 1e-7, rigidity: 1.1e-5, sharpness: 0.32, thickness: 0.004, friction: 0.45, damping: 3 },
   maxi: { density: 0.16, stretch: 1e-7, rigidity: 7e-6, sharpness: 0.16, thickness: 0.0035, friction: 0.35, damping: 3 },
+  'maxi-tailored': { density: 0.16, stretch: 1e-7, rigidity: 7e-6, sharpness: 0.16, thickness: 0.0035, friction: 0.35, damping: 3 },
   // 薄而挺的府绸：褶子是少数几道利落的折痕，之间是平整的面
   shirt: { density: 0.13, stretch: { weft: 1600, warp: 2400, shear: 144 }, rigidity: 7.5e-6, sharpness: 0.55, thickness: 0.0035, friction: 0.5, damping: 3 },
+  'photo-red-top': { density: 0.13, stretch: { weft: 1600, warp: 2400, shear: 144 }, rigidity: 7.5e-6, sharpness: 0.55, thickness: 0.0035, friction: 0.5, damping: 3 },
   // 羊毛呢加里布：褶子大而圆，但垂得下来
   coat: { density: 0.6, stretch: 1e-7, rigidity: 1.2e-5, sharpness: 0.2, thickness: 0.008, friction: 0.6, damping: 3 },
   // 充了绒的尼龙
@@ -258,6 +275,9 @@ const FABRICS: Record<GarmentKind, Fabric> = {
 
 /** 面料表面的质感 */
 export const FINISHES: Record<GarmentKind, FabricFinish> = {
+  'photo-kameez-natural-eased': { roughness: 0.68, sheen: 0.42, sheenRoughness: 0.48, specularIntensity: 0.32, clearcoat: 0, clearcoatRoughness: 0 },
+  tiered: { roughness: 0.72, sheen: 0.42, sheenRoughness: 0.5, specularIntensity: 0.3, clearcoat: 0, clearcoatRoughness: 0 },
+  puff: { roughness: 0.68, sheen: 0.3, sheenRoughness: 0.5, specularIntensity: 0.32, clearcoat: 0, clearcoatRoughness: 0 },
   cascade: { roughness: 0.48, sheen: 0.65, sheenRoughness: 0.32, specularIntensity: 0.42, clearcoat: 0, clearcoatRoughness: 0 },
   cropped: { roughness: 0.7, sheen: 0.4, sheenRoughness: 0.5, specularIntensity: 0.28, clearcoat: 0, clearcoatRoughness: 0 },
   swing: { roughness: 0.78, sheen: 0.25, sheenRoughness: 0.6, specularIntensity: 0.22, clearcoat: 0, clearcoatRoughness: 0 },
@@ -265,8 +285,10 @@ export const FINISHES: Record<GarmentKind, FabricFinish> = {
   aline: { roughness: 0.78, sheen: 0.25, sheenRoughness: 0.6, specularIntensity: 0.22, clearcoat: 0, clearcoatRoughness: 0 },
   midi: { roughness: 0.7, sheen: 0.4, sheenRoughness: 0.5, specularIntensity: 0.28, clearcoat: 0, clearcoatRoughness: 0 },
   maxi: { roughness: 0.48, sheen: 0.65, sheenRoughness: 0.32, specularIntensity: 0.42, clearcoat: 0, clearcoatRoughness: 0 },
+  'maxi-tailored': { roughness: 0.48, sheen: 0.65, sheenRoughness: 0.32, specularIntensity: 0.42, clearcoat: 0, clearcoatRoughness: 0 },
   // 府绸：平滑哑光，绒面光泽很弱，只在轮廓处有一点
   shirt: { roughness: 0.66, sheen: 0.2, sheenRoughness: 0.35, specularIntensity: 0.35, clearcoat: 0, clearcoatRoughness: 0 },
+  'photo-red-top': { roughness: 0.66, sheen: 0.2, sheenRoughness: 0.35, specularIntensity: 0.35, clearcoat: 0, clearcoatRoughness: 0 },
   // 呢料：毛绒表面，几乎没有镜面反射，掠射角处一层宽而柔的绒光
   coat: { roughness: 0.95, sheen: 1, sheenRoughness: 0.85, specularIntensity: 0.08, clearcoat: 0, clearcoatRoughness: 0 },
   // 涂层尼龙：底层哑光，表面一层涂层的亮光，鼓包顶上有高光
@@ -465,6 +487,13 @@ const WARDROBES: Record<UpperFigure, Tops> = {
 
 // Draft the bodice and skirt as continuous panels. The waist controls the flare
 // independently of the armhole and shoulder measurements.
+const PHOTO_RED_TOP=Object.fromEntries((['male','female'] as const).map(figure=>{
+ const original=WARDROBES[figure].shirt.loose.long;
+ const spec:TopSpec={...original,hem:figure==='female'?0.800:0.780,hemRise:0.008,
+  sleeve:{...original.sleeve,end:figure==='female'?0.050:0.055,band:0,cuffEase:0},fabric:FABRICS['photo-red-top']};
+ return [figure,shirtSleeves(spec)];
+})) as Record<UpperFigure,Record<ShirtSleeve,TopSpec>>;
+
 function dresses(figure: UpperFigure): Record<typeof DRESS_KINDS[number], TopSpec> {
   const shirt = figure === 'female' ? femaleShirt : maleShirt;
   const { belt, armhole } = WARDROBES[figure].coat;
@@ -525,12 +554,63 @@ function dresses(figure: UpperFigure): Record<typeof DRESS_KINDS[number], TopSpe
       collar: shirt.collar, closing: { style: 'lap', width: 0.046 }, buttons: 10,
       cell: 0.02, fabric: FABRICS.midi,
     },
+    tiered: {
+      ...aline, hem: 0.30, spread: undefined, topstitch: false,
+      tailoredMaxi: { block: { ...shirt.block!, dart: female ? 0.15 : 0,
+        hem: female ? 0.232 : 0.262, suppression: female ? 0.004 : 0.003 },
+        fullness: 1.17, skirtCell: 0.024, waistCell: 0.0172,
+        tiers: { joins: [0.90, 0.605], fullness: [1.17, 1.24, 1.20] } },
+      drape: { top, waist: { ...waist, height: 1.145 }, hem: [0.417, 0.315] },
+      sleeve: { ...short, reach: { upperArm: 0.58 }, end: short.bicep + 0.01 },
+      collar: { neckline: 60, stand: 0, fall: null },
+      cell: 0.0168, fabric: FABRICS.tiered,
+    },
+    puff: {
+      ...aline, hem: 0.57, spread: undefined, topstitch: false,
+      tailoredMaxi: { block: { ...shirt.block!, dart: female ? 0.15 : 0,
+        hem: female ? 0.232 : 0.262, suppression: female ? 0.004 : 0.003 },
+        fullness: 1.26, skirtCell: 0.0205, waistCell: 0.0168,
+        tiers: { joins: [], fullness: [1.26] } },
+      drape: { top, waist: { ...waist, height: 1.145 }, hem: [0.335, 0.255] },
+      sleeve: { ...short, reach: { upperArm: 0.97 }, bicep: female ? 0.064 : 0.073,
+        end: female ? 0.047 : 0.054, slack: 0.045, cuffEase: 0.108, band: 0 },
+      sleeveGather: true,
+      collar: { neckline: 57, stand: 0, fall: null },
+      cell: 0.0168, fabric: FABRICS.puff,
+    },
     maxi: {
       ...aline, hem: 0.105, spread: { chest: 0, hem: 0.1 }, topstitch: false,
       drape: { top, waist: { ...waist, height: 1.145 }, hem: [0.412, 0.32] },
       sleeve: { ...short, reach: { upperArm: 0.94 }, end: short.bicep + 0.038 },
       collar: { neckline: 60, stand: 0.021, fall: null },
       cell: 0.022, fabric: FABRICS.maxi,
+    },
+    'maxi-tailored': {
+      ...aline, hem: 0.105, spread: undefined, topstitch: false,
+      tailoredMaxi: { block: { ...shirt.block!, dart: female ? 0.15 : 0,
+        hem: female ? 0.232 : 0.262, suppression: female ? 0.004 : 0.003 },
+        fullness: 1.30, skirtCell: 0.0225, waistCell: 0.0168,
+        tiers: { joins: [], fullness: [1.30] } },
+      drape: { top, waist: { ...waist, height: 1.145 }, hem: [0.412, 0.32] },
+      sleeve: { ...short, reach: { upperArm: 0.94 }, end: short.bicep + 0.038 },
+      collar: { neckline: 60, stand: 0.021, fall: null },
+      cell: 0.0168, fabric: FABRICS['maxi-tailored'],
+    },
+    'photo-kameez-natural-eased': {
+      ...fitted, ease: 0.013, topstitch: false, hem: IVORY_KAMEEZ.draft.hem, hemRise: 0,
+      drape: { top: female ? [0.161,0.102] : [0.185,0.126],
+        waist: {height:IVORY_KAMEEZ.draft.waist, radii:female?[0.129,0.088]:[0.153,0.110]},
+        hem:female?[0.224,0.151]:[0.251,0.169] },
+      spread:undefined,
+      photoTailoring:female?{front:0.238,back:0.218,waist:0.231,hip:0.276,hem:0.365,dart:0.15}:{front:0.259,back:0.242,waist:0.234,hip:0.299,hem:0.398,dart:0.05},
+      ...(female?{photoSilhouette:{waistEase:[0.020,0.013],hipTaper:[0.015,0.007]}}:{}),
+      sleeve:{...shirt.sleeve,bicep:female?0.063:0.072,end:female?0.036:0.041,
+        reach:{wrist:0.008},band:0.037,cuffEase:0.054,slack:0.042,cap:null},
+      collar:{neckline:60,stand:0,fall:null},
+      photoNeck:{shape:'square',drop:IVORY_KAMEEZ.draft.neckDrop,halfWidth:IVORY_KAMEEZ.draft.neckHalfWidth*(female?1:1.12)},
+      photoBorders:{cuff:0.16,hem:0.24},
+      photoHip:{height:0.87,radii:female?[0.188,0.137]:[0.199,0.143]},
+      cell:0.0145, fabric:FABRICS['photo-kameez-natural-eased'],
     },
   };
 }
@@ -591,6 +671,7 @@ export function garmentSpec(kind: GarmentKind, fit: ShirtFit, upperFigure: Upper
 export function garmentSpec(kind: GarmentKind, fit: ShirtFit, upperFigure: UpperFigure, sleeve: ShirtSleeve = 'long'): GarmentSpec {
   const tops = WARDROBES[upperFigure];
   if (kind === 'shirt') return tops.shirt[fit][sleeve];
+  if (kind === 'photo-red-top') return PHOTO_RED_TOP[upperFigure][sleeve];
   if (kind === 'coat' || kind === 'down') return tops[kind];
   if (isDress(kind)) return DRESSES[upperFigure][kind];
   return BOTTOMS[kind];

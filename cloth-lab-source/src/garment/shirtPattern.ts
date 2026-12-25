@@ -51,7 +51,7 @@ function bezier(a: XY, b: XY, c: XY, d: XY) {
 }
 
 /** 一片袖。按前后袖窿总长反求袖山高，肩点按前袖窿长分配，不强置在袖山中心。 */
-function sleevePaper(spec: TopSpec, measure: Measure, front: number, back: number, yoke: number) {
+export function sleevePaper(spec: TopSpec, measure: Measure, front: number, back: number, yoke: number) {
   const { bicep, end, slack, cuffEase } = spec.sleeve;
   // 短袖按成衣围度直接收边。长袖另加缝入袖头的收量，收进去的布随重力和屈肘起褶。
   const half = Math.PI * bicep, opening = Math.PI * end + cuffEase / 2;

@@ -80,7 +80,7 @@ export const en: Messages = {
   },
   garment: {
     title: 'Garment',
-    kinds: { cascade: 'Cascade gown', cropped: 'Jacket mini', swing: 'Swing mini', ruched: 'Ruched mini', aline: 'A-line dress', midi: 'Belted midi', maxi: 'Maxi dress', shirt: 'Shirt', coat: 'Coat', down: 'Down jacket', pleated: 'Pleated skirt', skirt: 'Long skirt', trousers: 'Trousers' },
+    kinds: { 'maxi-tailored':'Tailored maxi', 'photo-kameez-natural-eased':'Ivory kameez · Photo study', 'photo-red-top':'Red tunic · Top study', tiered: 'Tiered midi', puff: 'Puff-sleeve flare', cascade: 'Cascade gown', cropped: 'Jacket mini', swing: 'Swing mini', ruched: 'Ruched mini', aline: 'A-line dress', midi: 'Belted midi', maxi: 'Maxi dress', shirt: 'Shirt', coat: 'Coat', down: 'Down jacket', pleated: 'Pleated skirt', skirt: 'Long skirt', trousers: 'Trousers' },
     figure: 'Cut',
     figures: { male: 'Men’s', female: 'Women’s' },
     fit: 'Fit',
