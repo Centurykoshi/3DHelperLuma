@@ -1,9 +1,9 @@
 /* Modified in Skirt Lab: optional skirt presentation controls. Apache-2.0, see NOTICE. */
 import { MathUtils, Plane, Vector3, type Camera } from 'three';
 import { tr } from '../i18n';
-import { setTorsoAngles, shownHalf, type AppState, type DressedHalf, type Store } from '../state';
+import { clothingTab, poseFigure, setTorsoAngles, shownHalf, type AppState, type DressedHalf, type Store } from '../state';
 import { BodyShape } from '../torso/bodyShape';
-import { figureFor, HALVES, perFigure, type Figure, type Half } from '../torso/figures';
+import { HALVES, perFigure, type Figure, type Half } from '../torso/figures';
 import { TORSO_DOFS, TORSO_LOWER, TORSO_UPPER, type TorsoAngles } from '../torso/joints';
 import { ARC_STEP, apart, distanceTo, dofArc, handleAxes, draggedPoint, pointAlong, ringThrough, slideAlong, type Carried, type ScreenPoint } from '../torso/arcs';
 import { follow } from '../torso/orbit';
@@ -117,8 +117,8 @@ export class PoseHandles {
       this.element.toggleAttribute('hidden', !this.visible);
       const half = shownHalf(s);
       for (const { half: of, handle, bone, grab, dot } of dots) {
-        for (const el of [bone, grab, dot]) el.toggleAttribute('hidden', of !== half);
-        dot.classList.toggle('active', of === half && handle.joint === s.garment[half].editing);
+        for (const el of [bone, grab, dot]) el.toggleAttribute('hidden', of !== half && clothingTab(s) !== 'full');
+        dot.classList.toggle('active', half !== null && handle.joint === s.garment[half].editing);
       }
     });
   }
@@ -134,7 +134,7 @@ export class PoseHandles {
   }
 
   private get figure(): Figure {
-    return figureFor(this.half, this.store.get().garment.upperFigure);
+    return poseFigure(this.store.get(), this.half);
   }
 
   private get dressed(): Readonly<DressedHalf> {
@@ -144,7 +144,7 @@ export class PoseHandles {
   /** 选中的关节所对应的圆点；没有选中时为 undefined */
   private get selected(): Handle | undefined {
     const { editing } = this.dressed;
-    return HANDLES[this.half].find((h) => h.joint === editing);
+    return (clothingTab(this.store.get()) === 'full' ? [...HANDLES.upper, ...HANDLES.lower] : HANDLES[this.half]).find((h) => h.joint === editing);
   }
 
   /** 每帧调用：圆点与圆弧跟随镜头与姿势 */
@@ -155,7 +155,7 @@ export class PoseHandles {
     this.bodyOf(this.figure).setPose(frames);
     const eye = this.space.toBody(this.figure, this.camera.position, new Vector3());
     for (const { half, handle, bone, grab, dot } of this.dots) {
-      if (half !== this.half) continue;
+      if (half !== this.half && clothingTab(this.store.get()) !== 'full') continue;
       const from = this.project(p[TORSO_PARENT[handle.end]]), to = this.project(p[handle.end]);
       write(bone, { x1: from.x, y1: from.y, x2: to.x, y2: to.y });
       for (const circle of [grab, dot]) write(circle, { cx: to.x, cy: to.y });
@@ -266,7 +266,7 @@ export class PoseHandles {
   private nearestDot(e: PointerEvent): Handle {
     const { left, top } = this.element.getBoundingClientRect();
     const distance = (c: SVGCircleElement) => Math.hypot(c.cx.baseVal.value + left - e.clientX, c.cy.baseVal.value + top - e.clientY);
-    return this.dots.filter((d) => d.half === this.half).reduce((a, b) => distance(a.dot) <= distance(b.dot) ? a : b).handle;
+    return this.dots.filter((d) => d.half === this.half || clothingTab(this.store.get()) === 'full').reduce((a, b) => distance(a.dot) <= distance(b.dot) ? a : b).handle;
   }
 
   /** 指针下的圆弧所转的自由度：两条弧在圆点附近挨得很近，可点按的范围重叠，取最近的 */
@@ -301,7 +301,7 @@ export class PoseHandles {
     const eye = this.space.toBody(this.figure, this.camera.position, new Vector3());
     return (e) => {
       const pointer = this.space.toBody(this.figure, this.pointerOn(plane, e).add(offset), new Vector3());
-      const target = follow(at, pivot, eye, pointer, this.figure.half === 'upper');
+      const target = follow(at, pivot, eye, pointer, HANDLES.upper.includes(handle));
       return reach(this.figure, handle, start, this.dressed.angles, target, this.dressed.seat);
     };
   }

@@ -223,7 +223,28 @@ function build(half: Half, joints: Record<TorsoJointName, number[]>, { central, 
 
 const LEGS = legs as LegData & { support: number[][] };
 const upperFigure = (spec: UpperSpec) => build('upper', { ...spec.joints, ...LEGS.joints }, spec);
+// Use the same articulated parts for collision and rendering. The upper form's
+// cropped thigh is replaced by a thigh that rotates about the hip.
+function dressFigure(spec: UpperSpec): Figure {
+  const right: Part[] = spec.right.filter(part => part[3] !== HIP_CUT);
+  const hip = v(-0.091, 0.9, 0), knee = v(-0.104, 0.49, 0.016);
+  const calf = v(-0.108, 0.354, -0.012), ankle = v(-0.112, 0.078, -0.014);
+  const heel = v(-0.112, 0.044, -0.026), toe = v(-0.112, 0.037, 0.127);
+  right.push(
+    ['hip', cone(hip, v(-0.098, 0.715, 0.01), 0.086, 0.072), 0.035],
+    ['hip', cone(v(-0.098, 0.715, 0.01), knee, 0.072, 0.049), 0.021],
+    ['knee', cone(knee, calf, 0.048, 0.055), 0.016],
+    ['knee', cone(calf, ankle, 0.055, 0.031), 0.016],
+    ['ankle', cone(heel, toe, 0.044, 0.037), 0.024],
+  );
+  const joints = { ...spec.joints, hip: hip.toArray(), knee: knee.toArray(), ankle: ankle.toArray(), toe: toe.toArray() };
+  const support = SIDES.flatMap(side => [heel, toe].map(p =>
+    [side === 'left' ? -p.x : p.x, 0, p.z, torsoJoint(limbName('ankle', side)), 1]));
+  return build('upper', joints, { central: spec.central, right }, support);
+}
+
 export const FIGURES = {
+  dress: { male: dressFigure(MALE), female: dressFigure(FEMALE) },
   upper: { male: upperFigure(MALE), female: upperFigure(FEMALE) },
   lower: lowerFigure(LEGS, LEGS.support),
 };

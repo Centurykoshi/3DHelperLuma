@@ -14,7 +14,7 @@ import {directPullEnabled} from '../ui/PullGesture';
 import {fabricColor} from '../render/fabricColors';
 import {darkBackdrop, type HexColor} from '../render/studioColors';
 import { Shading } from '../render/Shading';
-import { SKIRT_DISPLAY_DEFAULTS, resetClothPose, type AppState, type Store } from '../state';
+import { clothingTab, poseFigure, type ClothingTab, SKIRT_DISPLAY_DEFAULTS, resetClothPose, type AppState, type Store } from '../state';
 import { download } from '../ui/controls';
 import { PoseHandles } from '../ui/PoseHandles';
 import { GarmentController } from './GarmentController';
@@ -35,7 +35,7 @@ export class SkirtApp {
  private readonly grid = new GridHelper(2, 32, '#aaa49a', '#d5d0c7');
  private readonly lighting: Lighting;
  private readonly shading: Shading;
- private readonly outfits: Partial<Record<'upper'|'lower',GarmentController>> = {};
+ private readonly outfits: Partial<Record<ClothingTab,GarmentController>> = {};
  private active: GarmentController;
  get garment(){ return this.active; }
  private toolbarFraction = 0;
@@ -69,10 +69,10 @@ export class SkirtApp {
   this.garment.update(1);
  }
  // Retain one prepared mesh and solver per tab. Only the active one steps.
- private outfit(half:'upper'|'lower') {
+ private outfit(half:ClothingTab) {
   const cached=this.outfits[half];
   if(cached)return cached;
-  const figure=figureFor(half,this.store.get().garment.upperFigure);
+  const figure=half==='full'?FIGURES.dress[this.store.get().garment.upperFigure]:figureFor(half,this.store.get().garment.upperFigure);
   const controller=new GarmentController(figure,()=>this.legs,this.renderer.domElement,()=>this.displayCamera,this.store,failure=>{
    if(failure||this.store.get().garment.failure)this.store.update(s=>{s.garment.failure=failure});
   },delta=>this.rig.handoffPinch(delta),()=>!this.rig.changingView);
@@ -128,16 +128,17 @@ export class SkirtApp {
   const s=this.store.get(),half=s.subject==='upper'?'upper':'lower',g=this.garment.model.cloth.geometry;
   const p=g.attributes.position;
   return {frame:this.renderedFrames,skippedGripFrames:this.skippedGripFrames,worker:this.garment.workerDiagnostics(),changingView:this.rig.changingView,ready:this.garment.model.dressed,preparing:this.garment.preparing,
-   indices:g.index?.count??0,vertices:p?.count??0,subject:half,figure:half==='upper'?s.garment.upperFigure:'lower',pose:s.garment[half].presetId,kind:s.garment[half].kind,
+   indices:g.index?.count??0,vertices:p?.count??0,subject:clothingTab(s),figure:half==='upper'?s.garment.upperFigure:'lower',pose:s.garment[half].presetId,kind:s.garment[half].kind,
    counts:[p&&"version" in p?p.version:0,g.attributes.normal&&"version" in g.attributes.normal?g.attributes.normal.version:0],failure:s.garment.failure,webgpu:'gpu' in navigator,
    wind:s.garment.wind.speed,visible:!this.paused,held:s.garment.held,pullMode:s.pullFabricEnabled,directPull:directPullEnabled(s.garment,s.pullFabricEnabled),pull:this.garment.drag.diagnostics(),fabric:{selected:fabricColor(s.fabricColors,s.garment[half].kind),mode:s.shading.mode,...this.garment.model.fabricColorDiagnostics()},background:s.view.background,studioColors:{...s.studioColors},lightColors:this.lighting.colorDiagnostics(),display:{...(s.skirtDisplay??SKIRT_DISPLAY_DEFAULTS)},camera:this.displayCamera.position.toArray(),projection:[...this.displayCamera.projectionMatrix.elements]};
  }
  private apply(s:Readonly<AppState>,prev:Readonly<AppState>|null):void{
   this.drawRevision++;
   const {garment:g}=s,half=s.subject==='upper'?'upper':'lower';
-  if(this.outfits[half]!==this.active){
+  const tab=clothingTab(s);
+  if(this.outfits[tab]!==this.active){
    this.active.suspended=true;
-   this.active=this.outfit(half);
+   this.active=this.outfit(tab);
    this.lastGripDraw=null;
   }
   if(prev){
@@ -154,8 +155,8 @@ export class SkirtApp {
   this.garment.model.setFabricColor(s.shading.mode==='skin'?s.fabricColors[g[half].kind]??null:null);
   this.lighting.apply(s.light,s.view.background,s.studioColors);this.rig.setFov(s.view.fov);
   const display=s.skirtDisplay??SKIRT_DISPLAY_DEFAULTS;
-  this.grid.visible=display.grid;this.grid.position.y=scenePoint(figureFor(half,g.upperFigure),ORIGIN,new Vector3()).y+.00025;
-  this.garment.model.platformShown=half==='lower'&&display.platform;
+  this.grid.visible=display.grid;this.grid.position.y=scenePoint(poseFigure(s,half),ORIGIN,new Vector3()).y+.00025;
+  this.garment.model.platformShown=tab!=='upper'&&display.platform;
   const backdrop=this.shading.usesPaper?PAPER:s.view.background;
   this.scene.background=new Color(backdrop);
   this.container.parentElement?.classList.toggle('dark-backdrop',darkBackdrop(backdrop as HexColor));
@@ -165,7 +166,7 @@ export class SkirtApp {
   if(shell && shell.style.getPropertyValue('--studio-backdrop')!==backdrop)
    shell.style.setProperty('--studio-backdrop',backdrop);
   if(!prev||this.resettingPose)return;
-  if(s.subject!==prev.subject){this.view('torso-front',true);return;}
+  if(tab!==clothingTab(prev)){this.view('torso-front',true);return;}
   const before=prev.garment[half],next=g[half];
   const poseChanged=next.presetId!==null&&next.presetId!==before.presetId;
   const sizeChanged=next.kind!==before.kind||(half==='upper' && (g.upperFigure!==prev.garment.upperFigure || g.fit!==prev.garment.fit || g.sleeve!==prev.garment.sleeve))||(next.kind==='pleated'&&g.pleatedLength!==prev.garment.pleatedLength);

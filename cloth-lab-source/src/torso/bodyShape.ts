@@ -62,6 +62,7 @@ export interface BodyParts {
   trunk: number;
   /** 各侧的手臂（上臂、前臂），或腿（大腿、小腿、脚） */
   limb: Record<HandSide, number>;
+  leg: Record<HandSide, number>;
   /** 各侧整条手臂，连同三角肌：袖子裹着的部分 */
   arm: Record<HandSide, number>;
   presses: readonly Press[];
@@ -69,7 +70,7 @@ export interface BodyParts {
 
 /** 各个人台的肢体从根到末端的三个关节：弯曲处是中间一个 */
 const LIMBS = { upper: ['shoulder', 'elbow', 'wrist'], lower: ['hip', 'knee', 'ankle'] } as const;
-export const limbJoints = ({ half }: Figure, side: HandSide): [number, number, number] => {
+export const limbJoints = ({ half }: Pick<Figure, 'half'>, side: HandSide): [number, number, number] => {
   const [root, bend, end] = LIMBS[half].map((joint) => torsoJoint(limbName(joint, side)));
   return [root, bend, end];
 };
@@ -78,6 +79,8 @@ const maskOf = ({ primitives }: Figure, match: (p: Primitive) => boolean) => pri
 
 export const bodyParts = perFigure((figure): BodyParts => {
   const limb = (side: HandSide) => maskOf(figure, (p) => isLimb(p) && JOINT_SIDE[p.joint] === side);
+  const leg = (side: HandSide) => maskOf(figure, p => JOINT_SIDE[p.joint] === side &&
+    (LEG_JOINTS as readonly string[]).includes(baseName(p.joint)));
   const trunk = maskOf(figure, (p) => !isLimb(p));
   const [left, right] = [limb('left'), limb('right')];
   const arm = (side: HandSide) => {
@@ -89,6 +92,7 @@ export const bodyParts = perFigure((figure): BodyParts => {
     all: maskOf(figure, () => true),
     trunk,
     limb: { left, right },
+    leg: { left: leg('left'), right: leg('right') },
     presses:
       figure.half === 'lower'
         ? [{ one: right, other: left, joined: trunk }]
@@ -136,14 +140,14 @@ const KNEE_FOLD_START = MathUtils.degToRad(110);
 const KNEE_FOLD_FULL = MathUtils.degToRad(140);
 
 const createCrevices = (figure: Figure): Crevice[] =>
-  SIDES.map((side) => {
-    const [root, bend, end] = limbJoints(figure, side);
-    const pelvis = figure.grounded ? bodyParts(figure).trunk : 0;
+  (figure.half === 'upper' && figure.grounded ? ['upper', 'lower'] as const : [figure.half]).flatMap(half => SIDES.map((side) => {
+    const [root, bend, end] = limbJoints({ half }, side);
+    const pelvis = half === 'lower' ? bodyParts(figure).trunk : 0;
     const proximal = pelvis | maskOf(figure, (p) => p.joint === root && p.shape.kind === 'cone');
-    const distal = maskOf(figure, (p) => (p.joint === bend && p.shape.kind === 'cone') || (figure.grounded && p.joint === end));
+    const distal = maskOf(figure, (p) => (p.joint === bend && p.shape.kind === 'cone') || (half === 'lower' && p.joint === end));
     const length = figure.rest[bend].distanceTo(figure.rest[end]);
     return { root, bend, end, proximal, distal, length, at: new Vector3(), across: new Vector3(), into: new Vector3(), width: 0 };
-  });
+  }));
 
 /** 各基本形（连同它的平切）的距离（静止姿态的人体空间中的点） */
 function primitiveDistance(p: Primitive, x: number, y: number, z: number): number {
@@ -259,7 +263,7 @@ export class BodyShape {
     fore.subVectors(frames.p[c.end], at).normalize();
     const flexion = Math.PI - upper.angleTo(fore);
     // 小腿贴向大腿时，膝窝里的裤管折回，夹层由两层增加到四层。
-    const fold = this.figure.grounded ? MathUtils.smoothstep(flexion, KNEE_FOLD_START, KNEE_FOLD_FULL) : 0;
+    const fold = baseName(c.bend) === 'knee' ? MathUtils.smoothstep(flexion, KNEE_FOLD_START, KNEE_FOLD_FULL) : 0;
     c.width = this.crevice * MathUtils.smoothstep(flexion, CREVICE_START, CREVICE_FULL) * (1 + fold);
     c.across.subVectors(upper, fore).normalize();
     c.into.addVectors(upper, fore).normalize();
@@ -402,7 +406,7 @@ export class BodyShape {
       if (into <= 0) continue;
       const across = Math.abs(dx * c.across.x + dy * c.across.y + dz * c.across.z);
       const slot = Math.max(d, Math.min(c.width, into) - across);
-      const blend = this.shins && ankleBlend(c, into);
+      const blend = (mask & this.shins) && baseName(c.bend) === 'knee' && ankleBlend(c, into);
       if (blend) {
         // 膝窝到脚跟只留一条连续的缝。靠近脚跟时沿两侧实际表面等距分开，
         // 否则独立的脚跟缝会与膝窝中分面交叉，留下夹住裤片的死角。

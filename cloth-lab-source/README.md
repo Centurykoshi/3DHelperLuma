@@ -1,5 +1,5 @@
 # Cloth Lab
-An independent English-only clothing reference adapted from [HandRef](https://github.com/moayuisuda/handref) (466996fd). Two male/female upper dress forms, three tops and three bottoms, including the source's interactive pose, material, crease, light and camera controls. The hand model, tracking and training datasets are not included. The lower-body rig is shared by bottoms, as upstream.
+An independent English-only clothing reference adapted from [HandRef](https://github.com/moayuisuda/handref) (466996fd). Three bottoms, three tops and three full-body dresses, including the source's interactive pose, material, crease, light and camera controls. The hand model, tracking and training datasets are not included. Each tab keeps its current garment and pose. Full body uses an articulated mannequin with arm, torso and leg controls. The skirt responds to leg contact during pose transitions. Run `npm run test:dresses` to verify both cuts and tab switching.
  
 Run `npm ci` and `npm run dev`; build with `npm run build`. Requires WebGL2 and WebGPU for live cloth. Click **?** for instructions and attribution. See LICENSE, NOTICE, and skirt-public/credits for original licenses.
 

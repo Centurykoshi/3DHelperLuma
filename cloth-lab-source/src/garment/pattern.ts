@@ -25,7 +25,9 @@ import { waistChart } from './waist';
  * 人台网格也在这个姿态下绑定（蒙皮的绑定姿态），手臂垂下时腋下的余量自然堆出褶子
  */
 export const PATTERN_ANGLES = torsoAnglesFromSpec({ both: { shoulder: { sideways: 40 }, hip: { sideways: 9 } } });
-export const patternFrames = perFigure((figure) => torsoForwardKinematics(torsoPoseFromAngles(PATTERN_ANGLES, createTorsoPose()), createFrames(figure)));
+// Keep both feet inside the single skirt when binding a dress.
+const DRESS_ANGLES = torsoAnglesFromSpec({ both: { shoulder: { sideways: 40 } } });
+export const patternFrames = perFigure((figure) => torsoForwardKinematics(torsoPoseFromAngles(figure.half === 'upper' && figure.grounded ? DRESS_ANGLES : PATTERN_ANGLES, createTorsoPose()), createFrames(figure)));
 
 /** 缝好的衣服（版型姿态下）与模拟所需的附加数据 */
 export interface GarmentMesh extends ClothPattern {
@@ -63,6 +65,11 @@ export interface GarmentMesh extends ClothPattern {
 /** 贴身的衣服各点离锚点（蒙皮跟随人台的位置）的最大距离（米） */
 export const TETHER = 0.12;
 
+export function garmentFigure(spec: GarmentSpec): Figure {
+  if (spec.half === 'lower') return FIGURES.lower;
+  return (spec.drape.waist ? FIGURES.dress : FIGURES.upper)[spec.figure];
+}
+
 /**
  * 由规格做出一件缝好的衣服：
  *   1. 打版：在人台上画出各片版片的轮廓线（上衣 draft.ts，西裤 draftTrousers.ts）；裙子直接在平面上裁（skirts.ts）；
@@ -70,7 +77,7 @@ export const TETHER = 0.12;
  *   3. 蒙皮权重、锚点、离人台的距离，与翻领、纽扣、皮带。
  */
 export function buildGarment(spec: GarmentSpec): GarmentMesh {
-  const figure = spec.half === 'upper' ? FIGURES.upper[spec.figure] : FIGURES.lower;
+  const figure = garmentFigure(spec);
   const frames = patternFrames(figure);
   const body = new BodyShape(figure).setPose(frames);
   if (spec.half === 'upper') return buildTop(spec, figure, body, frames);
@@ -122,6 +129,14 @@ function buildTop(spec: TopSpec, figure: Figure, body: BodyShape, frames: TorsoF
   draft.panels.forEach(({ chart }, i) => {
     if (chart instanceof TorsoChart) for (const v of panels[i].vertices) binding[v] = body.parts.trunk;
   });
+  const hang = fitted(points, body, binding);
+  // Let the skirt swing further than the fitted bodice without loosening cuffs.
+  const waist = spec.drape.waist;
+  if (waist) points.forEach((p, i) => {
+    if (binding[i] === body.parts.trunk && p.y < waist.height) {
+      hang.leash[i] += (waist.height - p.y) * 0.65;
+    }
+  });
   const buttons = split ? Uint32Array.from(fasteners, (f) => f.center) : placeButtons(heights, mesh.positions);
   return {
     fasteners,
@@ -130,7 +145,7 @@ function buildTop(spec: TopSpec, figure: Figure, body: BodyShape, frames: TorsoF
     figure,
     cell: spec.cell,
     ...mesh,
-    ...fitted(points, body, binding),
+    ...hang,
     sheet,
     collar,
     buttons: buttons.map((v) => mesh.cut.vertex.indexOf(v)),

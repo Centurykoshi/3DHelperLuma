@@ -9,7 +9,11 @@ import type { Quilting } from './cut';
  * 长度单位米，高度按人体空间（skeleton.ts，站立时离地的高度）。
  */
 
-export const TOP_KINDS = ['shirt', 'coat', 'down'] as const;
+export const DRESS_KINDS = ['aline', 'midi', 'maxi'] as const;
+export const TOPS = ['shirt', 'coat', 'down'] as const;
+export const TOP_KINDS = [...TOPS, ...DRESS_KINDS] as const;
+export const isDress = (kind: GarmentKind): kind is typeof DRESS_KINDS[number] =>
+  DRESS_KINDS.some(dress => dress === kind);
 export type TopKind = (typeof TOP_KINDS)[number];
 export const BOTTOM_KINDS = ['pleated', 'skirt', 'trousers'] as const;
 export type BottomKind = (typeof BOTTOM_KINDS)[number];
@@ -90,7 +94,7 @@ export interface TopSpec extends CommonSpec {
   /** 衣身与人台躯干之间的放松量（米）：衣身的外形是躯干、肩的表面向外偏移这么多（与直筒合并，见 drape） */
   ease: number;
   /** 衣身：从胸到下摆的筒形（不随腰收进去，衣服从胸、臀直着垂下来），上端（腋下）与下摆处的半宽、半厚（成衣尺寸） */
-  drape: { top: [number, number]; hem: [number, number] };
+  drape: { top: [number, number]; hem: [number, number]; waist?: { height: number; radii: [number, number] } };
   /** 衬衫用平面纸样，外套沿人台立裁后按围度切展。 */
   block?: ShirtBlock;
   spread?: { chest: number; hem: number };
@@ -220,6 +224,9 @@ export function tunedFabric({ fabric }: GarmentSpec, { stiffness, sharpness }: F
 
 /** 面料：同一种衣服不论版型都相同 */
 const FABRICS: Record<GarmentKind, Fabric> = {
+  aline: { density: 0.18, stretch: 1e-7, rigidity: 1.6e-5, sharpness: 0.48, thickness: 0.0035, friction: 0.4, damping: 3 },
+  midi: { density: 0.24, stretch: 1e-7, rigidity: 1.1e-5, sharpness: 0.32, thickness: 0.004, friction: 0.45, damping: 3 },
+  maxi: { density: 0.16, stretch: 1e-7, rigidity: 7e-6, sharpness: 0.16, thickness: 0.0035, friction: 0.35, damping: 3 },
   // 薄而挺的府绸：褶子是少数几道利落的折痕，之间是平整的面
   shirt: { density: 0.13, stretch: { weft: 1600, warp: 2400, shear: 144 }, rigidity: 7.5e-6, sharpness: 0.55, thickness: 0.0035, friction: 0.5, damping: 3 },
   // 羊毛呢加里布：褶子大而圆，但垂得下来
@@ -236,6 +243,9 @@ const FABRICS: Record<GarmentKind, Fabric> = {
 
 /** 面料表面的质感 */
 export const FINISHES: Record<GarmentKind, FabricFinish> = {
+  aline: { roughness: 0.78, sheen: 0.25, sheenRoughness: 0.6, specularIntensity: 0.22, clearcoat: 0, clearcoatRoughness: 0 },
+  midi: { roughness: 0.7, sheen: 0.4, sheenRoughness: 0.5, specularIntensity: 0.28, clearcoat: 0, clearcoatRoughness: 0 },
+  maxi: { roughness: 0.48, sheen: 0.65, sheenRoughness: 0.32, specularIntensity: 0.42, clearcoat: 0, clearcoatRoughness: 0 },
   // 府绸：平滑哑光，绒面光泽很弱，只在轮廓处有一点
   shirt: { roughness: 0.66, sheen: 0.2, sheenRoughness: 0.35, specularIntensity: 0.35, clearcoat: 0, clearcoatRoughness: 0 },
   // 呢料：毛绒表面，几乎没有镜面反射，掠射角处一层宽而柔的绒光
@@ -434,6 +444,44 @@ const WARDROBES: Record<UpperFigure, Tops> = {
   },
 };
 
+// Draft the bodice and skirt as continuous panels. The waist controls the flare
+// independently of the armhole and shoulder measurements.
+function dresses(figure: UpperFigure): Record<'aline' | 'midi' | 'maxi', TopSpec> {
+  const shirt = figure === 'female' ? femaleShirt : maleShirt;
+  const { belt, armhole } = WARDROBES[figure].coat;
+  const radii: [number, number] = figure === 'female' ? [0.145, 0.106] : [0.164, 0.12];
+  const waist = { height: belt!.height, radii };
+  const top = shirt.drape.top;
+  const short = shirtSleeves(shirt).short.sleeve;
+  const aline: TopSpec = {
+    ...shirt, block: undefined, yoke: null, hemRise: 0, hem: 0.56, spread: { chest: 0, hem: 0.025 },
+    drape: { top, waist, hem: [0.31, 0.225] },
+    sleeve: { ...short, reach: { upperArm: 0.62 }, end: short.bicep + 0.012 },
+    collar: { neckline: 54, stand: 0, fall: null },
+    closing: { style: 'zip', width: 0.024 }, buttons: 0,
+    cell: 0.019, fabric: FABRICS.aline,
+  };
+  return {
+    aline,
+    midi: {
+      ...aline, hem: 0.34, spread: { chest: 0.015, hem: 0.045 }, belt, armhole, ease: 0.02,
+      drape: { top, waist: { ...waist, radii: top }, hem: [0.32, 0.23] },
+      sleeve: { ...shirt.sleeve, bicep: short.bicep + 0.009, band: 0.045 },
+      collar: shirt.collar, closing: { style: 'lap', width: 0.046 }, buttons: 10,
+      cell: 0.02, fabric: FABRICS.midi,
+    },
+    maxi: {
+      ...aline, hem: 0.105, spread: { chest: 0, hem: 0.1 }, topstitch: false,
+      drape: { top, waist: { ...waist, height: 1.145 }, hem: [0.412, 0.32] },
+      sleeve: { ...short, reach: { upperArm: 0.94 }, end: short.bicep + 0.038 },
+      collar: { neckline: 60, stand: 0.021, fall: null },
+      cell: 0.022, fabric: FABRICS.maxi,
+    },
+  };
+}
+
+const DRESSES = { male: dresses('male'), female: dresses('female') };
+
 // 下装：腰头扣在腰上，其余从胯上垂下来
 const waist: WaistSpec = { top: 1.06, width: 0.034, ease: 0.002 };
 const RIGHT_ANGLE = Math.PI / 2;
@@ -489,6 +537,7 @@ export function garmentSpec(kind: GarmentKind, fit: ShirtFit, upperFigure: Upper
   const tops = WARDROBES[upperFigure];
   if (kind === 'shirt') return tops.shirt[fit][sleeve];
   if (kind === 'coat' || kind === 'down') return tops[kind];
+  if (isDress(kind)) return DRESSES[upperFigure][kind];
   return BOTTOMS[kind];
 }
 

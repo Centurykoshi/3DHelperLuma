@@ -7,13 +7,14 @@ import { garmentPoints } from './garmentFraming';
 import { DressedForm, type GarmentMaterials } from '../garment/DressedForm';
 import { applyRecord, clothNames, readCloth, writeCloth, type ArchiveAction, type ArchiveStatus, type ClothRecord } from '../garment/clothArchive';
 import {poseArrays,type ClothFailure,type ClothShape,type DressedFrame,type DressedGarment,type DressOptions} from '../garment/clothProtocol';
-import { garmentSpec, sizedGarment, type GarmentKind, type GarmentSpec } from '../garment/garments';
+import { isDress, garmentSpec, sizedGarment, type GarmentKind, type GarmentSpec } from '../garment/garments';
 import { standingAngles } from '../torso/presets';
 import { CALM, type WindState } from '../garment/Wind';
 import { shownHalf, type AppState, type Store } from '../state';
 import type { Seat } from '../torso/stool';
 import type { LegForm } from '../torso/dressForm';
-import { figureFor, type Figure } from '../torso/figures';
+import { garmentFigure } from '../garment/pattern';
+import type { Figure } from '../torso/figures';
 import { createTorsoPose, torsoPoseFromAngles, type TorsoAngles } from '../torso/joints';
 import { TORSO_JOINT_COUNT, createFrames, torsoForwardKinematics, type TorsoFrames } from '../torso/skeleton';
 
@@ -183,7 +184,7 @@ export class GarmentController {
       const requested = this.requested;
       this.requested = null;
       this.dress(outfit, requested);
-    } else if (kind !== this.worn?.kind || figureFor(half, upperFigure) !== this.frames.figure) this.dress(outfit);
+    } else if (kind !== this.worn?.kind || garmentFigure(outfit.spec) !== this.frames.figure) this.dress(outfit);
     else if (sameOutfit(outfit, this.worn)) this.pending = null;
     else if (!this.pending || !sameOutfit(outfit, this.pending.outfit)) this.pending = { outfit, delay: REDRESS_DELAY };
     // 选预设会生成新角度数组，即使重选同一个动作也能重新起步。调风、切画风不会触发。
@@ -191,7 +192,9 @@ export class GarmentController {
     this.angles = angles;
     torsoPoseFromAngles(angles, this.target);
     torsoForwardKinematics(this.target, this.goal, seat ?? true);
-    if (replay) this.replay();
+    // Continue from the current drape between full-body poses. Restarting at
+    // Stand would snap the feet and discard the skirt's momentum.
+    if (replay && !isDress(kind)) this.replay();
   }
 
   /** 以已显示的求解帧为准，定格后不取 Worker 中还在计算的下一帧。 */
@@ -218,7 +221,7 @@ export class GarmentController {
   private record(): ClothRecord | null {
     const { worn, latest } = this;
     const s = this.store.get();
-    if (!worn || !latest || this.dressing || this.pending || s.subject !== worn.spec.half) return null;
+    if (!worn || !latest || this.dressing || this.pending || s.subject !== worn.spec.half || s.garment[worn.spec.half].kind !== worn.kind) return null;
     const { spec, ...options } = worn;
     const { angles, presetId, seat } = s.garment[spec.half];
     const { pattern, particles, pose } = latest;
@@ -262,7 +265,7 @@ export class GarmentController {
     // 取打开弹窗时的完整求解帧。输入名称期间有风，布料可能已吹到别处。
     const snapshot = action === 'save' ? this.record() : null;
     if (action === 'save' && !snapshot) return this.notify('busy');
-    const current = () => worn === this.worn && this.store.get().subject === worn.spec.half;
+    const current = () => worn === this.worn && this.store.get().subject === worn.spec.half && this.store.get().garment[worn.spec.half].kind === worn.kind;
     try {
       const names = await clothNames(worn.kind);
       if (!current()) return;
@@ -374,7 +377,7 @@ export class GarmentController {
   private dress(outfit: Outfit, manual?: ClothRecord): void {
     this.drapeMesh = null;
     this.latest = this.autosave = this.restoring = null;
-    const figure = figureFor(outfit.spec.half, outfit.upperFigure);
+    const figure = garmentFigure(outfit.spec);
     if (figure !== this.frames.figure) {
       this.model.stand(figure);
       this.frames = createFrames(figure);

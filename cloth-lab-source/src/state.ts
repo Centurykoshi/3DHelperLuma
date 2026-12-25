@@ -3,7 +3,7 @@ import { STUDIO_COLORS_DEFAULTS, type StudioColors, type HexColor } from './rend
 import type {FabricColors} from './render/fabricColors';
 import type { ArchiveStatus } from './garment/clothArchive';
 import type { ClothFailure } from './garment/clothProtocol';
-import { GARMENT_KINDS, defaultTuning, type FabricTuning, type GarmentKind, type KindOf, type ShirtFit, type ShirtSleeve } from './garment/garments';
+import { GARMENT_KINDS, isDress, defaultTuning, type FabricTuning, type GarmentKind, type KindOf, type ShirtFit, type ShirtSleeve } from './garment/garments';
 import { DEFAULT_WIND, type WindState } from './garment/Wind';
 import type { HandStyle } from './hand/body';
 import type { JointAngles } from './hand/joints';
@@ -11,7 +11,7 @@ import { anglesById } from './hand/presets';
 import type { HandSide } from './hand/skeleton';
 import type { Locale } from './i18n';
 import { approach } from './torso/limbRoom';
-import { figureFor, HALVES, type Half, type UpperFigure } from './torso/figures';
+import { FIGURES, figureFor, HALVES, type Half, type UpperFigure } from './torso/figures';
 import type { TorsoAngles } from './torso/joints';
 import { FIRST_PRESET, presetSeat, torsoAnglesById } from './torso/presets';
 import { limbName, torsoJoint } from './torso/skeleton';
@@ -109,6 +109,8 @@ export interface AppState {
    * wind：吹着下装的风；held：风中定格，布停在这一刻
    */
   garment: {
+    // Tops and dresses share the bodice editor but keep independent poses.
+    inactiveUpper: DressedHalf<KindOf['upper']>;
     upperFigure: UpperFigure;
     fit: ShirtFit;
     sleeve: ShirtSleeve;
@@ -186,6 +188,7 @@ export function createInitialState(locale: Locale): AppState {
     angles: { right: anglesById('relaxed'), left: anglesById('relaxed') },
     presetId: { right: 'relaxed', left: 'relaxed' },
     garment: {
+      inactiveUpper: { kind: 'maxi', ...presetPose('stand'), editing: null },
       upperFigure: 'male',
       fit: 'regular',
       sleeve: 'long',
@@ -273,6 +276,21 @@ function writeAngles(s: AppState, angles: HandAngles): void {
 /** 画面上是哪半身的衣服；画的是手时为 null */
 export const shownHalf = (s: Readonly<AppState>): Half | null => (s.subject === 'hands' ? null : s.subject);
 
+export type ClothingTab = Half | 'full';
+export const clothingTab = (s: Readonly<AppState>): ClothingTab =>
+  s.subject !== 'upper' ? 'lower' : isDress(s.garment.upper.kind) ? 'full' : 'upper';
+
+export function selectClothingTab(s: AppState, tab: ClothingTab): void {
+  const g = s.garment;
+  if (tab !== 'lower' && isDress(g.upper.kind) !== (tab === 'full')) {
+    [g.upper, g.inactiveUpper] = [g.inactiveUpper, g.upper];
+  }
+  setSubject(s, tab === 'full' ? 'upper' : tab);
+}
+
+export const poseFigure = (s: Readonly<AppState>, half: Half) =>
+  half === 'upper' && isDress(s.garment.upper.kind) ? FIGURES.dress[s.garment.upperFigure] : figureFor(half, s.garment.upperFigure);
+
 /** 切换主体；摄像头只追踪手，切走时关闭 */
 export function setSubject(s: AppState, subject: Subject): void {
   s.subject = subject;
@@ -289,6 +307,7 @@ const FIRST_EDITED: Record<Half, number> = { upper: torsoJoint(limbName('elbow',
 export function setFineTuning(s: AppState, on: boolean): void {
   s.garment.fineTuning = on;
   if (on) s.garment.pulling = false;
+  s.garment.inactiveUpper.editing = on ? FIRST_EDITED.upper : null;
   for (const half of HALVES) s.garment[half].editing = on ? FIRST_EDITED[half] : null;
 }
 
@@ -315,7 +334,7 @@ export function applyTorsoPreset(s: AppState, half: Half, id: string): void {
 export function setTorsoAngles(s: AppState, half: Half, angles: TorsoAngles): void {
   alterGarment(s, (garment) => {
     const { angles: from } = garment[half];
-    Object.assign(garment[half], { angles: approach(figureFor(half, garment.upperFigure), from, angles), presetId: null });
+    Object.assign(garment[half], { angles: approach(poseFigure(s, half), from, angles), presetId: null });
   });
 }
 

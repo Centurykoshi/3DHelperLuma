@@ -126,6 +126,26 @@ const LOWER_PRESETS: readonly TorsoPreset[] = [
   },
 ];
 
+export const FULL_PRESETS: readonly TorsoPreset[] = [
+  ...UPPER_PRESETS,
+  { id: 'stride', spec: {
+    central: { chest: { twist: 12 } },
+    right: { hip: { forward: 24 }, knee: { flexion: 12 }, shoulder: { forward: -18, sideways: 12 }, elbow: { flexion: 18 } },
+    left: { hip: { forward: -14 }, knee: { flexion: 9 }, shoulder: { forward: 26, sideways: 12 }, elbow: { flexion: 35 } },
+  } },
+  { id: 'stepUp', spec: {
+    central: { chest: { flexion: 7 } },
+    right: { hip: { forward: 58, sideways: 8 }, knee: { flexion: 70 }, shoulder: { forward: -18, sideways: 22 } },
+    left: { shoulder: { forward: 44, sideways: 15 }, elbow: { flexion: 48 } },
+  } },
+  { id: 'sideStep', spec: {
+    central: { chest: { lateral: -9 } },
+    both: { shoulder: { sideways: 50 }, elbow: { flexion: 20 } },
+    left: { hip: { sideways: 31, forward: 12 }, knee: { flexion: 10 } },
+    right: { hip: { forward: 13 }, knee: { flexion: 23 } },
+  } },
+];
+
 export const TORSO_PRESETS: Readonly<Record<Half, readonly TorsoPreset[]>> = { upper: UPPER_PRESETS, lower: LOWER_PRESETS };
 /** 一打开时的姿势 */
 export const FIRST_PRESET: Readonly<Record<Half, string>> = { upper: 'stand', lower: 'upright' };
@@ -163,7 +183,7 @@ for (const id of ['sit', 'kneesTogether']) {
 export const presetSeat = (id: string) => seats.get(id) ?? null;
 
 export function torsoAnglesById(id: string): TorsoAngles {
-  const preset = [...UPPER_PRESETS, ...LOWER_PRESETS].find((p) => p.id === id);
+  const preset = [...FULL_PRESETS, ...LOWER_PRESETS].find((p) => p.id === id);
   if (!preset) throw new Error(`未知姿势: ${id}`);
   return torsoAnglesFromSpec(preset.spec);
 }

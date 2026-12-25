@@ -410,9 +410,15 @@ function shellField(spec: TopSpec, body: BodyShape, frames: TorsoFrames): Field 
   const bottom = hem - DRAPE_BELOW_HEM;
   const girdle = GIRDLE.r.clone().setX(Math.abs(frames.p[torsoJoint(limbName('shoulder', 'right'))].x) + GIRDLE.r.x);
   return (x, y, z) => {
-    const t = Math.min(Math.max((DRAPE_TOP - y) / (DRAPE_TOP - hem), 0), 1);
-    const a = drape.top[0] + (drape.hem[0] - drape.top[0]) * t;
-    const b = drape.top[1] + (drape.hem[1] - drape.top[1]) * t;
+    const { waist } = drape;
+    const lower = waist && y < waist.height;
+    const from = lower ? waist.radii : drape.top;
+    const to = lower ? drape.hem : waist?.radii ?? drape.hem;
+    const start = lower ? waist.height : DRAPE_TOP;
+    const end = lower ? hem : waist?.height ?? hem;
+    const t = Math.min(Math.max((start - y) / (start - end), 0), 1);
+    const a = from[0] + (to[0] - from[0]) * t;
+    const b = from[1] + (to[1] - from[1]) * t;
     // 椭圆的距离近似（同人台的椭球）
     const cap = Math.max(y - DRAPE_TOP, 0) / DRAPE_CAP;
     const k0 = Math.hypot(x / a, z / b, cap);
@@ -429,10 +435,10 @@ function shellField(spec: TopSpec, body: BodyShape, frames: TorsoFrames): Field 
 }
 
 /** 前后左右每一片加进的布在高度 b 处多宽（米） */
-function spreadWidth({ spread, hem }: TopSpec, b: number): number {
+function spreadWidth({ spread, hem, drape }: TopSpec, b: number): number {
   if (!spread) return 0;
   const chest = spread.chest * ramp(-b, -SPREAD_TOP, -SPREAD_CHEST);
-  const t = ramp(-b, -SPREAD_CHEST, -hem);
+  const t = ramp(-b, -(drape.waist?.height ?? SPREAD_CHEST), -hem);
   return chest + t * spread.hem;
 }
 

@@ -3,6 +3,7 @@ import type { CutOutline, CutSheet, Quilting } from './cut';
 
 /** 贴图的宽（像素）：2 米宽的裁片图每毫米 2 个像素，明线的针脚看得清 */
 const WIDTH = 4096;
+const MAX_HEIGHT = 8192;
 /** 缝线凹痕：由宽到窄叠几道，中间最深。宽（米，缝线两侧合计）与不透明度 */
 const GROOVE: readonly [number, number][] = [
   [0.005, 0.1],
@@ -34,9 +35,10 @@ export class SeamTexture extends CanvasTexture {
 
   draw({ size: [width, height], outlines, quilting }: CutSheet): void {
     const canvas = this.image as HTMLCanvasElement;
-    const scale = WIDTH / width;
-    canvas.width = WIDTH;
-    canvas.height = Math.ceil(height * scale);
+    // Tall dress patterns can exceed the GPU texture limit at full width.
+    const scale = Math.min(WIDTH / width, MAX_HEIGHT / height);
+    canvas.width = Math.min(WIDTH, Math.ceil(width * scale));
+    canvas.height = Math.min(MAX_HEIGHT, Math.ceil(height * scale));
     const context = canvas.getContext('2d')!;
     context.fillStyle = '#fff';
     context.fillRect(0, 0, canvas.width, canvas.height);
@@ -45,7 +47,7 @@ export class SeamTexture extends CanvasTexture {
     context.strokeStyle = '#000';
     for (const outline of outlines) drawPiece(context, outline, quilting);
     // UV 以米为单位（裁片图的坐标），换算到贴图的 0–1
-    this.repeat.set(1 / width, scale / canvas.height);
+    this.repeat.set(scale / canvas.width, scale / canvas.height);
     // 大小变了，显存里的贴图要重新分配
     this.dispose();
     this.needsUpdate = true;

@@ -80,7 +80,7 @@ export const ja: Messages = {
   },
   garment: {
     title: '衣服',
-    kinds: { shirt: 'シャツ', coat: 'コート', down: 'ダウン', pleated: 'プリーツスカート', skirt: 'ロングスカート', trousers: 'スラックス' },
+    kinds: { aline: 'Aライン', midi: 'ベルトミディ', maxi: 'マキシ丈', shirt: 'シャツ', coat: 'コート', down: 'ダウン', pleated: 'プリーツスカート', skirt: 'ロングスカート', trousers: 'スラックス' },
     figure: 'タイプ',
     figures: { male: 'メンズ', female: 'レディース' },
     fit: 'シルエット',
@@ -131,7 +131,7 @@ export const ja: Messages = {
       lower: '膝をドラッグすると太ももが、足首をドラッグするとすねが動きます。つま先を動かすと足の角度を調整できます。足首を選び、赤い弧で膝を曲げ伸ばしし、緑の弧で左右に振ります。座った姿勢では椅子の高さは変わりません。',
     },
     presets: {
-      stand: '立つ', akimbo: '腰に手', hold: '物を持つ', reach: '前に伸ばす', raise: '手を上げる', twist: 'ひねる',
+      stride: '歩く', stepUp: '膝上げ', sideStep: '横歩き', stand: '立つ', akimbo: '腰に手', hold: '物を持つ', reach: '前に伸ばす', raise: '手を上げる', twist: 'ひねる',
       upright: '立つ', sit: '横座り', kneesTogether: '膝を揃える', squat: 'しゃがむ', wSit: 'ぺたんこ座り', seiza: '正座',
     },
     parts: { trunk: '胴体', 'arm-right': '右腕', 'arm-left': '左腕', 'leg-right': '右脚', 'leg-left': '左脚' },

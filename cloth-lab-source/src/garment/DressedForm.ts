@@ -132,7 +132,7 @@ export class DressedForm {
     this.arms=null;
     this.trunk=[];
     this.display = {start:createFrames(figure),shown:createFrames(figure)};
-    this.lower = figure.grounded
+    this.lower = figure.half === 'lower'
       ? { legs: new PosedLegs(this.legs(), figure), body: null }
       : null;
     if (this.lower) {

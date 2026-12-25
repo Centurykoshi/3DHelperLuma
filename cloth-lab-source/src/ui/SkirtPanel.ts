@@ -1,7 +1,7 @@
 /**
  * Clothing-only adaptation of HandRef's UI panel.
  * Copyright 2026 moayuisuda. Apache-2.0; see LICENSE and NOTICE.
- * Modified: retain lower-body pose, all six garments, both upper forms, wind, shading, light and view;
+ * Modified: retain lower-body pose, all garments, both upper forms, wind, shading, light and view;
  * no camera tracking or hand controls are constructed.
  */
 import { MathUtils } from 'three';
@@ -9,25 +9,26 @@ import {BACKDROP_PRESETS, STUDIO_BACKGROUND, STUDIO_COLORS_DEFAULTS, type HexCol
 import {studioColorField} from './StudioColorField';
 import {fabricColor,setFabricPreference} from '../render/fabricColors';
 import { HALVES, UPPER_FIGURES, type Half } from '../torso/figures';
-import { KINDS, SHIRT_BUTTONS, SHIRT_FITS, SHIRT_SLEEVES, PLEATED_LENGTH, DEFAULT_PLEATED_LENGTH, SHARPNESS_RANGE, STIFFNESS_RANGE } from '../garment/garments';
+import { DRESS_KINDS, TOPS, BOTTOM_KINDS, SHIRT_BUTTONS, SHIRT_FITS, SHIRT_SLEEVES, PLEATED_LENGTH, DEFAULT_PLEATED_LENGTH, SHARPNESS_RANGE, STIFFNESS_RANGE } from '../garment/garments';
 import { tr, type Messages } from '../i18n';
-import { LIGHT_TYPES, studioLights, type Source, LIGHT_PRESETS, SKIRT_DISPLAY_DEFAULTS, RANGES, SHADING_MODES, shownHalf, setSubject, alterGarment, applyTorsoPreset, setTorsoAngles, Store, type AppState } from '../state';
+import { LIGHT_TYPES, studioLights, type Source, LIGHT_PRESETS, SKIRT_DISPLAY_DEFAULTS, RANGES, SHADING_MODES, shownHalf, clothingTab, selectClothingTab, type ClothingTab, alterGarment, applyTorsoPreset, setTorsoAngles, Store, type AppState } from '../state';
 import { TORSO_LOWER, TORSO_UPPER, jointDofs } from '../torso/joints';
-import { TORSO_PRESETS } from '../torso/presets';
+import { FULL_PRESETS, TORSO_PRESETS } from '../torso/presets';
 import { ARM_JOINTS, LEG_JOINTS, SIDES as TORSO_SIDES, limbName, baseName, torsoJoint } from '../torso/skeleton';
 import { button, chips, group, h, row, section, segmented, showWhen, slider, text, toggle, watch, type Binding, type Label } from './controls';
 import { WIND_FROM, WIND_SPEED } from '../garment/Wind';
 
+const TABS = [...HALVES, 'full'] as const;
 type S = Store<AppState>;
 const deg = (v: number) => `${v}°`;
 
 export function createSkirtPanel(store: S, redress: () => void, lightControls: HTMLElement): HTMLElement {
   return h('aside', { class: 'panel' },
     section(store,'garment',()=> 'Clothing', [
-      segmented(store, [{value:'lower' as const,label:'Bottoms'}, {value:'upper' as const,label:'Tops'}],
-        {get:s=>shownHalf(s)??'lower',set:(s,v)=>setSubject(s,v)}),
+      segmented(store, [{value:'lower' as const,label:'Bottoms'}, {value:'upper' as const,label:'Tops'}, {value:'full' as const,label:'Full body'}],
+        {get:clothingTab,set:selectClothingTab}),
     ]),
-    ...HALVES.map(half=>showWhen(store,torsoPoseSection(store,half),s=>s.subject===half)),
+    ...TABS.map(tab=>showWhen(store,torsoPoseSection(store,tab),s=>clothingTab(s)===tab)),
     garmentSection(store, redress), showWhen(store,windSection(store),s=>s.subject==='lower'),
     shadingSection(store), lightSection(store, lightControls), viewSection(store));
 }
@@ -43,12 +44,16 @@ function garmentSection(store: S, redress: () => void): HTMLElement {
     UPPER_FIGURES.map((value) => ({ value, label: tr((m) => m.garment.figures[value]) })),
     bind((g) => g.upperFigure, (g, v) => (g.upperFigure = v)),
   );
-  const kindOf = (half: Half) =>
-    segmented(
+  const kindOf = (tab: ClothingTab) => {
+    const half = tab === 'full' ? 'upper' : tab;
+    const kinds = tab === 'full' ? DRESS_KINDS : tab === 'upper' ? TOPS : BOTTOM_KINDS;
+    const picker = segmented(
       store,
-      KINDS[half].map((value) => ({ value, label: tr((m) => m.garment.kinds[value]) })),
+      kinds.map((value) => ({ value, label: tr((m) => m.garment.kinds[value]) })),
       bind((g) => g[half].kind, (g, v) => (g[half].kind = v)),
     );
+    return picker;
+  };
   const fit = segmented(
     store,
     SHIRT_FITS.map((value) => ({ value, label: tr((m) => m.garment.fits[value]) })),
@@ -102,7 +107,7 @@ function garmentSection(store: S, redress: () => void): HTMLElement {
   const fabricControls=group(row(store,'Fabric color',clothColor),resetColor,
     h('p',{class:'hint'},'Custom fabric color is shown in Default shading.'));
   return section(store, 'garment', tr((m) => m.garment.title), [
-    ...HALVES.map((half) => showWhen(store, kindOf(half), (s) => s.subject === half)),
+    ...TABS.map((tab) => showWhen(store, kindOf(tab), (s) => clothingTab(s) === tab)),
     showWhen(store, row(store, tr((m) => m.garment.figure), upperFigure), (s) => s.subject === 'upper'),
     showWhen(store, group(
       row(store, tr((m) => m.garment.fit), fit),
@@ -146,7 +151,8 @@ function windSection(store: S): HTMLElement {
   ]);
 }
 
-function torsoPoseSection(store: S, half: Half): HTMLElement {
+function torsoPoseSection(store: S, tab: ClothingTab): HTMLElement {
+  const half: Half = tab === 'full' ? 'upper' : tab;
   type PartKey = keyof Messages['garment']['parts'];
   // 上半身：躯干（胸）与两臂各一组；下半身：躯干（骨盆）与两腿各一组。按人自己的左右，肢体末端没有自由度
   const limbs = half === 'upper' ? ({ name: 'arm', joints: ARM_JOINTS } as const) : ({ name: 'leg', joints: LEG_JOINTS } as const);
@@ -157,6 +163,13 @@ function torsoPoseSection(store: S, half: Half): HTMLElement {
       joints: limbs.joints.map((j) => torsoJoint(limbName(j, side))).filter((joint) => jointDofs(joint).length > 0),
     })),
   ];
+  if (tab === 'full') {
+    parts[0].joints.push(torsoJoint('pelvis'));
+    for (const side of TORSO_SIDES) parts.push({
+      id: `leg-${side}`,
+      joints: LEG_JOINTS.map(j => torsoJoint(limbName(j, side))).filter(j => jointDofs(j).length > 0),
+    });
+  }
   type JointKey = keyof Messages['garment']['joints'];
   const groups = parts.map(({ id, joints }) => ({
     id,
@@ -174,11 +187,11 @@ function torsoPoseSection(store: S, half: Half): HTMLElement {
     })),
   }));
   const editing: Binding<AppState, number | null> = { get: (s) => s.garment[half].editing, set: (s, joint) => (s.garment[half].editing = joint) };
-  const editor = group(h('p', { class: 'hint' }, text(store, tr((m) => m.garment.fineTuneHint[half]))), ...jointEditor(store, editing, groups));
+  const editor = group(h('p', { class: 'hint' }, tab === 'full' ? 'Drag the dots to pose the arms, torso and legs. Use the arcs to bend or twist a joint.' : text(store, tr((m) => m.garment.fineTuneHint[half]))), ...jointEditor(store, editing, groups));
   return section(store, 'pose', tr((m) => m.garment.pose), [
     chips(
       store,
-      TORSO_PRESETS[half].map((p) => ({ value: p.id, label: tr((m) => m.garment.presets[p.id]) })),
+      (tab === 'full' ? FULL_PRESETS : TORSO_PRESETS[half]).map((p) => ({ value: p.id, label: tr((m) => m.garment.presets[p.id]) })),
       (s, id) => s.garment[half].presetId === id,
       (s, id) => applyTorsoPreset(s, half, id),
       3,
