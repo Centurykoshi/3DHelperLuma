@@ -1,4 +1,5 @@
 import {rotationControl} from './pivot.js?v=62'
+import {nativeJointsWidget} from './pose-joints-widget.js?v=3'
 import {anatomyPose,sculptSurface} from './anatomy-detail.js?v=1'
 import {studioReflection,lightRoom} from './reflection.js?v=54-cloth-actual'
 import {CLOTH_STUDIO as LEGACY_CLOTH_STUDIO,CLOTH_BACKDROP,studioRoomSettings,clothLightingFill,nativeLabToneMapping,direction as clothDirection,directionAngles,labInputAngles,wrapLabAzimuth} from './cloth-studio-light.js?v=2-actual'
@@ -2050,6 +2051,7 @@ function lightingPresetPicker(current){
  }
 }
 function ui(){
+ mainJoints.sync()
  rotation.close()
  panel.replaceChildren();dirty=true;syncDock()
  document.body.classList.toggle('lab-open',tab==='Perspective')
@@ -2847,9 +2849,83 @@ const rotation=rotationControl(scene,$('#rotation-slot'),()=>{dirty=true;r.shado
  inspector.scrollTop=0
 })
 const rotationButton=$('#rotate-model')
+const nativeJointsAllowed=()=>tab==='Pose'&&human()&&ready===subject&&!poseLocked()&&!detecting&&frame!=='Match'&&!angles.matched
+function mainWidgetRig(values){
+ const held=angles
+ try{
+  angles=values
+  const ps=positions()
+  ps.Pelvis=pelvic(point(0,.502,.002)).add(bodyOffset())
+  ps['Joints neck']=pelvic(torso(point(0,.825,0))).add(bodyOffset())
+  // The existing native leg also supplies the foot endpoint used by the other workspace.
+  for(const side of ['L','R']){
+   const b=bind(side)
+   ps[side+' toe']=pelvic(shiftTrunk(leg(b.ankle.clone().add(point(b.a*.014,-.026,.107)),b,side,1,1,1),.03)).add(bodyOffset())
+  }
+  return ps
+ }finally{angles=held}
+}
+function mainWidgetProject(v){
+ const p=v.clone().applyMatrix4(rotation.group.matrixWorld).project(cam)
+ return {x:(1+p.x)*canvas.clientWidth/2,y:(1-p.y)*canvas.clientHeight/2,z:p.z}
+}
+function mainWidgetBehind(p,rig,eye){
+ // Occlusion highlights only: near-body silhouette follows Main's own
+ // trunk reference dimensions, not the donor cloth collider or body mesh.
+ const to=eye.clone().sub(p),len=to.length()
+ if(!len)return false
+ to.multiplyScalar(1/len)
+ for(const [key,rx,ry,rz,offset] of [
+  ['Chest',subject==='Male'?.116:.108,.101,.094,.053],
+  ['Waist',subject==='Male'?.102:.088,.091,.076,.058],
+  ['Pelvis',.114,.086,.085,0]
+ ]){
+  const c=rig[key].clone();c.z-=offset
+  const d=p.clone().addScaledVector(to,.008).sub(c),x=d.x/rx,y=d.y/ry,z=d.z/rz,
+   a=to.x/rx,b=to.y/ry,f=to.z/rz,A=a*a+b*b+f*f,B=x*a+y*b+z*f,C=x*x+y*y+z*z-1
+  if(C<0)return true
+  const discriminant=B*B-A*C
+  if(discriminant>0){const t=(-B-Math.sqrt(discriminant))/A;if(t>=0&&t<len)return true}
+ }
+ return false
+}
+function syncMainWidgetAngles(){
+ for(const control of panel.querySelectorAll('[data-angle]')){
+  control.value=val(control.dataset.angle);if(control.nextElementSibling)control.nextElementSibling.value=Math.round(control.value)
+ }
+}
+const mainJoints=nativeJointsWidget(main,{
+ allowed:nativeJointsAllowed,visible:()=>handles&&!document.body.classList.contains('view-open'),
+ read:()=>angles,owner:()=>angles,rig:mainWidgetRig,
+ project:mainWidgetProject,eye:()=>cam.position.clone().applyMatrix4(rotation.group.inverse),behind:mainWidgetBehind,
+ dirty:()=>{dirty=true},busy:()=>!!drag,orbit:enabled=>{ctrl.enabled=enabled},
+ focusReturn:()=>toolButtons.find(b=>b.dataset.tool==='Pose')?.focus({preventScroll:true}),
+ select(j){
+  if(j&&joint!==j){const top=inspector.scrollTop;joint=j;ui();inspector.scrollTop=top}
+  dirty=true
+ },
+ apply(next,owner){
+  if(owner!==angles||!nativeJointsAllowed())return
+  for(const [k,v] of Object.entries(next))angles[k]=v
+  syncMainWidgetAngles();queuePose()
+ },
+ finish(before,commit,owner){
+  if(owner!==angles)return
+  const keys=new Set([...Object.keys(before),...Object.keys(angles)])
+  const changed=[...keys].some(k=>(before[k]??0)!==(angles[k]??0))
+  if(changed&&commit&&nativeJointsAllowed())rememberNativePose(before)
+  else for(const k of keys){if(Object.hasOwn(before,k))angles[k]=before[k];else delete angles[k]}
+  if(changed){
+   syncMainWidgetAngles();clearTimeout(settle);settle=null;cancelAnimationFrame(queued);queued=0;pose()
+  }
+  syncResetActions()
+ }
+})
 function screen(v){let p=v.clone().applyMatrix4(rotation.group.matrixWorld).project(cam);return {x:(1+p.x)*canvas.clientWidth/2,y:(1-p.y)*canvas.clientHeight/2}}
 function markers(){
- const active=tab=='Pose'&&handles&&!poseEditBlocked(),ps=active?viewportPositions():{}
+ mainJoints.update()
+ const active=tab=='Pose'&&handles&&!poseEditBlocked(),widget=mainJoints.active()
+ const native=active?viewportPositions():{},ps=widget&&native.Head?{Head:native.Head}:native
  rotation.update(tab!=='Lights',floor)
  rotationButton.disabled=ready!==subject||!model||poseEditBlocked()
  if(active&&ps.Chest){
@@ -2867,14 +2943,15 @@ function markers(){
  if(!b){b=dots[k]=el(layer,'button');b.title=k;b.setAttribute('aria-label',k);b.dataset.j=k}
  let p=screen(v);b.style.left=p.x+'px';b.style.top=p.y+'px';b.className='pin'+(joint==k?' picked':'')
  }
- $('#hint').hidden=!active||!Object.keys(ps).length
+ $('#hint').hidden=!active||widget||!Object.keys(ps).length
  $('#hint').textContent=study&&subject==='Female'&&joint==='L elbow'
   ?'Left elbow · Bend slider or Rotate + drag sideways'
   :joint+' · '+(study?'Drag the joint handle':modeTool=='Move'?'Drag the body':'Drag to rotate')
 }
-function remember(){
+function remember(){rememberNativePose(angles)}
+function rememberNativePose(anglesToSave){
  if(poseEditBlocked())return
- const v=JSON.stringify(angles)
+ const v=JSON.stringify(anglesToSave)
  if(undo.at(-1)===v)return
  undo.push(v);if(undo.length>40)undo.shift()
  syncResetActions()
@@ -2892,6 +2969,7 @@ function mirroredAngles(source){
 function drawMirroredPose(){pose();overlay();ui()}
 function mirrorPose(){
  if(poseEditBlocked()||!figure()||ready!==subject)return
+ mainJoints.cancel()
  const button=$('#mirror-pose'),refocus=button&&document.activeElement===button
  const before=JSON.stringify(angles),next=mirroredAngles(angles)
  if(!Object.keys(next).some(k=>next[k]!==angles[k])&&!compareAmount)return
@@ -2903,6 +2981,7 @@ function mirrorPose(){
 }
 function undoPose(){
  if(poseEditBlocked())return
+ mainJoints.cancel()
  if(!undo.length){msg.textContent='No earlier pose';setTimeout(()=>msg.textContent='',1200);return}
  const previous=undo.pop()
  if(typeof previous==='string'){angles=JSON.parse(previous);refresh();return}
@@ -2917,6 +2996,7 @@ function undoPose(){
 }
 function refresh(){pose();ui();if(!study&&frame=='Match')view(angles.matched?'Match':'Full')}
 function switchTo(n){if(poseLocked()||n==subject)return;
+ mainJoints.clear()
  clearTimeout(settle);settle=null;cancelAnimationFrame(queued);queued=0
  if(drag){drag=null;ctrl.enabled=true}
  let keepMatch=angles.matched&&['Male','Female'].includes(n);compareAmount=0;overlay();if(frame=='Match'){resetMatchLens();lens='Standard'}task++;msg.textContent='';subject=n;joint=part()?names()[1]:'Chest';undo=[];frame=keepMatch?'Match':'Full';return load()}
@@ -2949,7 +3029,7 @@ function pick(e,x,y){
 }
 main.addEventListener('pointerdown',e=>{
  if(poseEditBlocked()){studyGesture.cancel();return}
- if(tab==="Perspective")return
+ if(tab==="Perspective"||mainJoints.owns(e.target))return
  if(study&&e.target===canvas){
   // The canvas stays with OrbitControls: a short single click names anatomy;
   // orbit, pinch and a press on a real rig handle are never anatomy taps.
@@ -3167,6 +3247,7 @@ try{saved=JSON.parse(localStorage.getItem(storeKey)||'[]')}catch{}
 function persist(){try{localStorage.setItem(storeKey,JSON.stringify(saved))}catch{alert('Storage blocked. This pose is available only for this session.')}}
 function apply(a,quickButton){
  if(poseEditBlocked())return
+ mainJoints.cancel()
  const scroll=quickButton?readPoseDrawerScroll(quickButton):null
  const structuresOpen=scroll&&$('#study-structures')?.open
  remember();angles={...a};refresh();if(!study)view(a.matched?'Match':'Full')
@@ -3228,8 +3309,8 @@ function poseUI(){
  if(figure())btn(editingSection,'Mirror pose',mirrorPose,false,'Swap the left and right sides of this pose without moving the camera').id='mirror-pose'
  if(figure()&&!/hand|elbow|shoulder/.test(joint)){el(box,'small',study?'Drag a joint handle to pose it. Tap the muscle to name it and drag the canvas to orbit.':'Tap the waist, chest or a limb to pose it. Drag empty space to orbit.');let line=row();btn(line,'Quick poses',()=>$('#quick').scrollIntoView({block:'start'}));btn(line,'Saved',()=>$('#book').scrollIntoView({block:'start'}))}
  let p=row()
- for(let t of ['Move','Rotate'])btn(p,t,()=>{modeTool=t;handles=true;ui()},modeTool==t&&handles)
- btn(p,handles?'Hide rig':'Show rig',()=>{handles=!handles;ui()})
+ for(let t of ['Move','Rotate'])btn(p,t,()=>{mainJoints.cancel();modeTool=t;handles=true;ui()},modeTool==t&&handles)
+ btn(p,handles?'Hide rig':'Show rig',()=>{mainJoints.cancel();handles=!handles;ui()})
  if(figure()&&/hand|elbow|shoulder/.test(joint)){armTools();let line=row();btn(line,"Quick poses",()=>$("#quick").scrollIntoView({block:"start"}));btn(line,"Saved",()=>$("#book").scrollIntoView({block:"start"}))}
  if(figure()&&(joint=='Waist'||joint=='Chest')){
   options(['Waist','Chest'],joint,n=>{joint=n;handles=true;modeTool='Move'})
@@ -3261,6 +3342,9 @@ function poseUI(){
  if(figure())for(let [n,a] of Object.entries(poses))btn(p,n,e=>apply(a,e.currentTarget)).dataset.quickPose=n
  else for(let [name,bend,spread] of (hand()?[['Open',0,0],['Fan',0,9],['Fist',75,0],['Point',72,0]]:[['Rest',0,0],['Spread',0,6],['Curl',38,0]]))btn(p,name,e=>{
  let a={};names().forEach((k,i)=>{let b=name=='Point'&&i==1?0:bend;a[k+' curl']=b;a[k+' tip']=b*.85;a[k+' spread']=(i-2)*spread*(hand()?1:-1)});apply(a,e.currentTarget)}).dataset.quickPose=name
+ if(nativeJointsAllowed()){
+  section('Joints');box.id='main-joints-section';box.append(mainJoints.panel())
+ }
  section('Saved on this device');box.id='book'
  let count=0;for(let item of saved)if(item.subject==subject||figure()&&['Male','Female'].includes(item.subject)){
  count++;let line=row();btn(line,item.n,()=>apply(item.a));btn(line,'Delete',()=>{if(confirm('Delete '+item.n+'?')){saved.splice(saved.indexOf(item),1);persist();ui()}}).style.flex='0'

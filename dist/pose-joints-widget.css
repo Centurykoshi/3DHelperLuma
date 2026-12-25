@@ -1,0 +1,144 @@
+/* Donor Cloth Lab Joints marks (HandRef, Apache-2.0). NOTICE/LICENSE in ./cloth-lab/credits/. */
+#main-donor-joints {--focus:#0068d6;z-index:2}
+#main-donor-joints[hidden],#main-donor-joints [hidden],#main-joint-editor[hidden],#main-joint-editor [hidden]{display:none!important}
+.pose-handles {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  /* 触屏上拖关节时浏览器不滚动、缩放页面，否则会打断拖动。要写在最外层的 svg 上：里面的圆点、圆弧不支持 touch-action */
+  touch-action: none;
+}
+
+.pose-bone {
+  stroke: var(--focus);
+  stroke-width: 2;
+  stroke-linecap: round;
+  opacity: 0.6;
+}
+
+.pose-dot {
+  fill: #fff;
+  stroke: var(--focus);
+  stroke-width: 2.5;
+}
+
+.pose-dot.active {
+  fill: var(--focus);
+  stroke: #fff;
+}
+
+/* 被躯干挡住：在身体后面 */
+.pose-bone.behind,
+.pose-dot.behind {
+  stroke-dasharray: 3 4;
+  opacity: 0.55;
+}
+
+/* 沿圆弧只转一个自由度。颜色按转轴（三维软件旋转环的惯例：X 红、Y 绿、Z 蓝） */
+.pose-arc {
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.pose-arc.axis-x {
+  color: #ff6166;
+}
+
+.pose-arc.axis-y {
+  color: #62c073;
+}
+
+.pose-arc.axis-z {
+  color: #52a8ff;
+}
+
+/* 整条活动范围 */
+.pose-arc .range {
+  stroke-width: 1.5;
+  opacity: 0.55;
+}
+
+.pose-arc .range.behind {
+  stroke-dasharray: 2 5;
+  opacity: 0.35;
+}
+
+/* 扭转的圆环：整圈，活动范围叠在上面 */
+.pose-arc .ring {
+  stroke-width: 1;
+  opacity: 0.25;
+}
+
+/* 拖着的点两侧可以拖的一截 */
+.pose-arc .grip {
+  stroke-width: 3.5;
+}
+
+.pose-arc .head {
+  fill: currentColor;
+  stroke: none;
+}
+
+/* 深色描边：压在浅色的衣服上也看得清 */
+.pose-arc text {
+  pointer-events: visiblePainted;
+  cursor: grab;
+  fill: currentColor;
+  font-size: 12px;
+  font-weight: 600;
+  dominant-baseline: central;
+  paint-order: stroke;
+  stroke: rgba(0, 0, 0, 0.75);
+  stroke-width: 3px;
+}
+
+.pose-arc .pose-grab {
+  fill: none;
+  stroke: transparent;
+  stroke-width: 24;
+  stroke-linecap: round;
+  pointer-events: visibleStroke;
+}
+
+.pose-grab {
+  fill: transparent;
+  pointer-events: auto;
+  cursor: grab;
+}
+
+.pose-grab:active {
+  cursor: grabbing;
+}
+
+#main-joint-editor{--accent:#fbfbfe;--accent-ink:#171c24;--border:#f4f8ff45;--surface:#070c152b;--surface-hover:#ffffff26;--text:#fbfcff;--text-2:#f7f8fc;--text-3:#f4f6fa;--main-joint-control:30px;color:var(--text);display:grid;gap:8px}
+#main-joint-editor .hint{font-size:12px;line-height:1.4;color:var(--text-3);margin:0}
+#main-joint-editor .segmented{display:flex;box-sizing:border-box;height:var(--main-joint-control);padding:3px;gap:2px;border-radius:8px;background:var(--surface);box-shadow:inset 0 0 0 1px #ffffff15}
+#panel #main-joint-editor .segmented button{flex:1;min-width:0;min-height:0;padding:0 4px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;border:0;border-radius:5px;background:transparent;color:var(--text-2);font-size:12px;font-weight:500}
+#panel #main-joint-editor .segmented:not(.tabs) button[aria-pressed=true]{color:#121923;background:linear-gradient(145deg,#ffffffee,#e7edf8d9);box-shadow:inset 0 1px 0 white,0 1px 3px #10172228}
+#main-joint-editor .segmented.tabs{height:36px;padding:0;gap:0;border:0;border-radius:0;background:none;box-shadow:inset 0 -1px 0 var(--border)}
+#panel #main-joint-editor .segmented.tabs button{border-radius:0;background:none}
+#panel #main-joint-editor .segmented.tabs button[aria-pressed=true]{box-shadow:inset 0 -2px 0 var(--accent);color:var(--text)}
+#panel #main-joint-editor .segmented button:focus-visible{outline:2px solid white;outline-offset:-2px}
+#main-joint-editor .joint-angle-rows{display:grid;grid-template-columns:max-content max-content minmax(0,1fr) max-content;gap:4px 0;min-width:0}
+#panel #main-joint-editor .slider{grid-column:1/-1;display:grid;grid-template-columns:subgrid;align-items:center;white-space:nowrap;gap:0;margin:0;padding:0;color:var(--text-2);font-size:12px}
+#main-joint-editor .slider .row-label{padding-right:12px}
+#main-joint-editor .slider-end{font-size:11px;color:var(--text-3);text-align:center}
+#main-joint-editor .row-label + .slider-end{padding-right:6px}
+#main-joint-editor .slider-track + .slider-end{padding-left:6px}
+#main-joint-editor .slider-track{grid-column:3;display:flex;position:relative;--thumb:14px;--thumb-shadow:0 0 0 1px #13192170,0 1px 2px #0004;--center:calc(var(--thumb) / 2 + (100% - var(--thumb)) * var(--fraction))}
+#main-joint-editor .slider-tip{visibility:hidden;position:absolute;pointer-events:none;z-index:1;left:var(--center);transform:translateX(-50%);bottom:calc(100% + 4px);padding:3px 7px;border-radius:9px;background:var(--accent);color:var(--accent-ink);font:12px/16px ui-monospace,monospace}
+#main-joint-editor input:active+.slider-tip{visibility:visible}
+#main-joint-editor input[type=range]{appearance:none;width:100%;height:20px;min-width:0;margin:0;border-radius:999px;background:transparent;cursor:pointer;--track:linear-gradient(to right,var(--accent) var(--center),var(--border) var(--center))}
+#main-joint-editor input[type=range]::-webkit-slider-runnable-track{height:3px;border-radius:999px;background:var(--track)}
+#main-joint-editor input[type=range]::-moz-range-track{height:3px;border-radius:999px;background:var(--track)}
+#main-joint-editor input[type=range]::-webkit-slider-thumb{appearance:none;width:var(--thumb);height:var(--thumb);margin-top:calc((3px - var(--thumb)) / 2);border-radius:50%;background:#fff;box-shadow:var(--thumb-shadow)}
+#main-joint-editor input[type=range]::-moz-range-thumb{width:var(--thumb);height:var(--thumb);border:0;border-radius:50%;background:#fff;box-shadow:var(--thumb-shadow)}
+#main-joint-editor .joint-axis-notice{font-size:11px;color:var(--text-3)}
+#main-donor-joints .pose-grab:focus-visible{outline:2px solid white;outline-offset:2px}
+@media(pointer:coarse){#main-joint-editor .slider-track{--thumb:22px}#main-joint-editor input[type=range]{height:28px}}
+@media(max-width:420px){#main-joint-editor .slider .row-label{padding-right:8px}}
+.view-open #main-donor-joints{display:none!important}
