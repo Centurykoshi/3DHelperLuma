@@ -62,7 +62,7 @@ export class SkirtApp {
   this.shading=new Shading();
   this.grid.position.y=scenePoint(FIGURES.lower,ORIGIN,new Vector3()).y+.00025;
   this.scene.add(this.grid);
-  this.poseHandles=new PoseHandles(store,()=>this.displayCamera,{toScene:scenePoint,toBody:bodyPoint},this.renderer.domElement);
+  this.poseHandles=new PoseHandles(store,()=>this.displayCamera,{toScene:scenePoint,toBody:bodyPoint},this.renderer.domElement,()=>this.garment.model.shownFull);
   this.active=this.outfit('lower');
   store.subscribe((s,prev)=>this.apply(s,prev));
   this.apply(store.get(),null);

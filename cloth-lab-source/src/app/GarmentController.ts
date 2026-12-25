@@ -192,9 +192,10 @@ export class GarmentController {
     this.angles = angles;
     torsoPoseFromAngles(angles, this.target);
     torsoForwardKinematics(this.target, this.goal, seat ?? true);
-    // Continue from the current drape between full-body poses. Restarting at
-    // Stand would snap the feet and discard the skirt's momentum.
-    if (replay && !isDress(kind)) this.replay();
+    // Continue from the current drape between full-body poses. For a side
+    // seat with a board, use the existing stand-in-front route: bringing the
+    // board up through a long dress is not a valid seating transition.
+    if (replay && (!isDress(kind) || this.goal.board)) this.replay();
   }
 
   /** 以已显示的求解帧为准，定格后不取 Worker 中还在计算的下一帧。 */

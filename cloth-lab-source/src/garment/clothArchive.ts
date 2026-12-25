@@ -1,4 +1,4 @@
-import type { AppState } from '../state';
+import { refitUpperFigure, type AppState } from '../state';
 import { presetSeat } from '../torso/presets';
 import type { ClothShape, DressOptions } from './clothProtocol';
 import type { GarmentKind } from './garments';
@@ -22,7 +22,7 @@ export function applyRecord(s: AppState, record: ClothRecord): void {
   const { options, angles, presetId, seat, wind } = record;
   if (subject === 'hands') return;
   if (subject === 'upper') {
-    g.upperFigure = options.upperFigure;
+    refitUpperFigure(g, options.upperFigure);
     if (options.kind === 'shirt') {
       g.fit = options.fit;
       g.sleeve = options.sleeve;
@@ -36,7 +36,7 @@ export function applyRecord(s: AppState, record: ClothRecord): void {
     g.wind = { ...wind };
   }
   g.tuning[options.kind] = { ...options.tuning };
-  Object.assign(g[subject], { angles: angles.slice(), presetId, seat: seat ? presetSeat(seat) : null });
+  Object.assign(g[subject], { angles: angles.slice(), presetId, seat: seat ? presetSeat(seat, g.upperFigure) : null });
   g.held = false;
   g.pulling = false;
 }

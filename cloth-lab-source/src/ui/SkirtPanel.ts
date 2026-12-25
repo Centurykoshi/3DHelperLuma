@@ -11,7 +11,7 @@ import {fabricColor,setFabricPreference} from '../render/fabricColors';
 import { HALVES, UPPER_FIGURES, type Half } from '../torso/figures';
 import { DRESS_KINDS, TOPS, BOTTOM_KINDS, SHIRT_BUTTONS, SHIRT_FITS, SHIRT_SLEEVES, PLEATED_LENGTH, DEFAULT_PLEATED_LENGTH, SHARPNESS_RANGE, STIFFNESS_RANGE } from '../garment/garments';
 import { tr, type Messages } from '../i18n';
-import { LIGHT_TYPES, studioLights, type Source, LIGHT_PRESETS, SKIRT_DISPLAY_DEFAULTS, RANGES, SHADING_MODES, shownHalf, clothingTab, selectClothingTab, type ClothingTab, alterGarment, applyTorsoPreset, setTorsoAngles, Store, type AppState } from '../state';
+import { LIGHT_TYPES, studioLights, type Source, LIGHT_PRESETS, SKIRT_DISPLAY_DEFAULTS, RANGES, SHADING_MODES, shownHalf, clothingTab, selectClothingTab, type ClothingTab, alterGarment, applyTorsoPreset, setTorsoAngles, setUpperFigure, Store, type AppState } from '../state';
 import { TORSO_LOWER, TORSO_UPPER, jointDofs } from '../torso/joints';
 import { FULL_PRESETS, TORSO_PRESETS } from '../torso/presets';
 import { ARM_JOINTS, LEG_JOINTS, SIDES as TORSO_SIDES, limbName, baseName, torsoJoint } from '../torso/skeleton';
@@ -42,7 +42,7 @@ function garmentSection(store: S, redress: () => void): HTMLElement {
   const upperFigure = segmented(
     store,
     UPPER_FIGURES.map((value) => ({ value, label: tr((m) => m.garment.figures[value]) })),
-    bind((g) => g.upperFigure, (g, v) => (g.upperFigure = v)),
+    { get: (s) => s.garment.upperFigure, set: setUpperFigure },
   );
   const kindOf = (tab: ClothingTab) => {
     const half = tab === 'full' ? 'upper' : tab;
@@ -165,7 +165,7 @@ function torsoPoseSection(store: S, tab: ClothingTab): HTMLElement {
     })),
   ];
   if (tab === 'full') {
-    parts[0].joints.push(torsoJoint('pelvis'));
+    parts[0].joints.unshift(torsoJoint('pelvis'));
     for (const side of TORSO_SIDES) parts.push({
       id: `leg-${side}`,
       joints: LEG_JOINTS.map(j => torsoJoint(limbName(j, side))).filter(j => jointDofs(j).length > 0),
@@ -178,9 +178,11 @@ function torsoPoseSection(store: S, tab: ClothingTab): HTMLElement {
     initial: joints[0],
     joints: joints.map((joint) => ({
       id: joint,
-      label: text(store, tr((m) => m.garment.joints[baseName(joint) as JointKey])),
+      label: text(store, tab === 'full' && baseName(joint) === 'pelvis' ? 'Hips / Pelvis' :
+        tab === 'full' && baseName(joint) === 'chest' ? 'Waist / Chest' : tr((m) => m.garment.joints[baseName(joint) as JointKey])),
       sliders: jointDofs(joint).map(({ key, index }) =>
-        angleSlider(store, tr((m) => m.garment.dofs[key]), TORSO_LOWER[index], TORSO_UPPER[index], {
+        angleSlider(store, tab === 'full' && baseName(joint) === 'pelvis' && key === 'flexion' ? () => 'Front / back tilt' :
+          tab === 'full' && baseName(joint) === 'pelvis' && key === 'lateral' ? () => 'Side tilt' : tr((m) => m.garment.dofs[key]), TORSO_LOWER[index], TORSO_UPPER[index], {
           get: (s) => s.garment[half].angles[index],
           set: (s, v) => setTorsoAngles(s, half, s.garment[half].angles.map((a, i) => (i === index ? v : a))),
         }),
@@ -188,11 +190,11 @@ function torsoPoseSection(store: S, tab: ClothingTab): HTMLElement {
     })),
   }));
   const editing: Binding<AppState, number | null> = { get: (s) => s.garment[half].editing, set: (s, joint) => (s.garment[half].editing = joint) };
-  const editor = group(h('p', { class: 'hint' }, tab === 'full' ? 'Drag the dots to pose the arms, torso and legs. Use the arcs to bend or twist a joint.' : text(store, tr((m) => m.garment.fineTuneHint[half]))), ...jointEditor(store, editing, groups));
+  const editor = group(h('p', { class: 'hint' }, tab === 'full' ? 'Click a joint point to show its controls. Drag to move it with the native rig; arcs rotate the active joint. Pelvis tilts without translating the grounded body. Waist and Chest share the same torso articulation. While the model settles, tap to select; start a drag when the points align.' : text(store, tr((m) => m.garment.fineTuneHint[half]))), ...jointEditor(store, editing, groups));
   return section(store, 'pose', tr((m) => m.garment.pose), [
     chips(
       store,
-      (tab === 'full' ? FULL_PRESETS : TORSO_PRESETS[half]).map((p) => ({ value: p.id, label: tr((m) => m.garment.presets[p.id]) })),
+      (tab === 'full' ? FULL_PRESETS : TORSO_PRESETS[half]).map((p) => ({ value: p.id, label: tr((m) => m.garment.presets[p.labelId ?? p.id]) })),
       (s, id) => s.garment[half].presetId === id,
       (s, id) => applyTorsoPreset(s, half, id),
       3,

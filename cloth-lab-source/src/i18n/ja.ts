@@ -132,8 +132,7 @@ export const ja: Messages = {
     },
     presets: {
       stride: '歩く', stepUp: '膝上げ', sideStep: '横歩き', stand: '立つ', akimbo: '腰に手', hold: '物を持つ', reach: '前に伸ばす', raise: '手を上げる', twist: 'ひねる',
-      upright: '立つ', sit: '横座り', kneesTogether: '膝を揃える', squat: 'しゃがむ', wSit: 'ぺたんこ座り', seiza: '正座',
-    },
+      upright: '立つ', sit: '横座り', kneesTogether: '膝を揃える', squat: 'しゃがむ', wSit: 'ぺたんこ座り', seiza: '正座', chairWide: '開脚座り', uprightKneel: '膝立ち' },
     parts: { trunk: '胴体', 'arm-right': '右腕', 'arm-left': '左腕', 'leg-right': '右脚', 'leg-left': '左脚' },
     joints: { pelvis: '骨盤', chest: '胸', shoulder: '肩', elbow: '肘', hip: '股関節', knee: '膝', ankle: '足首' },
     dofs: { flexion: '曲げ', lateral: '横曲げ', swing: '横振り', twist: 'ひねり', forward: '前に上げる', sideways: '横に上げる', rotation: '内旋', pronation: '回内', dorsiflexion: 'つま先上げ' },

@@ -173,7 +173,7 @@ export const LIGHT_PRESETS: readonly { id: string; light: Pick<Source, 'azimuth'
   { id: 'back', light: { azimuth: 160, elevation: 25 } },
 ];
 
-const presetPose = (id: string) => ({ angles: torsoAnglesById(id), presetId: id, seat: presetSeat(id) });
+const presetPose = (id: string, figure?: UpperFigure) => ({ angles: torsoAnglesById(id), presetId: id, seat: presetSeat(id, figure) });
 
 export function createInitialState(locale: Locale): AppState {
   return {
@@ -307,8 +307,11 @@ const FIRST_EDITED: Record<Half, number> = { upper: torsoJoint(limbName('elbow',
 export function setFineTuning(s: AppState, on: boolean): void {
   s.garment.fineTuning = on;
   if (on) s.garment.pulling = false;
-  s.garment.inactiveUpper.editing = on ? FIRST_EDITED.upper : null;
-  for (const half of HALVES) s.garment[half].editing = on ? FIRST_EDITED[half] : null;
+  // In Full Body the new direct pelvis control is the discoverable first
+  // selection. Preserve the original default elbow/knee on Tops/Bottoms.
+  const firstUpper = (kind: GarmentKind) => isDress(kind) ? torsoJoint('pelvis') : FIRST_EDITED.upper;
+  s.garment.inactiveUpper.editing = on ? firstUpper(s.garment.inactiveUpper.kind) : null;
+  for (const half of HALVES) s.garment[half].editing = on ? half === 'upper' ? firstUpper(s.garment.upper.kind) : FIRST_EDITED.lower : null;
 }
 
 /** 改动衣服、姿势或风：褶子都要重新算，不再定格 */
@@ -327,7 +330,19 @@ export function resetClothPose(s:AppState):void{
 }
 
 export function applyTorsoPreset(s: AppState, half: Half, id: string): void {
-  alterGarment(s, (garment) => Object.assign(garment[half], presetPose(id)));
+  alterGarment(s, (garment) => Object.assign(garment[half], presetPose(id, garment.upperFigure)));
+}
+
+/** Refit dress seat height when switching body, including the inactive dress.
+ * Archive restores reuse this mutation without clearing their separate status. */
+export function refitUpperFigure(g: AppState['garment'], figure: UpperFigure): void {
+  g.upperFigure = figure;
+  for (const entry of [g.upper, g.inactiveUpper]) {
+    if (isDress(entry.kind) && entry.seat) entry.seat = presetSeat(entry.seat.id, figure);
+  }
+}
+export function setUpperFigure(s: AppState, figure: UpperFigure): void {
+  alterGarment(s, (g) => refitUpperFigure(g, figure));
 }
 
 /** 微调人台的姿势：写入改过的关节角度（弧度）。手臂碰到身体、两腿碰到一起就停在那里 */

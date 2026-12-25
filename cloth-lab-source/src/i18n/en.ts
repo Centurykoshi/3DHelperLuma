@@ -127,7 +127,7 @@ export const en: Messages = {
       upper: 'Drag a dot to pose, along an arc to turn one way, or along a ring to twist; they end where the joint does. The wrist moves the forearm, the elbow moves the upper arm. Dashed means behind the body',
       lower: 'Drag the knee to move the thigh, the ankle to move the shin, or the toes to tilt the foot. Select the ankle and drag the red arc to bend the knee or the green arc to swing the leg sideways. The seat stays at the same height.',
     },
-    presets: { stride: 'Stride', stepUp: 'Knee lift', sideStep: 'Side step', stand: 'Stand', akimbo: 'Hands on hips', hold: 'Holding', reach: 'Reach', raise: 'Arm up', twist: 'Twist', upright: 'Stand', sit: 'Side sit', kneesTogether: 'Knees together', squat: 'Squat', wSit: 'W-sit', seiza: 'Seiza' },
+    presets: { stride: 'Stride', stepUp: 'Knee lift', sideStep: 'Side step', stand: 'Stand', akimbo: 'Hands on hips', hold: 'Holding', reach: 'Reach', raise: 'Arm up', twist: 'Twist', upright: 'Stand', sit: 'Side sit', kneesTogether: 'Knees together', squat: 'Squat', wSit: 'W-sit', seiza: 'Seiza', chairWide: 'Open-knee sit', uprightKneel: 'Upright kneel' },
     parts: { trunk: 'Torso', 'arm-right': 'R arm', 'arm-left': 'L arm', 'leg-right': 'R leg', 'leg-left': 'L leg' },
     joints: { pelvis: 'Pelvis', chest: 'Chest', shoulder: 'Shoulder', elbow: 'Elbow', hip: 'Hip', knee: 'Knee', ankle: 'Ankle' },
     dofs: { flexion: 'Bend', lateral: 'Side bend', swing: 'Swing', twist: 'Twist', forward: 'Raise front', sideways: 'Raise side', rotation: 'Inward turn', pronation: 'Pronation', dorsiflexion: 'Toes up' },

@@ -36,6 +36,17 @@ export const HANDLES: Readonly<Record<Half, readonly Handle[]>> = {
   }),
 };
 
+// Full Body exposes the existing pelvis swing through its real child (waist/chest
+// pivot). A root-position dot cannot drive a root rotation. Do not add a new
+// skeleton joint/axis or change the original Tops/Bottoms handle lists.
+export const FULL_PELVIS_HANDLE: Handle = {
+  joint: PELVIS, end: torsoJoint('chest'), dofs: dofsOf(PELVIS, false),
+};
+
+export type HandleScope = Half | 'full';
+export const visibleHandleScope = (scope: HandleScope, half: Half | null, full: boolean): boolean =>
+  half !== null && (scope === 'full' ? full : scope === half || full);
+
 function limbHandles(side: HandSide, ...names: [LimbJoint, LimbJoint, LimbJoint]): Handle[] {
   const [root, bend, end] = names.map((joint) => torsoJoint(limbName(joint, side)));
   return [

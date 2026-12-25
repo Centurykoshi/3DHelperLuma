@@ -15,6 +15,7 @@
     "test:pull": "vite build --ssr tests/pull-gesture.ts --outDir .test-output && node .test-output/pull-gesture.js",
     "test:fabric": "vite build --ssr tests/fabric-color.ts --outDir .test-output && node .test-output/fabric-color.js",
     "test:dresses": "vite build --ssr tests/dresses.ts --outDir .test-output && node .test-output/dresses.js",
+    "test:seated": "vite build --ssr tests/full-seated.ts --outDir .test-seated && node .test-seated/full-seated.js",
     "test:modern": "vite build --ssr tests/modern.ts --outDir .test-output && node .test-output/modern.js"
   },
   "dependencies": {

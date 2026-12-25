@@ -7,9 +7,10 @@ import { HALVES, perFigure, type Figure, type Half } from '../torso/figures';
 import { TORSO_DOFS, TORSO_LOWER, TORSO_UPPER, type TorsoAngles } from '../torso/joints';
 import { ARC_STEP, apart, distanceTo, dofArc, handleAxes, draggedPoint, pointAlong, ringThrough, slideAlong, type Carried, type ScreenPoint } from '../torso/arcs';
 import { follow } from '../torso/orbit';
-import { HANDLES, reach, torsoFrames, type Handle } from '../torso/reach';
-import { TORSO_PARENT, torsoJoint } from '../torso/skeleton';
+import { FULL_PELVIS_HANDLE, HANDLES, reach, torsoFrames, type Handle } from '../torso/reach';
+import { TORSO_PARENT, torsoJoint, type TorsoFrames } from '../torso/skeleton';
 import { watch } from './controls';
+import { FULL_BODY_POINTS, activeFullBodyPoint, fullBodyAction, fullBodyBoneParent, fullBodyPointPosition, nearestFullBodyPoint, type FullBodyPoint } from '../torso/fullBodyPoints';
 import { pointerRay } from './pointerRay';
 
 /** 人体空间与场景之间的换算 */
@@ -21,6 +22,15 @@ export interface BodySpace {
 interface Drag {
   pointerId: number;
   handle: Handle;
+  activeJoint: number;
+  half: Half;
+  full: boolean;
+  figure: Figure;
+  angleRef: TorsoAngles;
+  allowMove: boolean;
+  marker: FullBodyPoint | null;
+  startPointer: ScreenPoint;
+  started: boolean;
   /** 沿圆弧、圆环拖动时所转的自由度与拖着的点；直接拖圆点为 null */
   along: { dof: number; point: Carried } | null;
   /** 指针 → 关节角度。按下时姿势不变：按住边缘拖动，点不会跳到指针下 */
@@ -61,12 +71,26 @@ const SIGHT_STEP = 0.008;
 export class PoseHandles {
   private get camera(): Camera { return typeof this.sourceCamera === 'function' ? this.sourceCamera() : this.sourceCamera; }
   readonly element = svg('svg', { class: 'pose-handles' });
-  private readonly dots = HALVES.flatMap((half) => HANDLES[half].map((handle) => {
-    const bone = svg('line', { class: 'pose-bone' });
-    const grab = svg('circle', { class: 'pose-grab', r: GRAB });
-    const dot = svg('circle', { class: 'pose-dot', r: DOT });
-    return { half, handle, bone, grab, dot };
-  }));
+  // The original cropped modes retain their exact original distal handles.
+  // Full Body now renders one distinct marker for each actual physical anchor.
+  private readonly dots = [
+    ...HALVES.flatMap(half => HANDLES[half].map(handle => ({half:half as Half|'full',handle,marker:null as FullBodyPoint|null}))),
+    ...FULL_BODY_POINTS.map(marker => ({half:'full' as const,handle:marker.drag,marker})),
+  ].map(({half,handle,marker}) => {
+    const bone=svg('line',{class:'pose-bone'});
+    const grab=svg('circle',{class:'pose-grab',r:marker?18:GRAB});
+    const dot=svg('circle',{class:'pose-dot',r:marker?6:DOT});
+    if(marker){
+      const title=svg('title',{});title.textContent=marker.label+' — '+marker.hint;
+      grab.append(title);grab.setAttribute('aria-label',marker.label+'. '+marker.hint);
+      grab.setAttribute('role','button');grab.dataset.posePoint=marker.id;
+      grab.dataset.poseSelect=String(marker.select.joint);grab.dataset.poseDrag=String(marker.drag.joint);
+      dot.dataset.posePointVisual=marker.id;
+    }
+    return {half,handle,marker,bone,grab,dot,depth:0};
+  });
+  private pickedPoint:string|null=null;
+  private activeChannel:Half|'full'|null=null;
   private readonly arcs = Array.from({ length: Math.max(...this.dots.map((d) => handleAxes(d.handle).length)) }, () => {
     const group = svg('g', {});
     const ring = svg('path', { class: 'ring' });
@@ -88,11 +112,22 @@ export class PoseHandles {
     private readonly sourceCamera: Camera | (() => Camera),
     private readonly space: BodySpace,
     canvas: HTMLElement,
+    private readonly displayedFull?:()=>TorsoFrames|null,
   ) {
     const { dots, arcs } = this;
     // 圆点的命中层在弧线上方，弧经过脚尖或另一只脚时仍能选中圆点。
     this.element.append(...dots.map((d) => d.bone), ...arcs.map((a) => a.group), ...dots.map((d) => d.grab), ...dots.map((d) => d.dot));
-    for (const { grab } of dots) grab.addEventListener('pointerdown', (e) => this.begin(this.nearestDot(e), null, e));
+    for (const { grab,marker } of dots) {
+      grab.addEventListener('pointerdown', e=>{
+        const point=this.nearestDot(e);
+        this.begin(point.handle,null,e,point.marker);
+      });
+      if(marker)grab.addEventListener('keydown',e=>{
+        if(!this.visible||clothingTab(this.store.get())!=='full'||this.drag||!['Enter',' '].includes(e.key))return;
+        e.preventDefault();this.pickedPoint=marker.id;
+        this.store.update(s=>s.garment.upper.editing=marker.select.joint);
+      });
+    }
     for (const [k, { grab, label }] of arcs.entries()) {
       grab.addEventListener('pointerdown', (e) => {
         if (this.selected) this.begin(this.selected, this.nearestArc(e), e);
@@ -112,13 +147,25 @@ export class PoseHandles {
     }
     window.addEventListener('blur', () => this.release());
     this.deselectOnClick(canvas);
-    watch(store, (s) => {
-      if (this.drag && (!this.visible || this.dressed.editing !== this.drag.handle.joint)) this.release();
-      this.element.toggleAttribute('hidden', !this.visible);
-      const half = shownHalf(s);
-      for (const { half: of, handle, bone, grab, dot } of dots) {
-        for (const el of [bone, grab, dot]) el.toggleAttribute('hidden', of !== half && clothingTab(s) !== 'full');
-        dot.classList.toggle('active', half !== null && handle.joint === s.garment[half].editing);
+    watch(store, s=>{
+      const half=shownHalf(s),full=half!==null&&clothingTab(s)==='full',channel=full?'full':half;
+      if(channel!==this.activeChannel){this.activeChannel=channel;this.pickedPoint=null;}
+      if(this.drag&&(!this.visible||half!==this.drag.half||full!==this.drag.full||
+        s.garment[this.drag.half].editing!==this.drag.activeJoint||
+        (this.drag.full&&(poseFigure(s,this.drag.half)!==this.drag.figure||
+         s.garment[this.drag.half].angles!==this.drag.angleRef))))this.release();
+      this.element.toggleAttribute('hidden',!this.visible);
+      const editing=half===null?null:s.garment[half].editing;
+      const currentPoint=full?(this.drag?.started&&this.drag.marker?this.drag.marker.id:activeFullBodyPoint(editing,this.pickedPoint)):null;
+      for(const {half:of,handle,marker,bone,grab,dot} of dots){
+        const shown=channel===of;
+        grab.toggleAttribute('hidden',!shown);dot.toggleAttribute('hidden',!shown);
+        bone.toggleAttribute('hidden',!shown||!!marker&&fullBodyBoneParent(marker)<0);
+        dot.classList.toggle('active',shown&&(marker?marker.id===currentPoint:handle.joint===editing));
+        if(marker){
+          grab.setAttribute('tabindex',shown&&this.visible?'0':'-1');
+          grab.setAttribute('aria-pressed',String(shown&&marker.id===currentPoint));
+        }
       }
     });
   }
@@ -144,25 +191,58 @@ export class PoseHandles {
   /** 选中的关节所对应的圆点；没有选中时为 undefined */
   private get selected(): Handle | undefined {
     const { editing } = this.dressed;
-    return (clothingTab(this.store.get()) === 'full' ? [...HANDLES.upper, ...HANDLES.lower] : HANDLES[this.half]).find((h) => h.joint === editing);
+    return clothingTab(this.store.get()) === 'full' ? fullBodyAction(editing) : HANDLES[this.half].find(h=>h.joint===editing);
+  }
+
+  /** Only new Full Body gestures are gated during actual displayed-frame lag.
+   * Existing captures keep behaving responsively as their own native updates
+   * settle. Taps may still select a physical anchor while the model settles. */
+  private alignedFull(target:TorsoFrames,displayed:TorsoFrames|null):boolean {
+    return !!displayed&&displayed.figure===target.figure&&
+      !displayed.p.some((p,i)=>p.distanceToSquared(target.p[i])>.015**2)&&
+      !displayed.q.some((q,i)=>q.angleTo(target.q[i])>.075);
   }
 
   /** 每帧调用：圆点与圆弧跟随镜头与姿势 */
   update(): void {
     if (!this.visible) return;
-    const frames = torsoFrames(this.figure, this.dressed.angles, this.dressed.seat);
-    const { p } = frames;
-    this.bodyOf(this.figure).setPose(frames);
-    const eye = this.space.toBody(this.figure, this.camera.position, new Vector3());
-    for (const { half, handle, bone, grab, dot } of this.dots) {
-      if (half !== this.half && clothingTab(this.store.get()) !== 'full') continue;
-      const from = this.project(p[TORSO_PARENT[handle.end]]), to = this.project(p[handle.end]);
-      write(bone, { x1: from.x, y1: from.y, x2: to.x, y2: to.y });
-      for (const circle of [grab, dot]) write(circle, { cx: to.x, cy: to.y });
-      const hidden = handle.end !== NECK && this.occluded(p[handle.end], eye);
-      for (const el of [bone, dot]) el.classList.toggle('behind', hidden);
+    const full=clothingTab(this.store.get())==='full';
+    const target=torsoFrames(this.figure,this.dressed.angles,this.dressed.seat);
+    const displayed=full&&this.displayedFull ? this.displayedFull() : null;
+    // Full Body dots follow the exact currently drawn solved mannequin, not a
+    // future target that can lead the cloth while a pose is settling.
+    if(full&&this.displayedFull&&(!displayed||displayed.figure!==this.figure)){
+      if(this.drag?.full)this.release();
+      this.element.toggleAttribute('hidden',true);return;
     }
-    this.placeArcs(eye);
+    this.element.toggleAttribute('hidden',false);
+    const frames=displayed??target,p=frames.p;
+    this.bodyOf(this.figure).setPose(frames);
+    const eye=this.space.toBody(this.figure,this.camera.position,new Vector3());
+    for(const d of this.dots){
+      const {half,handle,marker,bone,grab,dot}=d;
+      if(half!==(full?'full':this.half))continue;
+      const actual=marker?fullBodyPointPosition(marker,frames,new Vector3()):p[handle.end];
+      const to=this.project(actual);
+      const parent=marker?fullBodyBoneParent(marker):TORSO_PARENT[handle.end];
+      if(parent>=0){const from=this.project(p[parent]);write(bone,{x1:from.x,y1:from.y,x2:to.x,y2:to.y});}
+      for(const circle of [grab,dot])write(circle,{cx:to.x,cy:to.y});
+      d.depth=this.space.toScene(this.figure,actual,new Vector3()).project(this.camera).z;
+      const hidden=(marker?marker.anchor:handle.end)!==NECK&&this.occluded(actual,eye);
+      for(const el of [bone,dot])el.classList.toggle('behind',hidden);
+    }
+    // Native angle arcs are generated from the requested pose. Do not overlay
+    // detached target arcs on a visibly different solver frame. Keep active
+    // arc drag itself intact, no body/cloth state or timing changed.
+    const waiting=full&&!!this.displayedFull&&!this.alignedFull(target,displayed);
+    this.element.dataset.poseWaiting=String(waiting);
+    if(full)for(const {marker,grab} of this.dots)if(marker){
+      const title=grab.querySelector<SVGTitleElement>('title');
+      const label=marker.label+' — '+marker.hint+(waiting?' Pose settling: tap selects; start dragging once aligned.':'');
+      if(title&&title.textContent!==label)title.textContent=label;
+    }
+    if(waiting&&!this.drag?.along){for(const a of this.arcs){a.group.toggleAttribute('hidden',true);a.reachable.length=0;}}
+    else this.placeArcs(eye);
   }
 
   /** 选中的圆点上的圆弧；拖动时只留下正在拖的那一条，并标出角度 */
@@ -207,7 +287,9 @@ export class PoseHandles {
       write(grab, { d: pathOf(line) });
       write(heads, { d: open.map(headOf).join('') });
       write(label, { x: tip.x + along.x * LABEL_GAP, y: tip.y + along.y * LABEL_GAP, 'text-anchor': Math.abs(along.x) < 0.5 ? 'middle' : along.x > 0 ? 'start' : 'end' });
-      const name = tr((m) => m.garment.dofs[dofs[k].joint === selected!.joint ? key : 'swing'])(state);
+      const name = selected === FULL_PELVIS_HANDLE && key === 'flexion' ? 'Front / back tilt' :
+        selected === FULL_PELVIS_HANDLE && key === 'lateral' ? 'Side tilt' :
+        tr((m) => m.garment.dofs[dofs[k].joint === selected!.joint ? key : 'swing'])(state);
       label.textContent = drag ? `${name} ${Math.round(MathUtils.radToDeg(value))}°` : name;
     });
   }
@@ -243,30 +325,49 @@ export class PoseHandles {
 
   private release(): void {
     if (!this.drag) return;
-    const { pointerId } = this.drag;
-    this.drag = null;
-    if (this.element.hasPointerCapture(pointerId)) this.element.releasePointerCapture(pointerId);
-  }
-
-  private begin(handle: Handle, dof: number | null, e: PointerEvent): void {
-    if (this.drag || !e.isPrimary || e.button !== 0) return;
-    e.preventDefault();
-    this.element.setPointerCapture(e.pointerId);
-    const { pointerId } = e;
-    const start = [...this.dressed.angles];
-    if (dof === null) this.drag = { pointerId, handle, along: null, pose: this.dragDot(handle, start, e) };
-    else {
-      const point = draggedPoint(this.figure, handle, start, dof, this.space.toBody(this.figure, this.camera.position, new Vector3()), this.dressed.seat);
-      this.drag = { pointerId, handle, along: { dof, point }, pose: this.dragAlong(point, start, dof, e) };
+    const {pointerId,marker,started}=this.drag;
+    this.drag=null;
+    if(this.element.hasPointerCapture(pointerId))this.element.releasePointerCapture(pointerId);
+    // On release, show the actually edited articulation, not a stale distinct
+    // distal point. Taps that selected a waist/chest alias remain highlighted.
+    if(marker&&started&&clothingTab(this.store.get())==='full'){
+      const editing=this.dressed.editing;
+      if(marker.select.joint!==editing)this.pickedPoint=null;
+      const selected=activeFullBodyPoint(editing,this.pickedPoint);
+      for(const d of this.dots)if(d.marker){
+        const active=d.marker.id===selected;
+        d.dot.classList.toggle('active',active);d.grab.setAttribute('aria-pressed',String(active));
+      }
     }
-    this.store.update((s) => (s.garment[this.half].editing = handle.joint));
   }
 
-  /** 并腿时两脚的触摸范围常有重叠，按距圆心的距离选点。 */
-  private nearestDot(e: PointerEvent): Handle {
-    const { left, top } = this.element.getBoundingClientRect();
-    const distance = (c: SVGCircleElement) => Math.hypot(c.cx.baseVal.value + left - e.clientX, c.cy.baseVal.value + top - e.clientY);
-    return this.dots.filter((d) => d.half === this.half || clothingTab(this.store.get()) === 'full').reduce((a, b) => distance(a.dot) <= distance(b.dot) ? a : b).handle;
+  private begin(handle: Handle, dof: number | null, e: PointerEvent, marker: FullBodyPoint | null = null): void {
+    if (this.drag || !e.isPrimary || e.button !== 0) return;
+    const half=this.half,full=clothingTab(this.store.get())==='full',figure=this.figure,angleRef=this.dressed.angles;
+    const allowMove=!full||!this.displayedFull||this.alignedFull(torsoFrames(figure,angleRef,this.dressed.seat),this.displayedFull());
+    // No invisible stale arc can initiate a rotation during solver lag.
+    if(full&&!allowMove&&!marker)return;
+    e.preventDefault();this.element.setPointerCapture(e.pointerId);
+    const {pointerId}=e,start=[...angleRef],selectedJoint=marker?.select.joint??handle.joint;
+    if(marker)this.pickedPoint=marker.id;
+    const common={pointerId,handle,activeJoint:selectedJoint,half,full,figure,angleRef,allowMove,marker,startPointer:{x:e.clientX,y:e.clientY},started:!marker};
+    if(dof===null)this.drag={...common,along:null,pose:allowMove?this.dragDot(handle,start,e):()=>start};
+    else {
+      const point=draggedPoint(this.figure,handle,start,dof,this.space.toBody(this.figure,this.camera.position,new Vector3()),this.dressed.seat);
+      this.drag={...common,along:{dof,point},pose:this.dragAlong(point,start,dof,e)};
+    }
+    this.store.update(s=>s.garment[half].editing=selectedJoint);
+  }
+
+  /** One physical marker per anchor in Full Body; overlap resolved geometrically,
+   * not by duplicated distal/anchor DOM nodes. Cropped modes keep original pick. */
+  private nearestDot(e:PointerEvent){
+    const {left,top}=this.element.getBoundingClientRect(),full=clothingTab(this.store.get())==='full';
+    const active=this.dots.filter(d=>d.half===(full?'full':this.half));
+    const x=e.clientX-left,y=e.clientY-top;
+    if(full)return nearestFullBodyPoint(active.map(d=>({value:d,x:d.dot.cx.baseVal.value,y:d.dot.cy.baseVal.value,depth:d.depth,id:d.marker!.id})),x,y);
+    const distance=(d:typeof active[number])=>Math.hypot(d.dot.cx.baseVal.value-x,d.dot.cy.baseVal.value-y);
+    return active.reduce((a,b)=>distance(a)<=distance(b)?a:b);
   }
 
   /** 指针下的圆弧所转的自由度：两条弧在圆点附近挨得很近，可点按的范围重叠，取最近的 */
@@ -301,7 +402,7 @@ export class PoseHandles {
     const eye = this.space.toBody(this.figure, this.camera.position, new Vector3());
     return (e) => {
       const pointer = this.space.toBody(this.figure, this.pointerOn(plane, e).add(offset), new Vector3());
-      const target = follow(at, pivot, eye, pointer, HANDLES.upper.includes(handle));
+      const target = follow(at, pivot, eye, pointer, HANDLES.upper.includes(handle) || handle === FULL_PELVIS_HANDLE);
       return reach(this.figure, handle, start, this.dressed.angles, target, this.dressed.seat);
     };
   }
@@ -309,8 +410,23 @@ export class PoseHandles {
   private move(e: PointerEvent): void {
     if (!this.drag || this.drag.pointerId !== e.pointerId) return;
     if (!(e.buttons & 1)) return this.release();
-    const angles = this.drag.pose(e);
-    this.store.update((s) => setTorsoAngles(s, this.half, angles));
+    const drag=this.drag;
+    // A gesture begun against a visually lagged pose is selection-only for its
+    // entire capture. A fresh down gesture after alignment is required.
+    if(!drag.allowMove)return;
+    // A tap selects the physical anchor's actual native joint without moving
+    // anything. Dragging beyond click slop switches to the joint that really
+    // drives the original reachable child (e.g. elbow movement uses shoulder).
+    if(!drag.started){
+      if(apart(drag.startPointer,{x:e.clientX,y:e.clientY})<CLICK_SLOP)return;
+      drag.started=true;drag.activeJoint=drag.handle.joint;
+    }
+    const angles=drag.pose(e);
+    this.store.update(s=>{
+      if(drag.marker)s.garment[drag.half].editing=drag.activeJoint;
+      setTorsoAngles(s,drag.half,angles);
+      drag.angleRef=s.garment[drag.half].angles;
+    });
   }
 
   /** 指针所指的、平面上的点（场景空间）。平面正对镜头、在镜头前方，总有交点 */
