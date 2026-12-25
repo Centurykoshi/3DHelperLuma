@@ -1,7 +1,7 @@
 {
   "id": "./",
-  "name": "Luma Cloth Lab",
-  "short_name": "Cloth Lab",
+  "name": "Pose Cloth Lab",
+  "short_name": "Pose Cloth Lab",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

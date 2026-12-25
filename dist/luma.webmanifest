@@ -1,7 +1,7 @@
 {
   "id": "./",
-  "name": "Model Helper Luma",
-  "short_name": "Luma",
+  "name": "Pose Cloth Lab",
+  "short_name": "Pose Cloth Lab",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

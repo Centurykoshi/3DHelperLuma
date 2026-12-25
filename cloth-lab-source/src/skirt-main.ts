@@ -45,7 +45,7 @@ store.subscribe((s,prev)=>{
  if(JSON.stringify(s.fabricColors)!==JSON.stringify(prev.fabricColors))saveFabricPreferences(s.fabricColors);
 });
 const header=document.querySelector<HTMLElement>('.top-bar')!;
-const setLocale=(locale: typeof state.locale)=>{applyLocale(locale);document.title='Cloth Lab · HandRef garment study';};
+const setLocale=(locale: typeof state.locale)=>{applyLocale(locale);document.title='Pose Cloth Lab';};
 setLocale(state.locale);store.subscribe((s,prev)=>{if(prev.locale!==s.locale)setLocale(s.locale)});
 const viewport=document.querySelector<HTMLElement>('#viewport')!;
 const loading=document.querySelector<HTMLElement>('#loading')!;

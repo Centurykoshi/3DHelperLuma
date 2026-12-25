@@ -358,7 +358,9 @@ function shade(){
  if(textile.visible!==showCloth||lowerMaterial.visible!==showCloth){
   textile.visible=lowerMaterial.visible=showCloth;r.shadowMap.needsUpdate=true
  }
- $('#badge').textContent=subject==='Expression'?faceState.sex.toUpperCase()+'  /  '+faceState.style.toUpperCase():imported()?(library.get(subject)?.name||'Character')+' / '+(library.get(subject)?.clay?'CLAY':'ORIGINAL'):subject.toUpperCase()+'  /  '+(metal>0?(mode=='Clay'&&metal==100?(finishes.find(f=>f[1]==clay)?.[0].toUpperCase()||'METAL'):'METAL'):mode.toUpperCase());dirty=true
+ const badge=$('#badge'),label=subject==='Expression'?faceState.sex:imported()?(library.get(subject)?.name||'Character'):subject
+ if(badge.textContent!==label)badge.textContent=label
+ dirty=true
 }
 function resetMatchLens(){
  perspCam.up.set(0,1,0)
