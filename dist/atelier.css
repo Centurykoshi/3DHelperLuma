@@ -454,3 +454,21 @@ main #muscle-readout.muscle-readout{
 #panel .lighting-save-feedback:empty{display:none}
 #panel .lighting-save-feedback{white-space:normal;overflow-wrap:anywhere}
 @media(pointer:coarse){#panel .lighting-save-form input{font-size:16px;min-height:44px}#panel .lighting-save-form button{min-height:44px}}
+
+/* Bottom workspace dock: original controls and glass styling; the inspector is an overlay. */
+body.panel-open main{inset:0}
+@media(min-width:701px){
+ #tabs.dock,body.panel-open #tabs.dock{
+  top:auto;bottom:var(--bottom);left:50%;right:auto;transform:translateX(-50%);
+  width:max-content;max-width:calc(100vw - 2 * var(--edge));max-height:none;
+  flex-direction:row;align-items:center;overflow-x:auto;overflow-y:hidden;
+ }
+ #tabs.dock button{width:auto;min-width:clamp(62px,8vw,88px);padding-inline:10px;flex:0 0 auto}
+ #tabs.dock :is([data-tool=Lights],[data-tool=Perspective]){margin-top:0;margin-left:8px}
+ #tabs.dock :is([data-tool=Lights],[data-tool=Perspective])::before{top:15%;left:-7px;width:1px;height:70%}
+ #inspector{bottom:auto;max-height:calc(100dvh - var(--top) - var(--bottom) - 148px)}
+}
+@media(max-height:479px) and (orientation:landscape){
+ #inspector{bottom:calc(var(--bottom) + 56px);max-height:none}
+ #tabs.dock,body.panel-open #tabs.dock{left:50%;transform:translateX(-50%);max-width:calc(100vw - 2 * var(--edge))}
+}
