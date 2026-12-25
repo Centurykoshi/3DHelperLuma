@@ -5,7 +5,7 @@ import type { ArchiveStatus } from './garment/clothArchive';
 import type { ClothFailure } from './garment/clothProtocol';
 import { selectedDressFit, setDressFit, supportsDressFit, resolveFitValue, type FullBodyFitChoices, type FullBodyFit } from './garment/fullBodyFit';
 import { GARMENT_KINDS, isDress, defaultTuning, type FabricTuning, type GarmentKind, type KindOf, type ShirtFit, type ShirtSleeve } from './garment/garments';
-import { DEFAULT_WIND, type WindState } from './garment/Wind';
+import { CALM, DEFAULT_WIND, type WindState } from './garment/Wind';
 import type { HandStyle } from './hand/body';
 import type { JointAngles } from './hand/joints';
 import { anglesById } from './hand/presets';
@@ -131,7 +131,10 @@ export interface AppState {
     fineTuning: boolean;
     /** 允许直接拖拽布面，和关节微调互斥。 */
     pulling: boolean;
+    /** Legacy Bottoms setting (including its startup breeze). */
     wind: WindState;
+    /** Full Body does not inherit an active Bottoms gust. */
+    fullBodyWind: WindState;
     held: boolean;
   } & { [H in Half]: DressedHalf<KindOf[H]> };
 
@@ -182,6 +185,9 @@ export const LIGHT_PRESETS: readonly { id: string; light: Pick<Source, 'azimuth'
 
 const presetPose = (id: string, figure?: UpperFigure) => ({ angles: torsoAnglesById(id), presetId: id, seat: presetSeat(id, figure) });
 
+/** Same gentle front wind as the app’s Bottoms startup, scoped to Full Body. */
+const FULL_BODY_DEFAULT_WIND: Readonly<WindState> = { speed: 2.5, azimuth: 0 };
+
 export function createInitialState(locale: Locale): AppState {
   return {
     locale,
@@ -208,6 +214,7 @@ export function createInitialState(locale: Locale): AppState {
       fineTuning: false,
       pulling: false,
       wind: { ...DEFAULT_WIND },
+      fullBodyWind: { ...FULL_BODY_DEFAULT_WIND },
       held: false,
       upper: { kind: 'shirt', ...presetPose(FIRST_PRESET.upper), editing: null },
       lower: { kind: 'pleated', ...presetPose(FIRST_PRESET.lower), editing: null },
@@ -287,6 +294,24 @@ export const shownHalf = (s: Readonly<AppState>): Half | null => (s.subject === 
 export type ClothingTab = Half | 'full';
 export const clothingTab = (s: Readonly<AppState>): ClothingTab =>
   s.subject !== 'upper' ? 'lower' : isDress(s.garment.upper.kind) ? 'full' : 'upper';
+
+/** Wind uses the active clothing mode, not the underlying upper routing. */
+export function windClothingTab(s: Readonly<AppState>): 'lower' | 'full' | null {
+  if (s.subject === 'lower') return 'lower';
+  return s.subject === 'upper' && clothingTab(s) === 'full' ? 'full' : null;
+}
+
+export function activeClothWind(s: Readonly<AppState>): Readonly<WindState> {
+  const tab = windClothingTab(s);
+  return tab === 'lower' ? s.garment.wind : tab === 'full' ? s.garment.fullBodyWind : CALM;
+}
+
+export function setClothWind(s: AppState, patch: Partial<WindState>): void {
+  const tab = windClothingTab(s);
+  if (tab === null) return;
+  // The existing wind change releases Freeze, including when speed becomes zero.
+  alterGarment(s, g => Object.assign(tab === 'lower' ? g.wind : g.fullBodyWind, patch));
+}
 
 export const activeFullBodyFit = (s: Readonly<AppState>): FullBodyFit =>
   clothingTab(s) === 'full' ? selectedDressFit(s.garment.dressFits,s.garment.upper.kind,s.garment.upperFigure) : 70;

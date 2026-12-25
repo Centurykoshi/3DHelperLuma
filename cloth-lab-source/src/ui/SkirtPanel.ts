@@ -13,7 +13,7 @@ import { VISIBLE_DRESS_KINDS, isLegacyIvory } from '../garment/garmentVisibility
 import { TOPS, BOTTOM_KINDS, SHIRT_BUTTONS, SHIRT_FITS, SHIRT_SLEEVES, PLEATED_LENGTH, DEFAULT_PLEATED_LENGTH, SHARPNESS_RANGE, STIFFNESS_RANGE } from '../garment/garments';
 import { tr, type Messages } from '../i18n';
 import { createFullBodyFitControl } from './FullBodyFitControl';
-import { LIGHT_TYPES, resetStudioLighting, type Source, LIGHT_PRESETS, SKIRT_DISPLAY_DEFAULTS, RANGES, SHADING_MODES, shownHalf, clothingTab, selectClothingTab, type ClothingTab, alterGarment, applyTorsoPreset, setTorsoAngles, setUpperFigure, Store, type AppState } from '../state';
+import { LIGHT_TYPES, resetStudioLighting, type Source, LIGHT_PRESETS, SKIRT_DISPLAY_DEFAULTS, RANGES, SHADING_MODES, shownHalf, clothingTab, selectClothingTab, windClothingTab, activeClothWind, setClothWind, type ClothingTab, alterGarment, applyTorsoPreset, setTorsoAngles, setUpperFigure, Store, type AppState } from '../state';
 import { TORSO_LOWER, TORSO_UPPER, jointDofs } from '../torso/joints';
 import { FULL_PRESETS, TORSO_PRESETS } from '../torso/presets';
 import { ARM_JOINTS, LEG_JOINTS, SIDES as TORSO_SIDES, limbName, baseName, torsoJoint } from '../torso/skeleton';
@@ -31,7 +31,7 @@ export function createSkirtPanel(store: S, redress: () => void, lightControls: H
         {get:clothingTab,set:selectClothingTab}),
     ]),
     ...TABS.map(tab=>showWhen(store,torsoPoseSection(store,tab),s=>clothingTab(s)===tab)),
-    garmentSection(store, redress), showWhen(store,windSection(store),s=>s.subject==='lower'),
+    garmentSection(store, redress), showWhen(store,windSection(store),s=>windClothingTab(s)!==null),
     shadingSection(store), lightSection(store, lightControls), viewSection(store));
 }
 
@@ -159,12 +159,12 @@ function windSection(store: S): HTMLElement {
     store,
     tr((m) => m.wind.speed),
     { ...WIND_SPEED, step: 0.5, format: (v) => `${v.toFixed(1)} m/s`, ends: [tr((m) => m.wind.calm), tr((m) => m.wind.strong)] },
-    { get: (s) => s.garment.wind.speed, set: (s, v) => alterGarment(s, (garment) => (garment.wind.speed = v)) },
+    { get: (s) => activeClothWind(s).speed, set: (s, speed) => setClothWind(s, { speed }) },
   );
   const azimuth = segmented(
     store,
     WIND_FROM.map(({ id, azimuth: value }) => ({ value, label: tr((m) => m.wind.from[id]) })),
-    { get: (s) => s.garment.wind.azimuth, set: (s, v) => alterGarment(s, (garment) => (garment.wind.azimuth = v)) },
+    { get: (s) => activeClothWind(s).azimuth, set: (s, azimuth) => setClothWind(s, { azimuth }) },
   );
   const held = toggle(store, tr((m) => m.wind.hold), {
     get: (s) => s.garment.held,
@@ -175,7 +175,7 @@ function windSection(store: S): HTMLElement {
   });
   return section(store, 'wind', tr((m) => m.wind.title), [
     speed,
-    showWhen(store, group(row(store, tr((m) => m.wind.direction), azimuth), held), (s) => s.garment.wind.speed > 0),
+    showWhen(store, group(row(store, tr((m) => m.wind.direction), azimuth), held), (s) => activeClothWind(s).speed > 0),
   ]);
 }
 

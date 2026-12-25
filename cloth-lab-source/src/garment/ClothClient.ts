@@ -106,6 +106,12 @@ export class ClothClient {
     this.flush();
   }
 
+  /** An in-flight step will finish, but the next queued Full Body step must
+   * use the new setting even if the reply arrives before the next UI frame. */
+  setPendingWind(wind: WindState): void {
+    if (this.pending) this.pending.wind = wind;
+  }
+
   /** 上一帧返回时立即续算，省去等待下一次屏幕刷新的空档。 */
   private flush(): void {
     if (this.paused || !this.pending || this.inFlight || this.held) return;

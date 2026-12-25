@@ -5,13 +5,13 @@ import type {PinchDelta} from '../ui/PullGesture';
 import { ClothClient } from '../garment/ClothClient';
 import { garmentPoints } from './garmentFraming';
 import { DressedForm, type GarmentMaterials } from '../garment/DressedForm';
-import { canApplyDressFitRecord, applyRecord, applyGarmentArchiveChoice, garmentArchiveChoices, clothNames, readCloth, writeCloth, type ArchiveAction, type ArchiveLoadChoice, type ArchiveStatus, type ClothRecord } from '../garment/clothArchive';
+import { clothRecordWind, canApplyDressFitRecord, applyRecord, applyGarmentArchiveChoice, garmentArchiveChoices, clothNames, readCloth, writeCloth, type ArchiveAction, type ArchiveLoadChoice, type ArchiveStatus, type ClothRecord } from '../garment/clothArchive';
 import {poseArrays,type ClothFailure,type ClothShape,type DressedFrame,type DressedGarment,type DressOptions} from '../garment/clothProtocol';
 import { isDress, garmentSpec, sizedGarment, type GarmentKind, type GarmentSpec } from '../garment/garments';
 import { standingAngles } from '../torso/presets';
 import { CALM, type WindState } from '../garment/Wind';
 import { resolveFitValue, recordDressFit } from '../garment/fullBodyFit';
-import { activeFullBodyFit, hasFullBodyFit, shownHalf, type AppState, type Store } from '../state';
+import { activeClothWind, activeFullBodyFit, hasFullBodyFit, shownHalf, type AppState, type Store } from '../state';
 import type { Seat } from '../torso/stool';
 import type { LegForm } from '../torso/dressForm';
 import { garmentFigure } from '../garment/pattern';
@@ -163,12 +163,13 @@ export class GarmentController {
 
   /** 画面上是人台时，状态变化后调用：换人台或衣服立即穿上，版型、面料参数变了稍后重新穿上（见 update）；更新目标姿态与风 */
   sync(s: AppState): void {
-    const { upperFigure, fit, sleeve, tuning, fineTuning, wind, held } = s.garment;
+    const { upperFigure, fit, sleeve, tuning, fineTuning, held } = s.garment;
     const half = shownHalf(s)!;
     const { kind, angles, presetId, seat } = s.garment[half];
     this.fixedSeat = presetId ? null : seat;
     this.rate = fineTuning ? EDITING_RATE : PRESET_RATE;
-    this.wind = half === 'lower' ? { ...wind } : CALM;
+    this.wind = { ...activeClothWind(s) };
+    if (isDress(kind)) this.cloth.setPendingWind(this.wind);
     if (held && !this.cloth.held) {
       this.model.finishFrame(this.goal.stool);
       if (this.autosave) this.saveDraft();
@@ -228,11 +229,13 @@ export class GarmentController {
     const { spec, ...options } = worn;
     const { angles, presetId, seat } = s.garment[spec.half];
     const { pattern, particles, pose } = latest;
-    return { options, angles: angles.slice(), presetId, seat: seat?.id, wind: this.wind, shape: { pattern, particles, pose } };
+    const wind = isDress(worn.kind) ? { wind: CALM, fullBodyWind: this.wind } : { wind: this.wind };
+    return { options, angles: angles.slice(), presetId, seat: seat?.id, ...wind, shape: { pattern, particles, pose } };
   }
 
   private matches(record: ClothRecord): boolean {
-    const { options, presetId, angles, seat, wind } = record;
+    const { options, presetId, angles, seat } = record;
+    const wind = clothRecordWind(record);
     const s = this.store.get();
     if (!this.worn || this.pending || s.subject !== this.worn.spec.half) return false;
     const current = s.garment[s.subject];
@@ -240,7 +243,7 @@ export class GarmentController {
     const spec = garmentSpec(options.kind, options.fit, options.upperFigure, options.sleeve, recordDressFit(options.kind,options.upperFigure,options.fullBodyFit,options.dressFit,options.fullBodyFitVersion)??70);
     return sameOutfit(this.worn, { ...options, spec }) && presetId === current.presetId && seat === current.seat?.id &&
       angles.length === current.angles.length && angles.every((angle, i) => angle === current.angles[i]) &&
-      wind.speed === this.wind.speed && wind.azimuth === this.wind.azimuth;
+      wind.speed === this.wind.speed && (wind.azimuth === this.wind.azimuth || (isDress(options.kind) && wind.speed === 0));
   }
 
   private notify(status: ArchiveStatus): void {

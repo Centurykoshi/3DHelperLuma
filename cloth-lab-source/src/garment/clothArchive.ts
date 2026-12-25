@@ -4,7 +4,7 @@ import type { ClothShape, DressOptions } from './clothProtocol';
 import { isDress, type GarmentKind } from './garments';
 import { legacyFitValue, recordDressFit, setDressFit, supportsDressFit } from './fullBodyFit';
 import { IVORY, LEGACY_IVORY_KINDS, isIvoryFamily, isLegacyIvory } from './garmentVisibility';
-import type { WindState } from './Wind';
+import { CALM, type WindState } from './Wind';
 
 /** 同款一份自动记录，手动存档按名称区分。两者都只保存求解顶点，不保存显示网格和速度。 */
 export interface ClothRecord {
@@ -13,7 +13,13 @@ export interface ClothRecord {
   presetId: string | null;
   seat?: string;
   wind: WindState;
+  /** Older Full Body studies always load calm, regardless of legacy wind. */
+  fullBodyWind?: WindState;
   shape: ClothShape;
+}
+
+export function clothRecordWind(record: ClothRecord): Readonly<WindState> {
+  return isDress(record.options.kind) ? record.fullBodyWind ?? CALM : record.wind;
 }
 
 export type ArchiveAction = 'save' | 'load';
@@ -29,6 +35,8 @@ export function applyRecord(s: AppState, record: ClothRecord): void {
   if (subject === 'upper') {
     refitUpperFigure(g, options.upperFigure);
     if(isDress(options.kind)) {
+      // Explicitly loading a study restores its wind only in Full Body.
+      g.fullBodyWind = { ...clothRecordWind(record) };
       const fit=recordDressFit(options.kind,options.upperFigure,options.fullBodyFit,options.dressFit,options.fullBodyFitVersion);
       if(fit!==null)setDressFit(g.dressFits,options.kind,options.upperFigure,fit);
     }
