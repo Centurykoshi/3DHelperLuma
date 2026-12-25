@@ -62,3 +62,18 @@ for(const half of ['upper','lower'] as const){
  assert.equal(s.pullFabricEnabled,before.pullFabricEnabled);assert.equal(s.garment.fit,before.garment.fit);assert.equal(s.garment.unbuttoned,before.garment.unbuttoned);assert.equal(s.garment.upperFigure,before.garment.upperFigure);
 }
 console.log('PASS upper and lower canonical Stand Reset from manual offset; garment/other pose/color/lights/view preserved');
+
+// Jacket and dress share a swatch but keep their tonal separation after reset.
+const layers = new BufferGeometry();
+layers.setIndex([0,1,2,3,4,5]);
+layers.addGroup(0,6,0);
+layers.setAttribute('color',new BufferAttribute(new Float32Array(18),3));
+layers.userData.jacketStart=3;
+for (const tint of [defaultFabricColor('cropped'),'#5682c9',defaultFabricColor('cropped')] as const) {
+  paintFabricGroups(layers,tint);
+  assert.equal(visibleMaterialColor(layers,0),tint);
+  const c=layers.getAttribute('color');
+  for (const channel of ['getX','getY','getZ'] as const)
+    assert.ok(Math.abs(c[channel](4)-0.56*c[channel](1))<1e-6);
+}
+console.log('PASS jacket tint follows the dress swatch and reset');

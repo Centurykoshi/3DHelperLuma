@@ -1,3 +1,4 @@
+import { buildDressTrim } from './dressTrim';
 import { Vector3 } from 'three';
 import { BodyShape } from '../torso/bodyShape';
 import { createTorsoPose, torsoPoseFromAngles } from '../torso/joints';
@@ -33,6 +34,9 @@ export const patternFrames = perFigure((figure) => torsoForwardKinematics(torsoP
 export interface GarmentMesh extends ClothPattern {
   /** 裁片对应的人台 */
   figure: Figure;
+  /** First outer-layer triangle, before subdivision. */
+  dressTrim?: import('./dressTrim').DressTrim;
+  jacketStart?: number;
   /** 裙身按腰头展开的坐标，仅裙装有。 */
   skirt?: SkirtDrape;
   /** 顶点位置（人体空间，版型姿态）：各片版片缝在一起，缝线上的点两片共用 */
@@ -110,6 +114,13 @@ function buildTop(spec: TopSpec, figure: Figure, body: BodyShape, frames: TorsoF
   const sewn = sew(draft, spec.cell);
   // 没有领座时，领口一圈固定
   if (spec.collar.stand === 0) for (const [name, ids] of sewn.curves) if (name.startsWith('neck-')) for (const v of ids) sewn.pinned.add(v);
+  if (spec.sundress) {
+    for (const [key, ids] of sewn.curves) {
+      if (key.startsWith('strap') || key.startsWith('outer-neck-') || key.endsWith('top')) {
+        for (const v of ids) sewn.pinned.add(v);
+      }
+    }
+  }
   const collar = buildCollar(spec, draft.shell, body, draft.collarFold);
   const belt = spec.belt && buildBelt(spec.belt, draft.beltSeat!, body);
   const sheet = layOut([...sewn.panels, ...[collar, belt].filter((piece) => piece !== null)], spec.quilting);
@@ -117,7 +128,7 @@ function buildTop(spec: TopSpec, figure: Figure, body: BodyShape, frames: TorsoF
   const pieceOf = (name: string) => draft.panels.findIndex((p) => p.name === name);
   const { points, panels } = sewn;
   const { index } = mesh;
-  const heights = buttonHeights(spec, draft.nodes.get('C')!.y);
+  const heights = spec.buttons ? buttonHeights(spec, draft.nodes.get('C')!.y) : [];
   const split = spec.closing.style === 'placket';
   const { fasteners, overlap } = split
     ? assemblePlacket(spec, heights, points, index, panels[pieceOf('placket-L')], panels[pieceOf('placket-R')])
@@ -137,7 +148,14 @@ function buildTop(spec: TopSpec, figure: Figure, body: BodyShape, frames: TorsoF
       hang.leash[i] += (waist.height - p.y) * 0.65;
     }
   });
-  const buttons = split ? Uint32Array.from(fasteners, (f) => f.center) : placeButtons(heights, mesh.positions);
+  let buttons = split ? Uint32Array.from(fasteners, (f) => f.center) : placeButtons(heights, mesh.positions);
+  if (spec.sundress?.jacket) {
+    const front = panels[pieceOf('outer-front-L')].vertices;
+    buttons = Uint32Array.from([1.113,1.185], y => {
+      const score = (id:number) => (points[id].x-0.06)**2+(points[id].y-y)**2;
+      return front.reduce((a,b)=>score(a)<score(b)?a:b);
+    });
+  }
   return {
     fasteners,
     overlap,
@@ -146,6 +164,8 @@ function buildTop(spec: TopSpec, figure: Figure, body: BodyShape, frames: TorsoF
     cell: spec.cell,
     ...mesh,
     ...hang,
+    dressTrim: spec.sundress ? buildDressTrim(spec,draft,sewn) : undefined,
+    jacketStart: spec.sundress?.jacket ? mesh.panel.findIndex(i => draft.panels[i].name.startsWith('outer-')) : undefined,
     sheet,
     collar,
     buttons: buttons.map((v) => mesh.cut.vertex.indexOf(v)),

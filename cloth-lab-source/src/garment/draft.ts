@@ -1,3 +1,4 @@
+import { draftSundress, addJacket } from './sundress';
 import { shirtPattern } from './shirtPattern';
 import { bisect } from '../math/bisect';
 import { Vector3 } from 'three';
@@ -113,6 +114,11 @@ const CAP_END = 0.14;
 
 export function draftGarment(spec: TopSpec, body: BodyShape, frames: TorsoFrames): Draft {
   const shell = shellField(spec, body, frames);
+  if (spec.sundress) {
+    const dress = draftSundress(spec, spec.sundress, shell);
+    if (spec.sundress.jacket) addJacket(dress, draftGarment(spec.sundress.jacket, body, frames));
+    return dress;
+  }
   const torso = new TorsoChart(shell);
   const nodes = new Map<string, Vector3>();
   const curves = new Map<string, DraftCurve>();
@@ -205,9 +211,10 @@ export function draftGarment(spec: TopSpec, body: BodyShape, frames: TorsoFrames
     // 前中的边（门襟的两边，或上层前片的一边）：竖直平面 x = ±width / 2 与衣身的交线
     if (!lapSide || lapSide === s) {
       const edgeX = (sign * closing.width) / 2;
-      const onEdge = (b: number) => bisect((a) => x(a, b) - edgeX, 0, sideA);
-      const hemA = bisect((a) => x(a, hemAt(a)) - edgeX, 0, sideA);
-      const neckEdgeA = bisect((a) => x(a, neckS) - edgeX, 0, neckA);
+      const edgeAt = (b: number) => spec.openJacket ? edgeX * (0.82 + 0.5 * ramp(b, 1.22, neckS)) : edgeX;
+      const onEdge = (b: number) => bisect((a) => x(a, b) - edgeAt(b), 0, sideA);
+      const hemA = bisect((a) => x(a, hemAt(a)) - edgeAt(hemAt(a)), 0, sideA);
+      const neckEdgeA = bisect((a) => x(a, neckS) - edgeAt(neckS), 0, neckA);
       node(`EH${s}`, torso, [hemA, hemAt(hemA)]);
       node(`EN${s}`, torso, [neckEdgeA, neckS]);
       const path = along(hemAt(hemA), neckS, (b) => b).map(([b]): [number, number] => [onEdge(b), b]);
@@ -406,7 +413,7 @@ export function draftGarment(spec: TopSpec, body: BodyShape, frames: TorsoFrames
  */
 function shellField(spec: TopSpec, body: BodyShape, frames: TorsoFrames): Field {
   const { drape, hem, ease, fabric } = spec;
-  const resting = Math.min(fabric.thickness + REST_GAP, ease);
+  const resting = spec.openJacket ? 0.023 : Math.min(fabric.thickness + REST_GAP, ease);
   const bottom = hem - DRAPE_BELOW_HEM;
   const girdle = GIRDLE.r.clone().setX(Math.abs(frames.p[torsoJoint(limbName('shoulder', 'right'))].x) + GIRDLE.r.x);
   return (x, y, z) => {
@@ -414,23 +421,44 @@ function shellField(spec: TopSpec, body: BodyShape, frames: TorsoFrames): Field 
     const lower = waist && y < waist.height;
     const from = lower ? waist.radii : drape.top;
     const to = lower ? drape.hem : waist?.radii ?? drape.hem;
-    const start = lower ? waist.height : DRAPE_TOP;
+    const style = spec.sundress;
+    const start = lower ? style?.release ?? waist.height : DRAPE_TOP;
     const end = lower ? hem : waist?.height ?? hem;
-    const t = Math.min(Math.max((start - y) / (start - end), 0), 1);
-    const a = from[0] + (to[0] - from[0]) * t;
-    const b = from[1] + (to[1] - from[1]) * t;
+    const progress = Math.min(Math.max((start - y) / (start - end), 0), 1);
+    // The fitted mini reaches hip width early and falls nearly straight below.
+    const t = style?.jacket && lower ? 1 - (1 - progress) ** 3 : progress;
+    // Draft alternating gores into the initial shell so the skirt has real
+    // extra circumference. Keep the waist smooth and the pleats free to move.
+    let fold = 0;
+    if (style && lower) {
+      const angle = Math.atan2(x,z);
+      const phase = angle*style.flutes + 0.54*Math.sin(3*angle+t) + 0.28*Math.sin(5*angle);
+      fold = style.amplitude * t*(1.58-0.58*t) * (Math.cos(phase) + 0.14*Math.sin(phase*2));
+    }
+    const a = from[0] + (to[0] - from[0]) * t + fold;
+    const b = from[1] + (to[1] - from[1]) * t + fold;
     // 椭圆的距离近似（同人台的椭球）
-    const cap = Math.max(y - DRAPE_TOP, 0) / DRAPE_CAP;
+    const capHeight = style ? 0.108 : DRAPE_CAP;
+    const cap = Math.max(y - DRAPE_TOP, 0) / capHeight;
     const k0 = Math.hypot(x / a, z / b, cap);
-    const k1 = Math.hypot(x / (a * a), z / (b * b), cap / DRAPE_CAP);
+    const k1 = Math.hypot(x / (a * a), z / (b * b), cap / capHeight);
     const tube = Math.max(k1 > 0 ? (k0 * (k0 - 1)) / k1 : -Math.min(a, b), bottom - y);
     const loose = ease + (resting - ease) * ramp(y, REST_FROM, REST_TO);
-    const trunk = smoothUnion(body.distance(x, y, z, body.parts.trunk) - loose, tube, 0.05);
+    const trunk = smoothUnion(body.distance(x, y, z, body.parts.trunk) - loose, tube, style ? 0.022 : 0.05);
     // 肩带：布从肩胛、胸大肌直接搭到三角肌上，不贴进腋窝前后的凹处
     const gx = x / girdle.x, gy = (y - GIRDLE.c.y) / girdle.y, gz = (z - GIRDLE.c.z) / girdle.z;
     const g0 = Math.sqrt(gx * gx + gy * gy + gz * gz);
     const g1 = Math.hypot(gx / girdle.x, gy / girdle.y, gz / girdle.z);
-    return smoothUnion(trunk, (g0 * (g0 - 1)) / g1, GIRDLE_BLEND);
+    const shell = style ? trunk : smoothUnion(trunk, (g0 * (g0 - 1)) / g1, GIRDLE_BLEND);
+    if (spec.openJacket) return shell - 0.009;
+    if (style?.gathers) {
+      const front = ramp(z, 0, 0.085);
+      const bust = ramp(y, 1.175, 1.225) * ramp(y, 1.36, 1.29);
+      const waistBand = ramp(y, 0.93, 1) * ramp(y, 1.22, 1.16);
+      return shell - front * (0.008 * bust * (1 + Math.cos(x * 128)) +
+        0.006 * waistBand * (1 + Math.sin(y * 108 + x * x * 125 + x * 7)));
+    }
+    return shell;
   };
 }
 

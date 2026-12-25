@@ -9,7 +9,7 @@ import type { Quilting } from './cut';
  * 长度单位米，高度按人体空间（skeleton.ts，站立时离地的高度）。
  */
 
-export const DRESS_KINDS = ['aline', 'midi', 'maxi'] as const;
+export const DRESS_KINDS = ['aline', 'midi', 'maxi', 'cascade', 'cropped', 'swing', 'ruched'] as const;
 export const TOPS = ['shirt', 'coat', 'down'] as const;
 export const TOP_KINDS = [...TOPS, ...DRESS_KINDS] as const;
 export const isDress = (kind: GarmentKind): kind is typeof DRESS_KINDS[number] =>
@@ -89,6 +89,17 @@ interface CommonSpec {
 
 /** 上衣 */
 export interface TopSpec extends CommonSpec {
+  sundress?: {
+    neckline: number;
+    dip: number;
+    strap: [number, number];
+    flutes: number;
+    amplitude: number;
+    release: number;
+    gathers?: boolean;
+    jacket?: TopSpec;
+  };
+  openJacket?: boolean;
   figure: UpperFigure;
   half: 'upper';
   /** 衣身与人台躯干之间的放松量（米）：衣身的外形是躯干、肩的表面向外偏移这么多（与直筒合并，见 drape） */
@@ -224,6 +235,10 @@ export function tunedFabric({ fabric }: GarmentSpec, { stiffness, sharpness }: F
 
 /** 面料：同一种衣服不论版型都相同 */
 const FABRICS: Record<GarmentKind, Fabric> = {
+  cascade: { density: 0.16, stretch: 1e-7, rigidity: 7e-6, sharpness: 0.16, thickness: 0.0035, friction: 0.35, damping: 3 },
+  cropped: { density: 0.24, stretch: 1e-7, rigidity: 1.1e-5, sharpness: 0.32, thickness: 0.004, friction: 0.45, damping: 3 },
+  swing: { density: 0.18, stretch: 1e-7, rigidity: 1.2e-5, sharpness: 0.48, thickness: 0.0035, friction: 0.4, damping: 3 },
+  ruched: { density: 0.16, stretch: 1e-7, rigidity: 5.5e-6, sharpness: 0.16, thickness: 0.0035, friction: 0.35, damping: 3 },
   aline: { density: 0.18, stretch: 1e-7, rigidity: 1.6e-5, sharpness: 0.48, thickness: 0.0035, friction: 0.4, damping: 3 },
   midi: { density: 0.24, stretch: 1e-7, rigidity: 1.1e-5, sharpness: 0.32, thickness: 0.004, friction: 0.45, damping: 3 },
   maxi: { density: 0.16, stretch: 1e-7, rigidity: 7e-6, sharpness: 0.16, thickness: 0.0035, friction: 0.35, damping: 3 },
@@ -243,6 +258,10 @@ const FABRICS: Record<GarmentKind, Fabric> = {
 
 /** 面料表面的质感 */
 export const FINISHES: Record<GarmentKind, FabricFinish> = {
+  cascade: { roughness: 0.48, sheen: 0.65, sheenRoughness: 0.32, specularIntensity: 0.42, clearcoat: 0, clearcoatRoughness: 0 },
+  cropped: { roughness: 0.7, sheen: 0.4, sheenRoughness: 0.5, specularIntensity: 0.28, clearcoat: 0, clearcoatRoughness: 0 },
+  swing: { roughness: 0.78, sheen: 0.25, sheenRoughness: 0.6, specularIntensity: 0.22, clearcoat: 0, clearcoatRoughness: 0 },
+  ruched: { roughness: 0.48, sheen: 0.65, sheenRoughness: 0.32, specularIntensity: 0.42, clearcoat: 0, clearcoatRoughness: 0 },
   aline: { roughness: 0.78, sheen: 0.25, sheenRoughness: 0.6, specularIntensity: 0.22, clearcoat: 0, clearcoatRoughness: 0 },
   midi: { roughness: 0.7, sheen: 0.4, sheenRoughness: 0.5, specularIntensity: 0.28, clearcoat: 0, clearcoatRoughness: 0 },
   maxi: { roughness: 0.48, sheen: 0.65, sheenRoughness: 0.32, specularIntensity: 0.42, clearcoat: 0, clearcoatRoughness: 0 },
@@ -446,7 +465,7 @@ const WARDROBES: Record<UpperFigure, Tops> = {
 
 // Draft the bodice and skirt as continuous panels. The waist controls the flare
 // independently of the armhole and shoulder measurements.
-function dresses(figure: UpperFigure): Record<'aline' | 'midi' | 'maxi', TopSpec> {
+function dresses(figure: UpperFigure): Record<typeof DRESS_KINDS[number], TopSpec> {
   const shirt = figure === 'female' ? femaleShirt : maleShirt;
   const { belt, armhole } = WARDROBES[figure].coat;
   const radii: [number, number] = figure === 'female' ? [0.145, 0.106] : [0.164, 0.12];
@@ -461,7 +480,43 @@ function dresses(figure: UpperFigure): Record<'aline' | 'midi' | 'maxi', TopSpec
     closing: { style: 'zip', width: 0.024 }, buttons: 0,
     cell: 0.019, fabric: FABRICS.aline,
   };
+  const female = figure === 'female';
+  const fitted: TopSpec = {
+    ...aline, ease: 0.009, topstitch: false, hem: 0.63, spread: undefined,
+    drape: {
+      top: female ? [0.145, 0.096] : [0.176, 0.116],
+      waist: { height: waist.height, radii: female ? [0.122, 0.086] : [0.151, 0.106] },
+      hem: [0.2, 0.139],
+    },
+    cell: 0.016,
+  };
+  const jacket: TopSpec = {
+    ...aline, openJacket: true, hem: 1.075, hemRise: 0.016, spread: undefined,
+    drape: { top: [top[0] + 0.019, top[1] + 0.031], hem: [top[0] + 0.013, top[1] + 0.026] },
+    armhole, ease: 0.029, collar: { neckline: 57, stand: 0, fall: null },
+    closing: { style: 'zip', width: 0.084 },
+    sleeve: { ...shirt.sleeve, bicep: short.bicep + 0.012, end: short.bicep - 0.008, band: 0, cuffEase: 0, slack: 0.014 },
+  };
   return {
+    cascade: {
+      ...fitted, hem: 0.092, hemRise: 0.052, cell: 0.021, fabric: FABRICS.cascade,
+      drape: { ...fitted.drape, hem: [0.445, 0.368] },
+      sundress: { neckline: 1.31, dip: 0.009, strap: [0.102, 0.138], flutes: 8, amplitude: 0.037, release: 1.09 },
+    },
+    cropped: {
+      ...fitted, hem: 0.616, fabric: FABRICS.cropped, cell: 0.018,
+      sundress: { neckline: 1.362, dip: 0.02, strap: [0.085, 0.135], flutes: 0, amplitude: 0, release: 1.065, jacket },
+    },
+    swing: {
+      ...fitted, hem: 0.63, hemRise: 0.014, fabric: FABRICS.swing,
+      drape: { ...fitted.drape, hem: [0.334, 0.264] },
+      sundress: { neckline: 1.322, dip: 0.018, strap: [0.096, 0.151], flutes: 9, amplitude: 0.032, release: 1.045 },
+    },
+    ruched: {
+      ...fitted, hem: 0.647, fabric: FABRICS.ruched, cell: 0.014,
+      drape: { ...fitted.drape, hem: [0.268, 0.212] },
+      sundress: { neckline: 1.32, dip: 0.032, strap: [0.09, 0.14], flutes: 15, amplitude: 0.021, release: 0.925, gathers: true },
+    },
     aline,
     midi: {
       ...aline, hem: 0.34, spread: { chest: 0.015, hem: 0.045 }, belt, armhole, ease: 0.02,

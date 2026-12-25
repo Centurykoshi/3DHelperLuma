@@ -80,7 +80,7 @@ export const ja: Messages = {
   },
   garment: {
     title: '衣服',
-    kinds: { aline: 'Aライン', midi: 'ベルトミディ', maxi: 'マキシ丈', shirt: 'シャツ', coat: 'コート', down: 'ダウン', pleated: 'プリーツスカート', skirt: 'ロングスカート', trousers: 'スラックス' },
+    kinds: { cascade: 'フレアガウン', cropped: 'ジャケット', swing: 'フレアミニ', ruched: 'ギャザーミニ', aline: 'Aライン', midi: 'ベルトミディ', maxi: 'マキシ丈', shirt: 'シャツ', coat: 'コート', down: 'ダウン', pleated: 'プリーツスカート', skirt: 'ロングスカート', trousers: 'スラックス' },
     figure: 'タイプ',
     figures: { male: 'メンズ', female: 'レディース' },
     fit: 'シルエット',

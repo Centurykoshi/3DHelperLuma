@@ -125,3 +125,12 @@ dialog:is(.skirt-help,.cloth-dialog)::backdrop {background:#0a0c111c}
 .light-beam.behind::after {border-top-style:dashed}
 .light-lamp {pointer-events:auto;touch-action:none;cursor:grab;border:3px solid;border-radius:50%;width:38px;height:38px;background:#222937ed;color:white;font:600 14px system-ui;box-shadow:0 2px 9px #0005;z-index:1}
 .light-lamp:active {cursor:grabbing;outline:2px solid #669cff}
+
+.panel .segmented.dress-picker {
+  display: grid;
+  height: auto;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  grid-auto-rows: calc(var(--control-height) - 5px);
+}
+.dress-picker button { grid-column: span 2; }
+.dress-picker button:nth-child(n+4) { grid-column: span 3; }

@@ -52,6 +52,8 @@ export interface DressedGarment {
   weights: Float32Array;
   /** 裁片上的线稿分区，含熨出的折面、前片交叠的边。 */
   lineIds: Float32Array;
+  dressTrim?: import('./dressTrim').DressTrim;
+  jacketStart?: number;
   sheet: CutSheet;
   trims: Trims;
 }

@@ -53,7 +53,7 @@ function gather(values: ArrayLike<number>, size: number, indices: Uint32Array, .
 }
 
 /** 穿着期间不变的数据：布料曲面展开到裁片顶点，后面接上前片交叠的边、皮带 */
-function garmentOf({ sheet, collar, buttons, fasteners, belt }: GarmentMesh, { surface, body, source, lap, holes, collar: leaf }: ClothSimulation): DressedGarment {
+function garmentOf({ dressTrim, jacketStart, sheet, collar, buttons, fasteners, belt }: GarmentMesh, { surface, body, source, lap, holes, collar: leaf }: ClothSimulation): DressedGarment {
   const { cut, skin } = surface;
   const { index, uv, vertex } = cut;
   const trim = lap ?? holes;
@@ -61,8 +61,13 @@ function garmentOf({ sheet, collar, buttons, fasteners, belt }: GarmentMesh, { s
   const cloth = [...(holes?.index ?? index), ...(lap?.index ?? []).map((v) => v + vertex.length)];
   if (facing) for (const v of facing.index) cloth.push(source.length + v);
   const beltStart = source.length + (facing ? facing.positions.length / 3 : 0);
+  const byVertex = new Map<number,number>();
+  if (dressTrim) vertex.forEach((v,i)=>byVertex.set(v,i));
   return {
+    dressTrim: dressTrim && {...dressTrim, source:dressTrim.source.map(v=>byVertex.get(v)!)},
     crevice: body.crevice,
+    // Loop subdivision emits four triangles per simulated triangle.
+    jacketStart: jacketStart === undefined ? undefined : jacketStart * 12,
     index: Uint32Array.from([...cloth, ...(belt?.index ?? []).map((v) => v + beltStart)]),
     parts: [{ material: 'cloth', start: 0, count: cloth.length }, ...(belt?.parts ?? []).map((part) => ({ ...part, start: part.start + cloth.length }))],
     uv: Float32Array.from([...uv, ...(trim?.uv ?? []), ...(facing?.uv ?? []), ...(belt?.uv ?? [])]),

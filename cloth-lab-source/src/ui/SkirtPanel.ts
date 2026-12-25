@@ -52,6 +52,7 @@ function garmentSection(store: S, redress: () => void): HTMLElement {
       kinds.map((value) => ({ value, label: tr((m) => m.garment.kinds[value]) })),
       bind((g) => g[half].kind, (g, v) => (g[half].kind = v)),
     );
+    if (tab === 'full') picker.classList.add('dress-picker');
     return picker;
   };
   const fit = segmented(

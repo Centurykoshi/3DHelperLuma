@@ -87,6 +87,8 @@ export class DressedForm {
   private readonly floor = support(FLOOR, '#ebd8bd');
   private readonly stool = new Stool();
   private collar: SkinnedMesh | null = null;
+  private trimMesh: Mesh | null = null;
+  private trimData?: DressedGarment['dressTrim'];
   private buttons: InstancedMesh | null = null;
   private shanks: InstancedMesh | null = null;
   private anchors: Uint32Array = new Uint32Array();
@@ -167,6 +169,11 @@ export class DressedForm {
   }
   private paintFabric():void{
     paintFabricGroups(this.cloth.geometry,this.fabricColor??(this.lower?LOWER_FABRIC_COLOR:UPPER_FABRIC_COLOR));
+    if (this.trimMesh) {
+      const tone = new Color(this.fabricColor??UPPER_FABRIC_COLOR);
+      tone.multiplyScalar(this.cloth.geometry.userData.jacketStart !== undefined ? 0.68 : 0.94);
+      paint(this.trimMesh.geometry,'#'+tone.getHexString());
+    }
     if(this.collar)paintFabricTrim(this.collar.geometry,this.fabricColor??UPPER_FABRIC_COLOR);
   }
   fabricColorDiagnostics(){
@@ -212,13 +219,13 @@ export class DressedForm {
   }
 
   /** 换一件衣服 */
-  wear({ crevice, index, parts, uv, joints, weights, lineIds, sheet, trims }: DressedGarment): void {
+  wear({ dressTrim, crevice, jacketStart, index, parts, uv, joints, weights, lineIds, sheet, trims }: DressedGarment): void {
     if (this.lower) this.lower.body = new BodyShape(this.bound.figure, crevice);
     else {
       this.arms?.reset();
       this.arms=new ArmClearance(this.bound.figure,crevice,this.trunk);
     }
-    for (const mesh of [this.collar, this.buttons, this.shanks]) {
+    for (const mesh of [this.collar, this.buttons, this.shanks, this.trimMesh]) {
       if (!mesh) continue;
       mesh.removeFromParent();
       mesh.geometry.dispose();
@@ -226,16 +233,29 @@ export class DressedForm {
     }
     this.cloth.geometry.dispose();
     this.cloth.geometry = surfaceGeometry(index, parts, uv, { joints, weights }, lineIds, this.lower !== null);
+    if (jacketStart !== undefined) this.cloth.geometry.userData.jacketStart = jacketStart;
     this.wearing = false;
     this.seams.draw(sheet);
     this.collar = trims.collar && skinned(collarGeometry(trims.collar), this.skeleton);
+    this.trimData = dressTrim;
+    this.trimMesh = null;
+    if (dressTrim) {
+      const geometry = new BufferGeometry();
+      const count = dressTrim.lift.length;
+      geometry.setIndex(new BufferAttribute(dressTrim.index,1));
+      geometry.setAttribute('position',new BufferAttribute(new Float32Array(count*3),3));
+      geometry.setAttribute(PART_ATTRIBUTE,new BufferAttribute(new Float32Array(count).fill(FABRIC_ID+10),1));
+      this.trimMesh = shade(new Mesh(geometry));
+      this.trimMesh.frustumCulled = false;
+      this.trimMesh.raycast = () => {};
+    }
     this.buttonVertices = trims.buttons;
     this.anchors = trims.anchors;
     this.buttons = trims.buttons.length ? buttonInstances(buttonGeometry(), trims.buttons.length) : null;
     this.shanks = trims.anchors.length ? buttonInstances(new CylinderGeometry(SHANK_RADIUS, SHANK_RADIUS, 1, 12), trims.anchors.length) : null;
-    for (const mesh of [this.collar, this.buttons, this.shanks]) if (mesh) this.root.add(mesh);
+    for (const mesh of [this.collar, this.buttons, this.shanks, this.trimMesh]) if (mesh) this.root.add(mesh);
     this.applyMaterials();
-    if(this.fabricColor)this.paintFabric();
+    if(dressTrim || this.fabricColor || jacketStart !== undefined)this.paintFabric();
   }
 
   /** 模拟出的一帧衣服：形状，以及它对应的姿态（衣服的绑定姿态）。站姿重置和抓取时立即显示，其他帧从当前形状平滑过渡 */
@@ -280,9 +300,26 @@ export class DressedForm {
       for (const morph of this.morphs) morph.write(this.cloth.geometry, left);
     }
     this.elapsed += dt;
-    if (!this.buttons || !this.wearing) return;
+    if ((!this.buttons && !this.trimMesh) || !this.wearing) return;
     this.root.updateMatrixWorld();
     const { position: at, normal: along } = this.cloth.geometry.attributes;
+    if (this.trimMesh && this.trimData) {
+      const {source, weights, lift} = this.trimData;
+      const geometry = this.trimMesh.geometry;
+      const out = geometry.attributes.position;
+      for (let i=0;i<lift.length;i++) {
+        center.set(0,0,0);
+        for(let j=i*3;j<i*3+3;j++) {
+          const v=source[j];
+          position.fromBufferAttribute(at,v).addScaledVector(normal.fromBufferAttribute(along,v),lift[i]);
+          center.addScaledVector(this.cloth.applyBoneTransform(v,position),weights[j]);
+        }
+        out.setXYZ(i,center.x,center.y,center.z);
+      }
+      out.needsUpdate=true;
+      geometry.computeVertexNormals();
+    }
+    if (!this.buttons) return;
     this.buttonVertices.forEach((v, b) => {
       // 纽扣的轴（圆柱的 Y 轴）沿布料法线，略浮在布料外面
       this.cloth.applyBoneTransform(v, position.fromBufferAttribute(at, v));
@@ -308,7 +345,7 @@ export class DressedForm {
     if (!this.materials) return;
     const { cloth, belt, form } = this.materials;
     this.cloth.material = [cloth, belt];
-    for (const mesh of [this.collar, this.buttons, this.shanks]) if (mesh) mesh.material = cloth;
+    for (const mesh of [this.collar, this.buttons, this.shanks, this.trimMesh]) if (mesh) mesh.material = cloth;
     for (const mesh of [...this.form, this.floor, ...this.stool.children]) mesh.material = form;
   }
 }

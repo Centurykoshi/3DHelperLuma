@@ -41,13 +41,16 @@ export function paintFabricGroups(geometry:BufferGeometry,color:HexColor):void{
  const attr=geometry.getAttribute('color') as BufferAttribute|undefined,index=geometry.index;
  if(!attr||!index)return;
  const c=new Color(color);
+ const jacketStart=geometry.userData.jacketStart ?? Infinity;
+ const outer=c.clone().multiplyScalar(0.56);
  const hardware=new Set<number>();
  for(const group of geometry.groups)if(group.materialIndex!==0)
   for(let i=group.start;i<group.start+group.count;i++)hardware.add(index.getX(i));
  for(const group of geometry.groups)if(group.materialIndex===0)
   for(let i=group.start;i<group.start+group.count;i++){
    const v=index.getX(i);
-   if(!hardware.has(v))attr.setXYZ(v,c.r,c.g,c.b);
+   const tint=i>=jacketStart?outer:c;
+   if(!hardware.has(v))attr.setXYZ(v,tint.r,tint.g,tint.b);
   }
  attr.needsUpdate=true;
 }
