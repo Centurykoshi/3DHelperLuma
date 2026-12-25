@@ -1,3 +1,4 @@
+import {attachPhotoLongGores} from './photoLongGores';
 import { attachGatheredTiers } from './tieredDress';
 import { draftSundress, addJacket } from './sundress';
 import { shirtPattern } from './shirtPattern';
@@ -121,6 +122,22 @@ const CAP_END = 0.14;
 
 export function draftGarment(spec: TopSpec, body: BodyShape, frames: TorsoFrames, surface?: Field): Draft {
   const shell = surface ?? shellField(spec, body, frames);
+  if(spec.photoLongGores && spec.photoNeck?.shape==='square' && spec.photoTailoring && spec.photoHip){
+    // Shell remains the original current ivory garment above the hip.
+    // The existing sewn bodice is truncated at its actual hip seam.
+    const cutY=spec.photoHip.height,delta=cutY-spec.hem,bodice:TopSpec={...spec,
+      photoLongGores:undefined,hem:cutY,hemRise:0,
+      photoTailoring:{...spec.photoTailoring,hem:spec.photoTailoring.hip},
+      photoBorders:spec.photoBorders?{...spec.photoBorders,hem:0}:undefined};
+    const draft=draftGarment(bodice,body,frames,shell);
+    for(const panel of draft.panels)if(panel.name==='front-photo'||panel.name==='back'){
+      const cell=panel.paperCellAtV;
+      if(cell)panel.paperCellAtV=(v:number)=>cell(v+delta);
+      panel.marks=[]; // no invented horizontal decorative hip border
+    }
+    return attachPhotoLongGores(draft,spec);
+  }
+
   if (spec.tailoredMaxi) {
     const { block } = spec.tailoredMaxi;
     const bodice: TopSpec = { ...spec, tailoredMaxi: undefined, block, yoke: 1.39, hem: spec.drape.waist!.height, hemRise: 0 };

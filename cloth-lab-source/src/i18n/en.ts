@@ -80,7 +80,8 @@ export const en: Messages = {
   },
   garment: {
     title: 'Garment',
-    kinds: { 'maxi-tailored':'Tailored maxi', 'photo-kameez-natural-eased':'Ivory kameez · Photo study', 'photo-red-top':'Red tunic · Top study', tiered: 'Tiered midi', puff: 'Puff-sleeve flare', cascade: 'Cascade gown', cropped: 'Jacket mini', swing: 'Swing mini', ruched: 'Ruched mini', aline: 'A-line dress', midi: 'Belted midi', maxi: 'Maxi dress', shirt: 'Shirt', coat: 'Coat', down: 'Down jacket', pleated: 'Pleated skirt', skirt: 'Long skirt', trousers: 'Trousers' },
+    kinds: { 'photo-kameez-gore-front-ease-test':'Ivory', 'maxi-tailored':'Tailored maxi', 'photo-kameez-natural-eased':'Ivory · legacy original', 'photo-red-top':'Red tunic · Top study', tiered: 'Tiered midi', puff: 'Puff-sleeve flare', cascade: 'Cascade gown', cropped: 'Jacket mini', swing: 'Swing mini', ruched: 'Ruched mini', aline: 'A-line dress', midi: 'Belted midi', maxi: 'Maxi dress', shirt: 'Shirt', coat: 'Coat', down: 'Down jacket', pleated: 'Pleated skirt', skirt: 'Long skirt', trousers: 'Trousers' },
+    styleLabel:'Style', materialLabel:'Material', fabricBehaviorLabel:'Fabric behavior', resetFabricLabel:'Reset',
     figure: 'Cut',
     figures: { male: 'Men’s', female: 'Women’s' },
     fit: 'Fit',
@@ -90,6 +91,7 @@ export const en: Messages = {
     short: 'Short',
     long: 'Long',
     fits: { slim: 'Slim', regular: 'Regular', loose: 'Loose' },
+    dressFits: { tight:'Tight', default:'Default', relaxed:'Relaxed' },
     unbutton: 'Unbutton (collar to hem)',
     stiffness: 'Stiffness',
     soft: 'Soft',
@@ -117,7 +119,7 @@ export const en: Messages = {
     pull: 'Pull fabric',
     save: 'Save folds',
     load: 'Load folds',
-    archiveDialog: { name: 'Save name', cancel: 'Cancel', save: 'Save', overwrite: 'Overwrite', duplicate: 'This will replace the existing save with the same name.' },
+    archiveDialog: { legacyDraft:'Autosaved cut', name: 'Save name', cancel: 'Cancel', save: 'Save', overwrite: 'Overwrite', duplicate: 'This will replace the existing save with the same name.' },
     archive: {
       saved: 'Saved on this device', loaded: 'Folds loaded', empty: 'No save for this garment',
       busy: 'Wait for the garment to be ready', failed: 'Local storage unavailable', incompatible: 'The garment pattern has changed',

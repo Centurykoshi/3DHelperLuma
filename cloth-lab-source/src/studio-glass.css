@@ -134,3 +134,43 @@ dialog:is(.skirt-help,.cloth-dialog)::backdrop {background:#0a0c111c}
 }
 .dress-picker button { grid-column: span 2; }
 .dress-picker button:nth-child(n+4) { grid-column: span 3; }
+
+/* Compact garment inspector: same smoked glass, no added panel shell or chrome. */
+.garment-style-row{align-items:stretch;gap:6px}
+.garment-style-row .garment-style-select{width:100%;min-width:0;max-width:100%;font-weight:550;text-overflow:ellipsis}
+.garment-material-properties{display:grid;gap:9px;min-width:0;padding-top:4px}
+.garment-property-heading{font-size:12px;font-weight:650;letter-spacing:.025em;color:var(--text-2);margin:0}
+.garment-color-inline{display:flex;gap:6px;align-items:center;min-width:0;flex-wrap:wrap;justify-content:flex-end}
+.garment-color-inline>.studio-color-control{width:auto;flex:1 1 120px}
+.garment-color-inline>.button{flex:0 0 auto;font-size:12px;padding-inline:9px;min-height:31px}
+.garment-material-hint{margin:0;font-size:11px}
+.cloth-saves .archive-choice{display:grid;gap:3px;text-align:left;white-space:normal;justify-content:stretch;overflow-wrap:anywhere}
+.cloth-saves .archive-choice small{color:var(--text-3);font-size:11px;line-height:1.35}
+@media(max-width:440px){.garment-style-row{gap:6px}.garment-color-inline>.button{min-height:40px}.archive-choice{min-height:44px}}
+
+/* Full Body native range: standalone component, with explicit visible
+   track and thumb. The shared .slider-track vars are not inherited here. */
+.fullbody-fit-slider{--fit-thumb:18px;display:grid;grid-template-columns:minmax(0,1fr);gap:5px;min-width:0;padding-block:4px}
+.fullbody-fit-slider .fit-label{display:flex;align-items:center;justify-content:space-between;gap:8px;font-weight:600;font-size:13px}
+.fullbody-fit-slider .fit-value{color:var(--text-2);font-variant-numeric:tabular-nums;font-size:12px;white-space:nowrap}
+.fullbody-fit-slider .fit-range{
+  --thumb:var(--fit-thumb);--thumb-shadow:0 0 0 1px #1118278c,0 2px 4px #0005;--fit-progress:50%;
+  --track:linear-gradient(to right,#f7f8fc 0%,#f7f8fc var(--fit-progress),#ffffff50 var(--fit-progress),#ffffff50 100%);
+  -webkit-appearance:none;appearance:none;display:block;box-sizing:border-box;width:100%;max-width:100%;min-width:0;height:34px;
+  padding:0;margin:0;border:0;background:transparent;opacity:1;cursor:pointer;touch-action:pan-y
+}
+.fullbody-fit-slider .fit-range::-webkit-slider-runnable-track{height:6px;border:none;border-radius:999px;background:var(--track);box-shadow:inset 0 0 0 1px #ffffff44}
+.fullbody-fit-slider .fit-range::-moz-range-track{height:6px;border:none;border-radius:999px;background:var(--track);box-shadow:inset 0 0 0 1px #ffffff44}
+.fullbody-fit-slider .fit-range::-webkit-slider-thumb{-webkit-appearance:none;appearance:none;box-sizing:border-box;width:var(--thumb);height:var(--thumb);margin-top:calc((6px - var(--thumb))/2);border-radius:50%;background:#fff;border:1px solid #e3e8ef;box-shadow:var(--thumb-shadow)}
+.fullbody-fit-slider .fit-range::-moz-range-thumb{box-sizing:border-box;width:var(--thumb);height:var(--thumb);border-radius:50%;background:#fff;border:1px solid #e3e8ef;box-shadow:var(--thumb-shadow)}
+.fullbody-fit-slider .fit-range:focus-visible{outline:2px solid #fff;outline-offset:2px}
+.fullbody-fit-slider .fit-markers{position:relative;height:16px;margin-inline:calc(var(--fit-thumb)/2);margin-top:-6px;pointer-events:none}
+.fullbody-fit-slider .fit-markers span{position:absolute;top:0;font-size:10px;line-height:13px;font-variant-numeric:tabular-nums;color:var(--text-3);transform:translateX(-50%);padding-top:4px;white-space:nowrap}
+.fullbody-fit-slider .fit-markers span::before{content:'';position:absolute;top:0;left:50%;width:1px;height:3px;background:#ffffff84}
+.fullbody-fit-slider .fit-ticks{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));column-gap:4px;text-align:center;color:var(--text-3);font-size:11px;line-height:1.3;min-width:0;font-variant-numeric:tabular-nums}
+.fullbody-fit-slider .fit-anchor{min-width:0;white-space:normal;overflow-wrap:anywhere}
+.fullbody-fit-slider .fit-cap{font-size:11px;line-height:1.35;color:var(--text-3);margin:2px 0 0;overflow-wrap:anywhere}
+.fullbody-fit-slider[data-fit-enabled="false"] .fit-range{opacity:.55;cursor:not-allowed}
+.fullbody-fit-slider[data-fit-enabled="false"] .fit-value,.fullbody-fit-slider[data-fit-enabled="false"] .fit-ticks{opacity:.74}
+.fullbody-fit-slider[hidden]{display:none}
+@media(pointer:coarse){.fullbody-fit-slider{--fit-thumb:24px}.fullbody-fit-slider .fit-range{height:44px}}

@@ -5,12 +5,13 @@ import type {PinchDelta} from '../ui/PullGesture';
 import { ClothClient } from '../garment/ClothClient';
 import { garmentPoints } from './garmentFraming';
 import { DressedForm, type GarmentMaterials } from '../garment/DressedForm';
-import { applyRecord, clothNames, readCloth, writeCloth, type ArchiveAction, type ArchiveStatus, type ClothRecord } from '../garment/clothArchive';
+import { canApplyDressFitRecord, applyRecord, applyGarmentArchiveChoice, garmentArchiveChoices, clothNames, readCloth, writeCloth, type ArchiveAction, type ArchiveLoadChoice, type ArchiveStatus, type ClothRecord } from '../garment/clothArchive';
 import {poseArrays,type ClothFailure,type ClothShape,type DressedFrame,type DressedGarment,type DressOptions} from '../garment/clothProtocol';
 import { isDress, garmentSpec, sizedGarment, type GarmentKind, type GarmentSpec } from '../garment/garments';
 import { standingAngles } from '../torso/presets';
 import { CALM, type WindState } from '../garment/Wind';
-import { shownHalf, type AppState, type Store } from '../state';
+import { resolveFitValue, recordDressFit } from '../garment/fullBodyFit';
+import { activeFullBodyFit, hasFullBodyFit, shownHalf, type AppState, type Store } from '../state';
 import type { Seat } from '../torso/stool';
 import type { LegForm } from '../torso/dressForm';
 import { garmentFigure } from '../garment/pattern';
@@ -174,8 +175,9 @@ export class GarmentController {
       this.autosave = null;
     }
     this.cloth.held = held;
+    const fullBodyFit=hasFullBodyFit(s)?activeFullBodyFit(s):undefined;
     const outfit: Outfit = {
-      kind, fit, sleeve, upperFigure, spec: garmentSpec(kind, fit, upperFigure, sleeve),
+      kind, fit, sleeve, upperFigure, ...(fullBodyFit!==undefined?{fullBodyFit,...(fullBodyFit!==70?{fullBodyFitVersion:resolveFitValue(kind,upperFigure,fullBodyFit).validationVersion!}:{})}:{}), spec: garmentSpec(kind, fit, upperFigure, sleeve,fullBodyFit),
       pleatedLength: kind === 'pleated' ? s.garment.pleatedLength : null,
       tuning: { ...tuning[kind] },
       unbuttoned: kind === 'shirt' || kind === 'photo-red-top' ? s.garment.unbuttoned : 0,
@@ -234,7 +236,8 @@ export class GarmentController {
     const s = this.store.get();
     if (!this.worn || this.pending || s.subject !== this.worn.spec.half) return false;
     const current = s.garment[s.subject];
-    const spec = garmentSpec(options.kind, options.fit, options.upperFigure, options.sleeve);
+    if(!canApplyDressFitRecord(options))return false;
+    const spec = garmentSpec(options.kind, options.fit, options.upperFigure, options.sleeve, recordDressFit(options.kind,options.upperFigure,options.fullBodyFit,options.dressFit,options.fullBodyFitVersion)??70);
     return sameOutfit(this.worn, { ...options, spec }) && presetId === current.presetId && seat === current.seat?.id &&
       angles.length === current.angles.length && angles.every((angle, i) => angle === current.angles[i]) &&
       wind.speed === this.wind.speed && wind.azimuth === this.wind.azimuth;
@@ -259,35 +262,44 @@ export class GarmentController {
     }
   }
 
-  async archive(action: ArchiveAction, choose: (kind: GarmentKind, names: string[]) => Promise<string | null>): Promise<void> {
+  async archive(action: ArchiveAction, choose: (kind: GarmentKind, names: string[], choices?:ArchiveLoadChoice[]) => Promise<string | null>): Promise<void> {
     const worn = this.worn;
     if (this.store.get().garment.archive) this.store.update((s) => { s.garment.archive = null; });
     if (!worn || this.dressing || this.pending) return this.notify('busy');
     // 取打开弹窗时的完整求解帧。输入名称期间有风，布料可能已吹到别处。
     const snapshot = action === 'save' ? this.record() : null;
     if (action === 'save' && !snapshot) return this.notify('busy');
-    const current = () => worn === this.worn && this.store.get().subject === worn.spec.half && this.store.get().garment[worn.spec.half].kind === worn.kind;
+    const current = () => worn === this.worn && this.store.get().subject === worn.spec.half && this.store.get().garment[worn.spec.half].kind === worn.kind && (!isDress(worn.kind) || (!this.pending && (worn.fullBodyFit??70)===activeFullBodyFit(this.store.get())));
     try {
-      const names = await clothNames(worn.kind);
+      const choices=action==='load'?await garmentArchiveChoices(worn.kind):undefined;
+      const names=choices===undefined?await clothNames(worn.kind):[];
       if (!current()) return;
-      const name = await choose(worn.kind, names);
+      const name=await choose(worn.kind,names,choices);
       if (!name || !current()) return;
       if (snapshot) {
         this.autosave = null;
         return this.write(snapshot, { name });
       }
-      const record = await readCloth(worn.kind, name);
-      if (!current()) return;
-      if (!record) return this.notify('empty');
-      this.requested = record;
-      this.store.update((s) => applyRecord(s, record));
+      const choice=choices?.find(c=>c.id===name);
+      if(choices!==undefined&&!choice)return this.notify('incompatible');
+      const record=await readCloth(choice?choice.kind:worn.kind,choice?choice.name:name,choice?.fit);
+      if(!current())return;
+      if(!record)return this.notify('empty');
+      if(!canApplyDressFitRecord(record.options))return this.notify('incompatible');
+      if(choice&&record.options.kind!==choice.kind)return this.notify('incompatible');
+      if(choice?.fit&&(record.options.upperFigure!==choice.fit.upperFigure||record.options.fullBodyFit!==choice.fit.fullBodyFit||record.options.fullBodyFitVersion!==choice.fit.fullBodyFitVersion))return this.notify('incompatible');
+      this.requested=record;
+      this.store.update(s=>{
+        if(choice){if(!applyGarmentArchiveChoice(s,choice.kind,record))this.requested=null;}
+        else applyRecord(s,record);
+      });
     } catch {
       this.notify('failed');
     }
   }
 
   private async restoreFor(outfit: Outfit, manual?: ClothRecord): Promise<ClothShape | undefined> {
-    const record = manual ?? await readCloth(outfit.kind).catch(() => undefined);
+    const record = manual ?? await readCloth(outfit.kind, undefined, outfit).catch(() => undefined);
     if (!record || this.worn !== outfit || !this.matches(record)) return;
     this.restoring = { record, manual: !!manual };
     return record.shape;
@@ -305,7 +317,7 @@ export class GarmentController {
     if (!outfit) return;
     this.restoring = null;
     this.autosave = null;
-    void writeCloth(outfit.kind, null).catch(() => this.notify('failed'));
+    void writeCloth(outfit.kind, null, undefined, outfit).catch(() => this.notify('failed'));
     if (!this.pending && !this.dressing) {
       this.latest = null;
       this.drag.release();

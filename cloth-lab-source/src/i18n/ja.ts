@@ -80,7 +80,8 @@ export const ja: Messages = {
   },
   garment: {
     title: '衣服',
-    kinds: { 'maxi-tailored':'仕立てマキシ', 'photo-kameez-natural-eased':'アイボリーカミーズ写真習作', 'photo-red-top':'赤いチュニック上半身習作', tiered: 'ティアードミディ', puff: 'パフスリーブフレア', cascade: 'フレアガウン', cropped: 'ジャケット', swing: 'フレアミニ', ruched: 'ギャザーミニ', aline: 'Aライン', midi: 'ベルトミディ', maxi: 'マキシ丈', shirt: 'シャツ', coat: 'コート', down: 'ダウン', pleated: 'プリーツスカート', skirt: 'ロングスカート', trousers: 'スラックス' },
+    kinds: { 'photo-kameez-gore-front-ease-test':'アイボリー', 'maxi-tailored':'仕立てマキシ', 'photo-kameez-natural-eased':'アイボリー・旧オリジナル', 'photo-red-top':'赤いチュニック上半身習作', tiered: 'ティアードミディ', puff: 'パフスリーブフレア', cascade: 'フレアガウン', cropped: 'ジャケット', swing: 'フレアミニ', ruched: 'ギャザーミニ', aline: 'Aライン', midi: 'ベルトミディ', maxi: 'マキシ丈', shirt: 'シャツ', coat: 'コート', down: 'ダウン', pleated: 'プリーツスカート', skirt: 'ロングスカート', trousers: 'スラックス' },
+    styleLabel:'スタイル', materialLabel:'素材', fabricBehaviorLabel:'生地の挙動', resetFabricLabel:'リセット',
     figure: 'タイプ',
     figures: { male: 'メンズ', female: 'レディース' },
     fit: 'シルエット',
@@ -90,6 +91,7 @@ export const ja: Messages = {
     short: '短め',
     long: '長め',
     fits: { slim: 'スリム', regular: '標準', loose: 'ゆったり' },
+    dressFits: { tight:'タイト', default:'標準', relaxed:'ゆったり' },
     unbutton: 'ボタンを外す（襟元から裾の順）',
     stiffness: '生地の硬さ',
     soft: '柔らかい',
@@ -117,7 +119,7 @@ export const ja: Messages = {
     pull: '布を引っ張る',
     save: '服の状態を保存',
     load: '服の状態を読み込む',
-    archiveDialog: {
+    archiveDialog: { legacyDraft:'自動保存',
       name: '保存名', cancel: 'キャンセル', save: '保存', overwrite: '上書き保存',
       duplicate: '同じ名前のデータがあります。上書きすると元のデータは置き換わります。',
     },

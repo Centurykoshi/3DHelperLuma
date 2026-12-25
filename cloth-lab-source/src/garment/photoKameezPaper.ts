@@ -37,7 +37,7 @@ export function photoKameezPaper(spec:TopSpec,measure:Measure):Map<string,Paper>
      [b.hem+(width-b.front)*0.5,0],[b.hip+(width-b.front)*0.5,hs],[b.waist+(width-b.front)*0.5,ws],[width,pit]
    ];
    return trace(t=>{
-     const y=pit*t;let i=0;while(i<2&&y>anchors[i+1][1])i++;
+     const y=pit*t;let i=hs===0?1:0;while(i<2&&y>anchors[i+1][1])i++;
      const w=Math.max(0,Math.min(1,(y-anchors[i][1])/(anchors[i+1][1]-anchors[i][1])));
      const r=w*w*(3-2*w),x=anchors[i][0]+(anchors[i+1][0]-anchors[i][0])*r;
      return [sign*x,y];

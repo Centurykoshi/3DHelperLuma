@@ -124,7 +124,7 @@ export class Lighting {
       bounceIntensity:this.reflectedFill.intensity,bounceActive:this.reflectedFill.visible};
   }
 
-  update(camera: Camera, target: Vector3, followView = true, castShadows = true): void {
+  update(camera: Camera, target: Vector3, followView = false, castShadows = true): void {
     let available = castShadows;
     this.lamps.forEach((lamp,i) => {
       const s = this.state.sources[i];
