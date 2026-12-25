@@ -1,7 +1,7 @@
 import { MathUtils } from 'three';
 import type { HandSide } from '../hand/skeleton';
 import { TORSO_DOFS, createTorsoPose, torsoPoseFromAngles, restTorsoAngles, type TorsoAngles, type TorsoDofKey } from './joints';
-import { FIGURES, type Figure, type Half } from './figures';
+import { FIGURES, UPPER_FIGURES, type UpperFigure, type Figure, type Half } from './figures';
 import type { Seat } from './stool';
 import { PELVIS, createFrames, torsoForwardKinematics, SIDES, limbName, torsoJoint, type CentralJoint, type LimbJoint } from './skeleton';
 
@@ -19,6 +19,7 @@ export interface TorsoSpec {
 export interface TorsoPreset {
   /** 名称在界面文案中按 id 取（i18n.ts） */
   id: string;
+  labelId?: string;
   spec: TorsoSpec;
 }
 
@@ -126,6 +127,26 @@ const LOWER_PRESETS: readonly TorsoPreset[] = [
   },
 ];
 
+// Full-body seated poses retain the original lower-body articulation, but add
+// arm positioning and unique IDs so lower-body archives and presets stay intact.
+const FULL_SEATED: readonly TorsoPreset[] = LOWER_PRESETS.filter(p => p.id !== 'upright').map(({ id, spec }) => ({
+  id: 'full' + id[0].toUpperCase() + id.slice(1),
+  labelId: id,
+  spec: {
+    ...spec,
+    both: {
+      ...spec.both,
+      // Full-body feet are longer than the authored lower-form contacts
+      // during the wide duck-sit transition. Keep the outward shins but
+      // avoid support past the unchanged platform rim.
+      ...(id === 'wSit' ? { hip: { forward: 56, sideways: 0, rotation: 37.5 },
+        ankle: { dorsiflexion: -45 } } : {}),
+      shoulder: { forward: id === 'squat' ? 40 : 15, sideways: 22 },
+      elbow: { flexion: id === 'squat' ? 25 : 35 },
+    },
+  },
+}));
+
 export const FULL_PRESETS: readonly TorsoPreset[] = [
   ...UPPER_PRESETS,
   { id: 'stride', spec: {
@@ -143,6 +164,20 @@ export const FULL_PRESETS: readonly TorsoPreset[] = [
     both: { shoulder: { sideways: 50 }, elbow: { flexion: 20 } },
     left: { hip: { sideways: 31, forward: 12 }, knee: { flexion: 10 } },
     right: { hip: { forward: 13 }, knee: { flexion: 23 } },
+  } },
+  ...FULL_SEATED,
+  // A deliberate open-knee seated study, with actual feet on the platform.
+  { id: 'fullChairWide', labelId: 'chairWide', spec: {
+    central: { pelvis: { flexion: -10 }, chest: { flexion: 5 } },
+    both: { hip: { forward: 75, sideways: 20, rotation: -8 }, knee: { flexion: 93 },
+      ankle: { dorsiflexion: 12 }, shoulder: { forward: 12, sideways: 28 }, elbow: { flexion: 35 } },
+  } },
+  // Elevated kneeling changes the drape over the knees versus sitting on heels.
+  // The knees and tucked toes are supported; no virtual chair is introduced.
+  { id: 'fullKneel', labelId: 'uprightKneel', spec: {
+    central: { pelvis: { flexion: -10 }, chest: { flexion: 6 } },
+    both: { hip: { forward: 29, sideways: 7 }, knee: { flexion: 136 },
+      ankle: { dorsiflexion: -30 }, shoulder: { forward: 15, sideways: 22 }, elbow: { flexion: 35 } },
   } },
 ];
 
@@ -180,7 +215,18 @@ for (const id of ['sit', 'kneesTogether']) {
   seats.set(id, { id, pelvisY: p[PELVIS].y, stool, board });
 }
 
-export const presetSeat = (id: string) => seats.get(id) ?? null;
+// A seat is fitted to the body actually being rendered, not the cropped lower
+// model. Existing lower-body IDs and saved seat heights are unchanged.
+const dressSeats = new Map<string, Seat & { readonly id: string }>();
+for (const figure of UPPER_FIGURES) {
+  for (const id of ['fullSit', 'fullKneesTogether', 'fullChairWide']) {
+    const pose = torsoPoseFromAngles(torsoAnglesById(id), createTorsoPose());
+    const { p, stool, board } = torsoForwardKinematics(pose, createFrames(FIGURES.dress[figure]), id === 'fullSit' ? 'board' : true);
+    dressSeats.set(figure + ':' + id, { id, pelvisY: p[PELVIS].y, stool, board });
+  }
+}
+
+export const presetSeat = (id: string, figure: UpperFigure = 'male') => dressSeats.get(figure + ':' + id) ?? seats.get(id) ?? null;
 
 export function torsoAnglesById(id: string): TorsoAngles {
   const preset = [...FULL_PRESETS, ...LOWER_PRESETS].find((p) => p.id === id);

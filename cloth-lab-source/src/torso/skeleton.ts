@@ -152,11 +152,16 @@ export function interpolateFrames(from: TorsoFrames, to: TorsoFrames, share: num
   const origin = out.figure.rest[PELVIS].z;
   // 还在从凳前落座时按脚底摆放。坐稳后插值也要沿用座位，不能逐帧按脚的位置重新算凳高。
   if (to.fixedSeat && from.p[PELVIS].z === to.p[PELVIS].z) {
-    return torsoForwardKinematics(between, out, {
+    torsoForwardKinematics(between, out, {
       pelvisY: from.p[PELVIS].y + (to.p[PELVIS].y - from.p[PELVIS].y) * share,
       stool: from.stool + (to.stool - from.stool) * share,
       board: to.board,
     });
+    // The visible seat must not jump to its target height during a mixed
+    // dress transition. Stable seated fine-tuning keeps its fixed support.
+    if (out.figure.half === 'upper' && out.figure.grounded &&
+        (!from.fixedSeat || from.board !== to.board || Math.abs(from.stool - to.stool) > 1e-6)) out.fixedSeat = false;
+    return out;
   }
   // 两端都不坐凳时，屈膝途中即使经过坐姿也不能升起凳面。
   torsoForwardKinematics(between, out, to.board ? 'board' : from.stool > 0 || to.stool > 0);

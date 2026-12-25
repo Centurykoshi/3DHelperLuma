@@ -202,6 +202,12 @@ export class DressedForm {
     return this.wearing && this.lower ? this.display.shown : null;
   }
 
+  /** Full Body pose markers read the exact displayed native solved frame.
+   * This is a read-only view; the garment simulation/controller is unchanged. */
+  get shownFull(): TorsoFrames | null {
+    return this.wearing && this.bound.figure.half === 'upper' && this.bound.figure.grounded ? this.display.shown : null;
+  }
+
   /** 有衣服可以显示 */
   get dressed(): boolean {
     return this.wearing;

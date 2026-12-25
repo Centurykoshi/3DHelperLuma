@@ -1,7 +1,7 @@
 import { MathUtils, Quaternion, Vector3 } from 'three';
 import { skinPoint } from './skinning';
 import type { Primitive } from './figures';
-import { PELVIS, SIDES, limbName, torsoJoint, type TorsoFrames } from './skeleton';
+import { PELVIS, SIDES, LEG_JOINTS, baseName, limbName, torsoJoint, type TorsoFrames } from './skeleton';
 
 /**
  * 下半身人台怎么立在地上（y = 0）：最低的一点着地；两条大腿抬平且脚向前伸出时是坐着，身下有一只圆凳托住。
@@ -50,19 +50,41 @@ const SEATED_TO = MathUtils.degToRad(70);
 const CONE_SAMPLES = 12;
 
 /** 把人台放到地上、凳子上：上下移动各关节，并定出凳面的高度 */
+/** Minimum rounded-leg/heel/toe height in the current articulated frames.
+ * For original Bottoms only the authored support points are used. */
+export function supportFloorY(frames: TorsoFrames): number {
+  const { support } = frames.figure;
+  let floor = support.reduce((low, point) => Math.min(low, skinPoint(frames, point, center).y), Infinity);
+  if (frames.figure.half === 'upper' && frames.figure.grounded) {
+    const { figure, q, p } = frames;
+    const lowAt = (v: Vector3, radius: number, joint: number) =>
+      center.copy(v).sub(figure.rest[joint]).applyQuaternion(q[joint]).add(p[joint]).y - radius;
+    for (const { joint, shape } of figure.primitives) {
+      if (shape.kind !== 'cone' || !(LEG_JOINTS as readonly string[]).includes(baseName(joint))) continue;
+      floor = Math.min(floor, lowAt(shape.a, shape.r1, joint), lowAt(shape.b, shape.r2, joint));
+    }
+  }
+  return floor;
+}
+
 export function settle(frames: TorsoFrames, allowStool: Support): TorsoFrames {
   if (typeof allowStool === 'object') {
-    const rise = allowStool.pelvisY - frames.p[PELVIS].y;
+    const desiredRise = allowStool.pelvisY - frames.p[PELVIS].y;
+    const dress = frames.figure.half === 'upper' && frames.figure.grounded;
+    // A linearly interpolated fixed pelvis height can be below the nonlinear
+    // articulated leg support plane. Raise only as much as necessary, without
+    // changing any joint rotations, timing or the original Lower/Upper routes.
+    const rise = dress ? Math.max(desiredRise, -supportFloorY(frames)) : desiredRise;
     for (const p of frames.p) p.y += rise;
     frames.board = allowStool.board;
-    frames.stool = allowStool.stool;
-    frames.fixedSeat = true;
+    // Do not place a chair through the body during a fixed-seat transition.
+    frames.stool = dress ? Math.max(0, Math.min(allowStool.stool, stoolClearance(frames))) : allowStool.stool;
+    frames.fixedSeat = !dress || (rise <= desiredRise + 1e-6 && frames.stool >= allowStool.stool - 1e-6);
     return frames;
   }
-  const { support } = frames.figure;
   frames.board = allowStool === 'board';
   const seated = allowStool ? seating(frames) : 0;
-  const floor = support.reduce((low, point) => Math.min(low, skinPoint(frames, point, center).y), Infinity);
+  const floor = supportFloorY(frames);
   const above = seated && stoolClearance(frames);
   // 脚跨过凳沿时，凳子上方最低的部位会从脚突然切换到臀部。
   // 只让凳高随净空变化，人体的承重高度始终由地面决定。
