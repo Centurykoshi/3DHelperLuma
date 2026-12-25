@@ -4,7 +4,7 @@ import {studioReflection,lightRoom} from './reflection.js?v=54-cloth-actual'
 import {CLOTH_STUDIO as LEGACY_CLOTH_STUDIO,CLOTH_BACKDROP,studioRoomSettings,clothLightingFill,nativeLabToneMapping,direction as clothDirection,directionAngles,labInputAngles,wrapLabAzimuth} from './cloth-studio-light.js?v=2-actual'
 import {characters} from './characters.js?v=55'
 import {loadFace,faceState,presets as expressions} from './expression.js?v=41'
-import {createLab} from './experimental.js?v=67-cloth-actual'
+import {createLab} from './experimental.js?v=77-perspective-reset'
 import {raster,refineOutline} from './silhouette.js'
 import {importedHead} from './asaro.js?v=32'
 
@@ -98,10 +98,12 @@ let authoredStudioFallback=originalStudioBank(),authoredStudioBackdrop=originalS
 const isStudioPreset=()=>lightingPreset===studioPreset
 // Only an identifiable older saved rig can still opt into the Lab renderer.
 const isClothStudio=()=>isStudioPreset()&&recalledClothStudio
-// Pose/Lights/Studio share the ordinary Main stage. Specialized reference
-// framing, anatomy labels, head studies and Perspective retain the old room.
+// The built-in world Studio remains editable in both head studies; they
+// use the same authored defaults as the ordinary Main stage. Protect the
+// old reference frames and legacy archived Lab room on those heads.
+const headStudioContext=()=>['Asaro','Expression'].includes(tab)||subject==='Asaro Head'||subject==='Expression'
 const ordinaryStudio=()=>isStudioPreset()&&!study&&!studyPending&&frame!=='Match'&&
- !['Perspective','Asaro','Expression'].includes(tab)&&subject!=='Asaro Head'&&subject!=='Expression'
+ tab!=='Perspective'&&(!recalledClothStudio||!headStudioContext())
 const protectedStudio=()=>isStudioPreset()&&!ordinaryStudio()
 const useClothRoom=()=>isClothStudio()&&ordinaryStudio()
 const studioShadowsOff=()=>ordinaryStudio()&&!clothStudio.shadows
@@ -190,7 +192,7 @@ function preset(n){
   lights=setup?setup.build():n=='Neon'?[light('Direct','#ff448f',340,-70,12),light('Direct','#36dbff',390,72,25)]:n=='Dusk'?[light('Sun','#ff934a',430,-75,8),light('Direct','#859fff',185,60,35)]:originalStudioBank()
   bg=setup?.backdrop??{Neon:'#28243d',Dusk:'#694e52'}[n]
  }
- selected=0;relight()
+ selected=0;relight();rememberLightResetRecipe(n)
 }
 // The preset recipes retain their authored directional lights. Explicit manual
 // Direct is a nearby broad studio key; manual Sun remains an infinite key.
@@ -1770,8 +1772,7 @@ function syncDock(){
   b.dataset.current=String(current);b.setAttribute('aria-expanded',String(current&&!inspector.hidden))
   if(current)b.setAttribute('aria-current','true');else b.removeAttribute('aria-current')
  }
- $('#tool-title').textContent=tab==='Asaro'?'Asaro Head':tab;resetHeader()
- $('#undo').disabled=poseEditBlocked()
+ $('#tool-title').textContent=tab==='Asaro'?'Asaro Head':tab;syncResetActions()
 }
 function showInspector(open,returnFocus=false){
  if(!open)rotation.close()
@@ -2010,7 +2011,7 @@ function lightingLibrary(){
     }
    }
    previousViewTab=null
-   relight();ui()
+   relight();if(!item.single)rememberLightResetRecipe(null);ui()
   })
   apply.style.overflowWrap='anywhere'
   btn(r,'Delete',()=>{if(!confirm('Delete “'+item.name+'”?'))return
@@ -2019,11 +2020,40 @@ function lightingLibrary(){
   el(box,'small',item.single?'Replaces the selected light':'Restores all lights and backdrop')
  })
 }
+const lightingPresetChoices=[studioPreset,'Dusk','Neon','Overcast','Hard Window','Rim Light','Warm Lamp',
+ 'Rembrandt','Butterfly','Split','Top Light','Moonlight','Firelight','Pink Sunset','Peach Dawn',
+ 'Blue Hour','Golden Hour','Lavender Sky','Coral Horizon']
+function lightingPresetPicker(current){
+ const picker=el(box,'details','','scene-picker')
+ picker.id='lighting-preset-picker'
+ const head=el(picker,'summary')
+ el(head,'span','Preset')
+ el(head,'strong',current||'Custom')
+ const menu=el(el(picker,'div','','scene-menu'),'div','','scene-options')
+ const buttons=lightingPresetChoices.map(name=>{
+  const pick=btn(menu,name,()=>{
+   preset(name);ui()
+   $('#lighting-preset-picker > summary')?.focus({preventScroll:true})
+  },name===current)
+  pick.setAttribute('aria-label',name)
+  pick.setAttribute('aria-pressed',String(name===current))
+  return pick
+ })
+ picker.onkeydown=e=>{
+  if(e.key==='Escape'&&picker.open){
+   e.preventDefault();e.stopPropagation();picker.open=false;head.focus({preventScroll:true})
+  }else if(['ArrowDown','ArrowUp'].includes(e.key)){
+   e.preventDefault();picker.open=true
+   const i=buttons.indexOf(e.target),dir=e.key==='ArrowDown'?1:-1
+   buttons[i<0?dir===1?0:buttons.length-1:(i+dir+buttons.length)%buttons.length]?.focus()
+  }
+ }
+}
 function ui(){
  rotation.close()
  panel.replaceChildren();dirty=true;syncDock()
  document.body.classList.toggle('lab-open',tab==='Perspective')
- if(tab==='Perspective'){labPanel();return}
+ if(tab==='Perspective'){labPanel();syncResetActions();return}
  if(tab==='Expression'){expressionPanel();return}
  if(tab==='Asaro'){headControls();return}
  if(tab=='Studio'){
@@ -2064,12 +2094,7 @@ function ui(){
  }else if(tab=='Lights'){
  el(panel,'small','Drag any numbered light. Each handle matches its source below. Flip moves it to the opposite side.','lightTip');section('Lighting presets')
  const applied=isStudioPreset()?studioPreset:lights.some(l=>manualSun(l)||manualDirect(l))?'':lightingPreset
- options([studioPreset,'Dusk','Neon'],applied,preset)
- options(['Overcast','Hard Window'],applied,preset);options(['Rim Light','Warm Lamp'],applied,preset)
- options(['Rembrandt','Butterfly'],applied,preset)
- options(['Split','Top Light'],applied,preset)
- options(['Moonlight','Firelight'],applied,preset)
- for(const pair of [['Pink Sunset','Peach Dawn'],['Blue Hour','Golden Hour'],['Lavender Sky','Coral Horizon']])options(pair,applied,preset)
+ lightingPresetPicker(applied)
  if(extraLighting[applied]?.caption)el(box,'small',extraLighting[applied].caption)
  section('Light sources')
  const bank=el(box,'div')
@@ -2847,7 +2872,13 @@ function markers(){
   ?'Left elbow · Bend slider or Rotate + drag sideways'
   :joint+' · '+(study?'Drag the joint handle':modeTool=='Move'?'Drag the body':'Drag to rotate')
 }
-function remember(){if(poseEditBlocked())return;let v=JSON.stringify(angles);if(undo.at(-1)!=v)undo.push(v);if(undo.length>40)undo.shift()}
+function remember(){
+ if(poseEditBlocked())return
+ const v=JSON.stringify(angles)
+ if(undo.at(-1)===v)return
+ undo.push(v);if(undo.length>40)undo.shift()
+ syncResetActions()
+}
 // Reflect the articulation in the figure's own sagittal plane, not the view
 // or scene. Local arm/leg axes already incorporate bind(side).a; their slider
 // values (including front/back placement and its neutral backup) simply swap.
@@ -2875,6 +2906,11 @@ function undoPose(){
  if(!undo.length){msg.textContent='No earlier pose';setTimeout(()=>msg.textContent='',1200);return}
  const previous=undo.pop()
  if(typeof previous==='string'){angles=JSON.parse(previous);refresh();return}
+ if(previous.resetPose!==undefined){
+  angles=JSON.parse(previous.resetPose)
+  if(previous.photo===photo&&previous.matchView&&angles.matched&&equalResetState(previous.afterView,perspectiveResetState()))view('Match')
+  refresh();return
+ }
  angles=JSON.parse(previous.mirrorPose)
  if(photo===previous.photo)compareAmount=previous.compareAmount
  drawMirroredPose()
@@ -3231,35 +3267,124 @@ function poseUI(){
  }
  if(!count)el(box,'small','Save a pose to reuse it here.')
 }
-$('#undo').onclick=undoPose
-function resetHeader(){
- const b=$('#reset')
- b.hidden=tab==='Lights'||poseEditBlocked()||(tab==='Pose'&&!figure()&&!part()&&!studyHead())
- b.textContent=tab==='Pose'&&!studyHead()?'Reset pose':'Reset'
- b.title='Reset '+(tab==='Pose'&&studyHead()?subject:tab)
- b.setAttribute('aria-label',b.title)
+// The existing Pose undo stack is independent of workspace-specific Reset.
+const resetUndo=new Map()
+let lightResetRecipe=null
+const equalResetState=(a,b)=>JSON.stringify(a)===JSON.stringify(b)
+const cleanAdjustments=values=>Object.fromEntries(Object.entries(values).filter(([,v])=>v!==0))
+function lightResetState(){
+ return {sources:structuredClone(lights),shadows:clothStudio.shadows,sides:[...clothLightSides],selected}
+}
+function rememberLightResetRecipe(name){
+ // Snapshot only a recipe or setup we just explicitly applied, never a guess.
+ lightResetRecipe={name,state:lightResetState()}
+ resetUndo.delete('lights')
+}
+function restoreLightResetState(s,keepSelection=false){
+ const target=keepSelection?selected:s.selected
+ lights=structuredClone(s.sources);selected=Math.min(target,lights.length-1)
+ clothStudio.shadows=s.shadows;clothLightSides.splice(0,clothLightSides.length,...s.sides)
+ previousViewTab=null;relight()
+}
+function studioResetState(){
+ const room=isClothStudio()?'legacy':isStudioPreset()?'world':'other'
+ return {room,preset:lightingPreset,mode,clay,skin,rough,metal,bg,
+  bounce:room==='legacy'?clothStudio.bounce:room==='world'?worldStudioBounce:bounce,
+  exposure:room==='legacy'?studioExposure:room==='world'?worldStudioExposure:exposure,
+  ...(room==='legacy'?{ambient:clothStudio.ambient}:{})}
+}
+function defaultStudioResetState(s){
+ const room=s.room,legacy=room==='legacy',preset=legacy?studioRoomSettings():null
+ return {...s,mode:'Clay',clay:'#e6d5bc',skin:'#b97d5b',rough:65,metal:0,
+  bg:legacy?CLOTH_BACKDROP:originalStudioBackdrop,bounce:preset?.bounce??55,
+  exposure:legacy?100:110,...(legacy?{ambient:preset.ambient}:{})}
+}
+function restoreStudioResetState(s){
+ ;({mode,clay,skin,rough,metal,bg}=s)
+ if(s.room==='legacy'){clothStudio.ambient=s.ambient;clothStudio.bounce=s.bounce;studioExposure=s.exposure}
+ else if(s.room==='world'){worldStudioBounce=s.bounce;worldStudioExposure=s.exposure}
+ else{bounce=s.bounce;exposure=s.exposure}
+ shade()
+}
+function perspectiveResetState(){
+ const round=a=>a.map(v=>Math.round(v*1e8)/1e8),fitted=lab?.fitView()??null
+ return {frame,lens,position:round(cam.position.toArray()),target:round(ctrl.target.toArray()),
+  up:round(cam.up.toArray()),orthoHeight,zoom:cam.zoom,fov:perspCam.fov,
+  fitted:fitted?{target:round(fitted.target),scale:Math.round(fitted.scale*1e8)/1e8}:null}
+}
+function restorePerspectiveResetState(s){
+ frame=s.frame;lens=s.lens;perspCam.fov=s.fov;orthoHeight=s.orthoHeight
+ cam.position.fromArray(s.position);cam.up.fromArray(s.up);cam.zoom=s.zoom;ctrl.target.fromArray(s.target)
+ projectCamera();ctrl.update();lab?.restoreFitView(s.fitted);overlay();renderCameraMenu();dirty=true
+}
+function getResetAction(){
+ if(tab==='Perspective')return {key:'perspective',label:'Reset Perspective scene',hint:frame==='Match'?'Choose a regular view before resetting Perspective.':'Remove placed objects and recenter the view. Undo restores both. Keeps the main model, guides and lens.',
+  available:!!lab&&frame!=='Match',
+  read:()=>({...perspectiveResetState(),placedRevision:lab?.placedRevision()??0,subject}),
+  reset:()=>{lab.clearPlacedForReset();view(frame);lab.recenterFitView()},
+  restore:before=>{
+   if(before.placedRevision!==lab.placedRevision()&&!lab.restorePlacedAfterReset(before.placedRevision))return
+   restorePerspectiveResetState(before)
+  },
+  commit:(before,after)=>{if(before.placedRevision===after.placedRevision)lab.forgetPlacedReset()}}
+ if(tab==='Lights')return {key:'lights',label:lightResetRecipe?.name?'Reset '+lightResetRecipe.name+' lighting':'Reset lighting',
+  hint:lightResetRecipe?.name?'Restore the '+lightResetRecipe.name+' lamps and shadows. Keeps the backdrop and saved lighting.':'Restore the last applied lamps and shadows. Keeps the backdrop and saved lighting.',
+  available:!!lightResetRecipe,read:lightResetState,reset:()=>restoreLightResetState(lightResetRecipe.state,true),restore:restoreLightResetState}
+ if(tab==='Studio')return {key:'studio',label:'Reset Studio appearance',hint:'Reset the surface and atmosphere. Keeps the model, pose, lamps and camera.',
+  available:true,read:studioResetState,reset:before=>restoreStudioResetState(defaultStudioResetState(before)),restore:restoreStudioResetState}
+ if(tab==='Asaro'||tab==='Pose'&&subject===planeSubject)return {key:'asaro',label:'Reset Asaro head',hint:'Reset the head angle and plane edges. Keeps the selected model, lighting and camera.',
+  available:subject===planeSubject,read:()=>({...headPose,showEdges,planeMode}),
+  reset:()=>{Object.assign(headPose,{Turn:0,Nod:0,Tilt:0});showEdges=false;orientHead()},
+  restore:s=>{Object.assign(headPose,{Turn:s.Turn,Nod:s.Nod,Tilt:s.Tilt});showEdges=s.showEdges;orientHead()}}
+ if(tab==='Expression'||tab==='Pose'&&subject==='Expression')return {key:'expression',label:'Reset expression',hint:'Reset the expression and head angle. Keeps the selected model, lighting and camera.',
+  available:subject==='Expression',read:()=>({sex:faceState.sex,style:faceState.style,
+   name:faceState.name,extra:structuredClone(cleanAdjustments(faceState.extra)),strength:faceState.strength,Turn:faceState.Turn,Nod:faceState.Nod,Tilt:faceState.Tilt}),
+  reset:()=>{Object.assign(faceState,{name:'Neutral',extra:{},strength:145,Turn:0,Nod:0,Tilt:0});moveExpression()},
+  restore:s=>{Object.assign(faceState,{name:s.name,extra:structuredClone(s.extra),strength:s.strength,Turn:s.Turn,Nod:s.Nod,Tilt:s.Tilt});moveExpression()}}
+ return {key:'pose',label:'Reset pose to rest',hint:'Reset the active pose. Keeps the figure, camera and lighting. Photo Match returns to its normal view.',available:figure()||part()}
+}
+function readyForReset(action){return ready===subject&&!poseEditBlocked()&&action.available}
+function currentResetUndo(action){
+ const entry=resetUndo.get(action.key)
+ return entry&&equalResetState(entry.after,action.read())?entry:null
+}
+function syncResetActions(){
+ const action=getResetAction(),reset=$('#reset'),undoButton=$('#undo')
+ reset.title=action.hint;reset.setAttribute('aria-label',action.label)
+ reset.disabled=!readyForReset(action)
+ const undoLabel=action.key==='pose'?'Undo last pose change':'Undo '+action.label.toLowerCase()
+ undoButton.title=undoLabel;undoButton.setAttribute('aria-label',undoLabel)
+ undoButton.disabled=!readyForReset(action)||(action.key==='pose'?!undo.length:!currentResetUndo(action))
+}
+$('#undo').onclick=()=>{
+ const action=getResetAction()
+ if(!readyForReset(action))return
+ if(action.key==='pose'){undoPose();return}
+ const entry=currentResetUndo(action)
+ if(!entry){syncResetActions();return}
+ resetUndo.delete(action.key);action.restore(entry.before);ui()
 }
 $('#reset').onclick=()=>{
- if(ready!==subject||poseEditBlocked())return
- if(tab!=='Lights')rotation.reset()
- if(tab==='Perspective'){
-  if(!lab?.reset())return
- }else if(tab==='Studio'){
-  mode='Clay';clay='#e6d5bc';skin='#b97d5b';rough=65;metal=0
-  if(isClothStudio()){
-   const reset=studioRoomSettings();bg=CLOTH_BACKDROP;clothStudio.ambient=reset.ambient;clothStudio.bounce=reset.bounce;studioExposure=100
-  }else if(isStudioPreset()){
-   bg=originalStudioBackdrop;worldStudioBounce=55;worldStudioExposure=110
-  }else{bg=originalStudioBackdrop;bounce=55;exposure=110}
-  shade()
- }else if(tab==='Lights')return
- else if(subject===planeSubject){
-  Object.assign(headPose,{Turn:0,Nod:0,Tilt:0});showEdges=false;orientHead()
- }else if(subject==='Expression'){
-  Object.assign(faceState,{name:'Neutral',extra:{},strength:145,Turn:0,Nod:0,Tilt:0});moveExpression()
- }else{apply({});return}
- selectLens('Standard');view(studyHead()?'Front':'Full');ui()
+ const action=getResetAction()
+ if(!readyForReset(action))return
+ if(action.key==='pose'){
+  if(!Object.keys(cleanAdjustments(angles)).length)return
+  const before={resetPose:JSON.stringify(angles),photo,matchView:frame==='Match'}
+  undo.push(before);if(undo.length>40)undo.shift()
+  angles={};refresh()
+  if(before.matchView)before.afterView=perspectiveResetState()
+  return
+ }
+ const before=action.read()
+ action.reset(before)
+ const after=action.read()
+ if(!equalResetState(before,after)){action.commit?.(before,after);resetUndo.set(action.key,{before,after})}
+ ui()
 }
+// Guard against applying an old reset undo after live sliders or camera edits.
+document.addEventListener('input',()=>{if(resetUndo.size||tab==='Pose')syncResetActions()})
+ctrl.addEventListener('change',()=>{if(tab==='Perspective'&&resetUndo.has('perspective'))syncResetActions()})
+
 let url,file
 $('#save').onclick=async()=>{
  if(ready!==subject||!model)return

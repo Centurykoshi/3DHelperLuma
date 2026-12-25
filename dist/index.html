@@ -11,7 +11,7 @@
 <title>Pose Cloth Lab</title>
 <meta name="application-name" content="Pose Cloth Lab">
 <meta property="og:title" content="Pose Cloth Lab">
-<link rel="stylesheet" href="./atelier.css?v=65-bottom-dock">
+<link rel="stylesheet" href="./atelier.css?v=66-context-reset">
 <link rel="stylesheet" href="./cloth-lab-workspace.css">
 </head>
 <body>
@@ -29,6 +29,7 @@
  <h1 class="signature glass"><img class="brand-mark" src="./cloth-lab/brand/orbit-96.png" width="33" height="33" alt="Pose Cloth Lab"><span id="badge" aria-live="polite">Female</span></h1>
  <div class="toolbar glass" aria-label="Canvas actions" role="group">
   <button id="undo" title="Undo last pose change" aria-label="Undo last pose change"><svg aria-hidden="true"><use href="#i-undo"/></svg><span class="undo-label">Undo</span></button>
+  <button id="reset" class="context-reset" type="button" title="Reset pose to rest" aria-label="Reset pose to rest" disabled>Reset</button>
   <button id="camera" aria-controls="view-picker" aria-expanded="false" title="Camera views"><svg aria-hidden="true"><use href="#i-view"/></svg><span id="view-label">View</span></button>
   <button class="primary" id="save" aria-label="Export PNG" title="Export PNG"><svg aria-hidden="true"><use href="#i-export"/></svg>Export</button>
  </div>
@@ -52,7 +53,7 @@
  <button data-tool="Perspective" title="Perspective" aria-label="Perspective" aria-controls="inspector" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 5h20v14H2zM2 5l20 14M22 5 2 19M2 12h20M7 5l5 7 5-7M7 19l5-7 5 7"/></svg>Perspective</button>
 </nav>
 <aside id="inspector" class="glass" aria-labelledby="tool-title" hidden>
- <div class="inspector-head"><h2><button id="section-toggle" aria-expanded="false" aria-controls="section-list" title="Jump to section"><span id="tool-title">Pose</span></button></h2><div id="rotation-slot"></div><button id="reset" title="Reset pose to rest">Reset pose</button><button class="icon-button" id="dismiss" title="Close panel" aria-label="Close panel"><svg aria-hidden="true"><use href="#i-close"/></svg></button></div>
+ <div class="inspector-head"><h2><button id="section-toggle" aria-expanded="false" aria-controls="section-list" title="Jump to section"><span id="tool-title">Pose</span></button></h2><div id="rotation-slot"></div><button class="icon-button" id="dismiss" title="Close panel" aria-label="Close panel"><svg aria-hidden="true"><use href="#i-close"/></svg></button></div>
  <nav id="section-list" aria-label="Jump to section" hidden></nav>
  <div id="panel"></div>
 </aside>
@@ -66,5 +67,5 @@
 </dialog>
 <script type="module" src="./cloth-lab-workspace.js"></script>
 <script type="module" src="./ui.js?v=62"></script>
-<script type="module" src="./app.js?v=73-compact-brand"></script>
+<script type="module" src="./app.js?v=77-head-lighting-reset"></script>
 </body></html>

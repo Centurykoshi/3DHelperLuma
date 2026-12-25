@@ -169,7 +169,7 @@ export function createLab(api){
     packs[pack]=await res.arrayBuffer()
    }
    if(id===generation)add(entry[0],objectGeometry(packs[pack],entry),true)
-  }catch{error='Object unavailable. Try again.'}
+  }catch{if(id===generation)error='Object unavailable. Try again.'}
   finally{loading=false;redraw()}
  }
  let grid,active,fitAnchor,serial=0,changed=true
@@ -184,19 +184,42 @@ export function createLab(api){
   mesh.rotation.order='YXZ';mesh.rotation.x=-Math.PI/2;mesh.renderOrder=2
   root.add(mesh);return {side,mesh}
  })
- let hiddenModel=null
+ let hiddenModel=null,placedRevision=0,resetPlacement=null
  let visible=false
  function invalidate(){changed=true;api.dirty()}
  function redraw(){invalidate();api.ui()}
- function remove(item){
+ function detachPlaced(item){
   item.node.removeFromParent()
   const materials=new Set()
   item.node.traverse(m=>{if(m.geometry)m.geometry.dispose();if(m.material)materials.add(m.material)})
   materials.forEach(m=>m.dispose())
-  objects.splice(objects.indexOf(item),1);active=objects.at(-1)
+ }
+ function forgetPlacedReset(){resetPlacement=null}
+ function changePlacement(){forgetPlacedReset();placedRevision++}
+ function remove(item){
+  detachPlaced(item)
+  objects.splice(objects.indexOf(item),1);active=objects.at(-1);changePlacement()
+ }
+ function clearPlacedForReset(){
+  generation++ // A request in flight must not repopulate a freshly reset scene.
+  if(!objects.length)return
+  resetPlacement={revision:placedRevision,items:objects.splice(0),active}
+  active=undefined;placedRevision++
+  // Free renderer resources now; a single Undo can reattach the same CPU meshes.
+  resetPlacement.items.forEach(detachPlaced)
+  invalidate()
+ }
+ function restorePlacedAfterReset(revision){
+  if(!resetPlacement||resetPlacement.revision!==revision||objects.length)return false
+  const {items,active:selection}=resetPlacement
+  changePlacement()
+  objects.push(...items);active=selection
+  items.forEach(item=>root.add(item.node))
+  invalidate()
+  return true
  }
  function clear(){
-  hiddenModel=null;generation++;category=choice=0;error=""
+  hiddenModel=null;generation++;changePlacement();category=choice=0;error=""
   while(objects.length)remove(objects.at(-1))
   Object.assign(state,defaults());serial=0;redraw()
  }
@@ -217,7 +240,7 @@ export function createLab(api){
   }
   if(copy)Object.assign(item,{x:clamp(copy.x+(copy.x>0?-30:30),-160,160),y:copy.y,z:copy.z,size:copy.size,turn:copy.turn})
   if(hiddenModel&&hiddenModel===api.read().model&&!objects.length)item.x=0
-  root.add(node);objects.push(item);active=item;redraw()
+  root.add(node);objects.push(item);active=item;changePlacement();redraw()
   globalThis.requestAnimationFrame?.(()=>{
    const edit=document.getElementById('lab-placement')
    if(!edit)return
@@ -324,7 +347,7 @@ export function createLab(api){
   button(controls,hidden?'Restore model':'Hide model',()=>{hiddenModel=hidden?null:main;redraw()}).disabled=!main
   button(controls,'Clear scene',()=>{
    if(objects.length&&!window.confirm('Remove all added figures and objects and hide the main model?'))return
-   generation++;while(objects.length)remove(objects.at(-1))
+   generation++;changePlacement();while(objects.length)remove(objects.at(-1))
    hiddenModel=main;redraw()
   }).disabled=hidden&&!objects.length&&!loading
   const ground=section('Perspective floor'),toggles=row(ground)
@@ -436,11 +459,27 @@ export function createLab(api){
    root.visible=false
   }
  }
+ // Fit remains a render-camera adjustment. Reset its anchor without
+ // clearing objects, placement or guides or editing OrbitControls itself.
+ function fitView(){
+  return fitAnchor?{target:fitAnchor.target.toArray(),scale:fitAnchor.scale}:null
+ }
+ function restoreFitView(value){
+  const {cam}=api.read()
+  fitAnchor=value?{cam,target:V().fromArray(value.target),scale:value.scale}:null
+  invalidate()
+ }
+ function recenterFitView(){
+  const {cam,ctrl,model}=api.read()
+  const scale=cam.isOrthographicCamera?(cam.top-cam.bottom)/(2*cam.zoom):cam.position.distanceTo(ctrl.target)
+  restoreFitView(model&&state.fit&&objects.length?{target:ctrl.target.toArray(),scale:Math.max(1e-6,scale)}:null)
+ }
  function center(item){
   const {node}=item
   return node.localToWorld(node.geometry.boundingBox.getCenter(V()))
  }
- return {panel,render,emptyMain:()=>!!hiddenModel&&hiddenModel===api.read().model,
+ return {panel,render,fitView,restoreFitView,recenterFitView,placedRevision:()=>placedRevision,
+  clearPlacedForReset,restorePlacedAfterReset,forgetPlacedReset,emptyMain:()=>!!hiddenModel&&hiddenModel===api.read().model,
   targets:()=>objects.map(o=>({id:o.node.uuid,name:o.name})),
   target(id){
    const item=objects.find(o=>o.node.uuid===id)

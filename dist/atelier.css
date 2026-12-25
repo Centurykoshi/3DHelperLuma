@@ -75,7 +75,7 @@ aside{position:absolute;right:var(--right);top:calc(var(--top) + 62px);width:var
 @supports ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){.inspector-head{background:rgba(42,51,60,.76)}}
 h2{font-size:1.15rem;letter-spacing:-.025em;font-weight:650}
 .inspector-head h2,.dialog-head h2{flex:1}
-#reset{font-size:.8rem;min-height:36px;padding:6px 9px}
+.toolbar .context-reset{white-space:nowrap}
 #panel section{display:flex;flex-direction:column;gap:11px;padding:17px 16px;border-bottom:1px solid rgba(224,237,245,.16)}
 #panel section:last-child{border:0}
 h3{color:var(--ink);font-size:.92rem;font-weight:650;letter-spacing:-.012em}
@@ -175,8 +175,7 @@ body{font-family:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,san
 #inspector,.view-picker{scrollbar-color:#59606b transparent;scrollbar-width:thin}
 .inspector-head{min-height:54px;padding:6px 10px 6px 18px;background:#222730;z-index:2}
 .inspector-head h2{font-size:1.05rem;letter-spacing:-.02em}
-#reset,#dismiss{background:transparent;color:#d0d6df}
-#reset{min-height:32px;padding:6px 10px;border:1px solid var(--line)}
+#dismiss{background:transparent;color:#d0d6df}
 #panel section{padding:0 18px 19px;gap:12px;border-color:var(--line)}
 #panel section.folded{padding-block:0}
 #panel .folded>:not(h3){display:none}
@@ -342,7 +341,7 @@ main #muscle-readout.muscle-readout{
  .pin{height:42px;width:42px;touch-action:none}
  .pin::after{height:13px;width:13px}
  #panel input[type=range]{min-height:40px;min-width:0;touch-action:pan-y}
- #panel :is(button:not(.swatch),select,summary,.nativePick),#reset,#dismiss{min-height:44px}
+ #panel :is(button:not(.swatch),select,summary,.nativePick),#dismiss,.toolbar .context-reset{min-height:44px}
  #panel select{font-size:16px}
  .dock button{touch-action:manipulation}
 }
@@ -376,22 +375,19 @@ main #muscle-readout.muscle-readout{
  .dock button{flex:1 0 auto;min-width:54px;padding-inline:7px}
 }
 
-#panel :is(#import-model,#import-photo),.inspector-head #reset{
+#panel :is(#import-model,#import-photo){
  background:linear-gradient(150deg,#e4dadd,#c8b7bc);
  color:#321d25;border:1px solid #e9dfe2;font-weight:650;
  box-shadow:inset 0 1px 0 #ffffff75,0 2px 7px #52102b20;
 }
 #panel :is(#import-model,#import-photo)::before{content:'＋';margin-right:6px}
 @media(hover:hover){
- #panel :is(#import-model,#import-photo):enabled:hover,.inspector-head #reset:hover{
+ #panel :is(#import-model,#import-photo):enabled:hover{
   background:linear-gradient(150deg,#eee6e8,#d8c9cd);border-color:#f2e3e8;
  }
 }
-#panel :is(#import-model,#import-photo):enabled:active,.inspector-head #reset:active{background:#bdaeb3}
+#panel :is(#import-model,#import-photo):enabled:active{background:#bdaeb3}
 .view-open :is(#pins,#bones,#hint){display:none!important}
-.inspector-head #reset{background:linear-gradient(150deg,#e3d5d9,#c6adb4);color:#302329;border-color:#e6d8dc}
-.inspector-head #reset:hover{background:linear-gradient(150deg,#eee5e8,#d5bfc5);border-color:#efe5e8}
-.inspector-head #reset:active{background:#bea6ad}
 
 #panel .scene-picker{min-width:0;background:#12101a24;border-radius:11px}
 #panel .scene-picker summary{display:grid;grid-template-columns:auto minmax(0,1fr) 7px;align-items:center;gap:10px;min-height:42px;margin:0;padding:9px 13px;list-style:none;border:1px solid #ffffff1c;background:linear-gradient(140deg,#ffffff12,#ffffff05)}
