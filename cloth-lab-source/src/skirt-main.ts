@@ -72,7 +72,7 @@ if(embedded){
 }
 const helpButton=h('button',{type:'button',class:'skirt-help-button','aria-label':'Help','aria-haspopup':'dialog',title:'Help'},'?');
 if(embedded){
- const back=h('button',{type:'button',class:'embed-back','aria-label':'Back to Luma',title:'Back to Luma'},'> LUMA');
+ const back=h('button',{type:'button',class:'embed-back','aria-label':'Back to Luma',title:'Back to Luma'},'Luma');
  header.append(back);
  back.addEventListener('click',()=>signal('cloth-lab:close-request'));
 }
