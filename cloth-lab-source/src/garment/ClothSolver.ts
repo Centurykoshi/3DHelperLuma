@@ -6,6 +6,7 @@ import { BodyContacts } from './BodyContacts';
 import { SEARCH_LANES, type BoundKernel, type ClothGpu, type KernelName } from './clothGpu';
 import { NO_VERTEX, weaveElements, clothTopology, vertexInverseMass, type ClothPattern, type Edges, type Group, type Hinges } from './clothTopology';
 import type { Fabric } from './garments';
+import { fingerprint, type SolverStanding } from './preparedStanding';
 import { GRIP_SPEED, MAX_SUBSTEPS, SUBSTEP, stepDuration } from './clothTime';
 
 /** 重铺预解的模拟时间上限（秒）。布被腿和地面夹紧时，局部张力可能一直无法释放。 */
@@ -200,6 +201,36 @@ export class ClothSolver {
   /** 每子步两层布各自移动半个间距，仍能在接触前找到彼此。 */
   contactTravel(duration: number): number {
     return 0.5 * this.selfDistance * duration / SUBSTEP;
+  }
+
+  /** Constraint identity includes the actual generated edge/hinge rest values
+   * and inverse masses, not merely vertex counts. */
+  standingConstraints(): string {
+    const { edges, hinges } = this;
+    return fingerprint([edges.pairs, edges.length, edges.stiffness, edges.opposite,
+      hinges.vertices, hinges.weight, this.inverseMass, this.backstop, this.leash]);
+  }
+
+  capturePrepared(): SolverStanding {
+    return { positions: this.positions.slice(), touched: this.contacts.touched.slice(),
+      releaseStep: this.releaseStep, stool: this.stool };
+  }
+
+  /** Recreate the post-warm buffer state in a fresh solver. Inverse mass comes
+   * from the identical generated constraints, and x/previous are written with
+   * the same Float32 positions. Native saveStanding then clears velocities. */
+  loadPrepared({ positions, touched, releaseStep, stool }: SolverStanding): boolean {
+    if (!(positions instanceof Float32Array) || positions.length !== this.positions.length ||
+        !positions.every(Number.isFinite) || !(touched instanceof Uint32Array) ||
+        touched.length !== this.contacts.touched.length ||
+        !Number.isInteger(releaseStep) || releaseStep < 0 || releaseStep > RELEASE_STEPS ||
+        !Number.isFinite(stool) || stool !== 0) return false;
+    this.positions.set(positions);
+    this.reset(stool);
+    this.releaseStep = releaseStep;
+    // Surface reconstruction uses the last hidden advance's contact masks.
+    this.contacts.touched.set(touched);
+    return true;
   }
 
   /** 穿好衣服时只保存一次站姿。显存中的第四分量是逆质量，随位置原样保留。 */

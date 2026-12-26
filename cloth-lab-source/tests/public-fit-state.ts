@@ -6,10 +6,10 @@ import {createInitialState,selectClothingTab,setUpperFigure,activeFullBodyFit,ha
 import {recordKey,garmentArchiveChoices,applyGarmentArchiveChoice,readCloth,canApplyDressFitRecord,type ClothRecord} from '../src/garment/clothArchive';
 import {defaultFabricColor} from '../src/render/fabricColors';
 import {torsoAnglesById} from '../src/torso/presets';
-assert(FIT_TRIAL_ENABLED);assert.equal(GARMENT_KINDS.length,19);assert.equal(VISIBLE_DRESS_KINDS.length,11);
+assert(FIT_TRIAL_ENABLED);assert.equal(GARMENT_KINDS.length,21);assert.equal(VISIBLE_DRESS_KINDS.length,11);
 for(const sex of ['female','male'] as const){
- const accepted=sex==='female'?['aline','maxi','midi'] as const:['aline','maxi'] as const;
- for(const kind of accepted){for(const n of [0,15,30,40,50,60,70,85,100]){assert.equal(resolveFitValue(kind,sex,n).effective,n);assert.equal(garmentSpec(kind,'regular',sex,'long',n),garmentSpec(kind,'regular',sex,'long',n))}assert.equal(garmentSpec(kind,'regular',sex,'long',70),garmentSpec(kind,'regular',sex));}
+ const accepted=sex==='female'?['aline','maxi','midi','aline-profile-v3','maxi-profile-v3'] as const:['aline','maxi','aline-profile-v3','maxi-profile-v3'] as const;
+ for(const kind of accepted){for(const n of resolveFitValue(kind,sex,50).values){assert.equal(resolveFitValue(kind,sex,n).effective,n);assert.equal(garmentSpec(kind,'regular',sex,'long',n),garmentSpec(kind,'regular',sex,'long',n))}assert.equal(garmentSpec(kind,'regular',sex,'long',70),garmentSpec(kind,'regular',sex));}
  for(const kind of GARMENT_KINDS)if(!accepted.some(k=>k===kind))assert(!resolveFitValue(kind,sex,30).supported);
 }
 assert.equal(defaultFabricColor(IVORY),'#e6d8b6');

@@ -14,7 +14,7 @@ selectClothingTab(s, 'upper');
 applyTorsoPreset(s, 'upper', 'raise');
 selectClothingTab(s, 'full');
 assert.equal(clothingTab(s), 'full');
-assert.equal(s.garment.upper.kind, 'maxi');
+assert.equal(s.garment.upper.kind, 'maxi-profile-v3');
 applyTorsoPreset(s, 'upper', 'stepUp');
 selectClothingTab(s, 'lower');
 assert.equal(clothingTab(s), 'lower');

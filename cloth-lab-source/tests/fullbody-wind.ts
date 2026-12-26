@@ -32,6 +32,10 @@ selectClothingTab(s,'lower');selectClothingTab(s,'full');assert.deepEqual(active
 setClothWind(s,back);resetClothPose(s);assert.deepEqual(activeClothWind(s),back);
 assert.deepEqual(s.garment.wind,bottoms);
 
+assert.equal(s.garment.upper.kind,'maxi-profile-v3');
+// Explicitly test the original legacy maxi record, while new fresh selections
+// use the separately versioned stronger Maxi cut.
+s.garment.upper.kind='maxi';
 const garment=s.garment.upper.kind;
 assert.equal(garment,'maxi');
 const base:ClothRecord={options:{kind:garment,fit:'regular',sleeve:'long',upperFigure:'male',pleatedLength:null,tuning:defaultTuning(garment),unbuttoned:0},

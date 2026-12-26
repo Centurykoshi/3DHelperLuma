@@ -30,6 +30,8 @@ key('ArrowRight');await new Promise(r=>setTimeout(r,200));assert.equal(activeFul
 key('Home');await new Promise(r=>setTimeout(r,200));assert.equal(activeFullBodyFit(store.get()),0);
 key('End');await new Promise(r=>setTimeout(r,200));assert.equal(activeFullBodyFit(store.get()),100);assert.equal(prevented,3);
 store.update(x=>{x.garment.upper.kind='maxi'});assert.equal(input.disabled,false);assert.equal(input.value,'50');
+store.update(x=>{x.garment.upper.kind='maxi-profile-v3'});assert.equal(input.value,'50');assert.equal(cap.textContent,'21 tested stops · snaps on release');key('ArrowLeft');await new Promise(r=>setTimeout(r,200));assert.equal(activeFullBodyFit(store.get()),45);
+store.update(x=>{x.garment.upper.kind='aline-profile-v3'});assert.equal(input.value,'50');assert.equal(cap.textContent,'21 tested stops · snaps on release');
 store.update(x=>{x.garment.upper.kind='midi'});assert.equal(input.disabled,false);assert(cap.textContent.includes('original seam strain'));
 store.update(x=>setUpperFigure(x,'male'));assert.equal(row.hidden,false);assert.equal(input.disabled,true);assert.equal(cap.textContent,'Fit testing pending');
 store.update(x=>{x.garment.upper.kind='cascade'});assert.equal(row.hidden,false);assert.equal(input.disabled,true);

@@ -9,7 +9,7 @@ import {BACKDROP_PRESETS, STUDIO_BACKGROUND, STUDIO_COLORS_DEFAULTS, type HexCol
 import {studioColorField} from './StudioColorField';
 import {fabricColor,setFabricPreference} from '../render/fabricColors';
 import { HALVES, UPPER_FIGURES, type Half } from '../torso/figures';
-import { VISIBLE_DRESS_KINDS, isLegacyIvory } from '../garment/garmentVisibility';
+import { VISIBLE_DRESS_KINDS, isLegacyDress } from '../garment/garmentVisibility';
 import { TOPS, BOTTOM_KINDS, SHIRT_BUTTONS, SHIRT_FITS, SHIRT_SLEEVES, PLEATED_LENGTH, DEFAULT_PLEATED_LENGTH, SHARPNESS_RANGE, STIFFNESS_RANGE } from '../garment/garments';
 import { tr, type Messages } from '../i18n';
 import { createFullBodyFitControl } from './FullBodyFitControl';
@@ -61,10 +61,10 @@ function garmentSection(store: S, redress: () => void): HTMLElement {
       watch(store,s=>{
         const kind=s.garment.upper.kind;
         picker.setAttribute('aria-label',tr(m=>m.garment.styleLabel)(s));
-        legacy.hidden=!isLegacyIvory(kind);
-        legacy.value=isLegacyIvory(kind)?kind:'';
-        legacy.textContent=isLegacyIvory(kind)?tr(m=>m.garment.kinds[kind])(s):'';
-        if(isLegacyIvory(kind)||VISIBLE_DRESS_KINDS.some(k=>k===kind))picker.value=kind;
+        legacy.hidden=!isLegacyDress(kind);
+        legacy.value=isLegacyDress(kind)?kind:'';
+        legacy.textContent=isLegacyDress(kind)?tr(m=>m.garment.kinds[kind])(s)+((kind==='aline'||kind==='maxi')?' · legacy':''):'';
+        if(isLegacyDress(kind)||VISIBLE_DRESS_KINDS.some(k=>k===kind))picker.value=kind;
       });
       const selected=row(store,tr(m=>m.garment.styleLabel),picker);selected.classList.add('garment-style-row');
       return selected;

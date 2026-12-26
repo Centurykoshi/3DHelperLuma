@@ -80,7 +80,7 @@ export const en: Messages = {
   },
   garment: {
     title: 'Garment',
-    kinds: { 'photo-kameez-gore-front-ease-test':'Ivory', 'maxi-tailored':'Tailored maxi', 'photo-kameez-natural-eased':'Ivory · legacy original', 'photo-red-top':'Red tunic · Top study', tiered: 'Tiered midi', puff: 'Puff-sleeve flare', cascade: 'Cascade gown', cropped: 'Jacket mini', swing: 'Swing mini', ruched: 'Ruched mini', aline: 'A-line dress', midi: 'Belted midi', maxi: 'Maxi dress', shirt: 'Shirt', coat: 'Coat', down: 'Down jacket', pleated: 'Pleated skirt', skirt: 'Long skirt', trousers: 'Trousers' },
+    kinds: {'aline-profile-v3':'A-line dress', 'maxi-profile-v3':'Maxi dress',  'photo-kameez-gore-front-ease-test':'Ivory', 'maxi-tailored':'Tailored maxi', 'photo-kameez-natural-eased':'Ivory · legacy original', 'photo-red-top':'Red tunic · Top study', tiered: 'Tiered midi', puff: 'Puff-sleeve flare', cascade: 'Cascade gown', cropped: 'Jacket mini', swing: 'Swing mini', ruched: 'Ruched mini', aline: 'A-line dress', midi: 'Belted midi', maxi: 'Maxi dress', shirt: 'Shirt', coat: 'Coat', down: 'Down jacket', pleated: 'Pleated skirt', skirt: 'Long skirt', trousers: 'Trousers' },
     styleLabel:'Style', materialLabel:'Material', fabricBehaviorLabel:'Fabric behavior', resetFabricLabel:'Reset',
     figure: 'Cut',
     figures: { male: 'Men’s', female: 'Women’s' },

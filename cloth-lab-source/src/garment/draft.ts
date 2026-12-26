@@ -601,6 +601,15 @@ function shellField(spec: TopSpec, body: BodyShape, frames: TorsoFrames): Field 
       return shell - front * (0.008 * bust * (1 + Math.cos(x * 128)) +
         0.006 * waistBand * (1 + Math.sin(y * 108 + x * x * 125 + x * 7)));
     }
+    if(spec.measuredTorsoFit){
+      // Measured native trunk around underbust/abdomen only. A positive
+      // distance correction can only remove excess cloth from the original
+      // shell, never push it out or shrink the body. Fade out before the
+      // actual native armhole (1.282m) and before leg-root transition.
+      const u=ramp(y,1.00,1.09),v=ramp(y,1.28,1.18);
+      const smooth=(t:number)=>t*t*(3-2*t),w=spec.measuredTorsoFit.strength*smooth(u)*smooth(v);
+      return shell+w*Math.max(0,body.distance(x,y,z,body.parts.trunk)-spec.measuredTorsoFit.gap-shell);
+    }
     return shell;
   };
 }

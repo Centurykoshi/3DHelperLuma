@@ -42,7 +42,7 @@ export function chooseClothArchive(locale: Locale, action: ArchiveAction, kind: 
       const list=h('div',{class:'cloth-saves'});
       for(const choice of choices){
         const item=h('button',{type:'button',class:'button archive-choice'},
-          h('span',{},choice.name??(labels.legacyDraft+(choice.original70?' · 70 '+m.dressFits.relaxed:choice.fit?' · '+choice.fit.fullBodyFit:''))),h('small',{},m.kinds[choice.kind]));
+          h('span',{},choice.name??(labels.legacyDraft+(choice.original70?' · 70 '+m.dressFits.relaxed:choice.fit?' · '+choice.fit.fullBodyFit:''))),h('small',{},m.kinds[choice.kind]+((choice.kind==='aline'||choice.kind==='maxi')?' · legacy':'')));
         item.onclick=()=>dialog.close(choice.id);list.append(item);
       }
       form.append(list);
