@@ -1,0 +1,20 @@
+// @ts-nocheck
+import assert from 'node:assert/strict';
+import {Store,createInitialState,selectClothingTab,SKIRT_DISPLAY_DEFAULTS} from '../src/state';
+import {IntegratedModeStore} from '../src/joinedFullBody/modeStore';
+const original=createInitialState('en');selectClothingTab(original,'full');original.garment.upper.kind='maxi-profile-v3';original.garment.fullBodyWind={speed:2.5,azimuth:90};original.garment.dressFits={'maxi-profile-v3':{female:25}};original.fabricColors={'maxi-profile-v3':'#112233'};original.view.background='#5a3030';
+const normal=new Store(original);const preserved=structuredClone(normal.get().garment),colors=structuredClone(normal.get().fabricColors);
+let enabled=false,accept=true,transitions=[];
+const mux=new IntegratedModeStore(normal,()=>enabled,mode=>{transitions.push(mode);return accept});
+assert.equal(mux.mode,'full');assert.equal(mux.choose('experiment'),false);assert.equal(transitions.length,0);
+enabled=true;accept=false;assert.equal(mux.choose('experiment'),false);assert.equal(mux.mode,'full');accept=true;
+assert(mux.choose('experiment'));assert.equal(mux.mode,'experiment');assert.equal(mux.get().garment.upper.kind,'swing');assert.equal(mux.get().garment.fullBodyWind.speed,2.5);assert.deepEqual(normal.get().garment,preserved);
+mux.update(s=>{s.view.background='#624141';s.skirtDisplay={...SKIRT_DISPLAY_DEFAULTS,followLight:false};s.garment.upper.kind='swing';s.garment.fullBodyWind.speed=1.5;s.fabricColors.swing='#ffffff'});
+assert.equal(mux.get().garment.fullBodyWind.speed,1.5);
+mux.update(s=>{s.garment.upper.kind='maxi-profile-v3';s.garment.upperFigure='male';s.garment.fineTuning=true;s.pullFabricEnabled=true});
+assert.equal(mux.get().garment.upper.kind,'maxi-profile-v3');assert.equal(mux.get().garment.upperFigure,'male');assert.equal(mux.get().garment.fineTuning,true);assert.equal(mux.get().pullFabricEnabled,true);
+mux.update(s=>{s.garment.fullBodyWind={speed:0,azimuth:90}});
+assert.equal(normal.get().view.background,'#5a3030');assert.deepEqual(normal.get().garment,preserved);assert.deepEqual(normal.get().fabricColors,colors);
+assert(mux.choose('full'));assert.equal(mux.mode,'full');assert.deepEqual(normal.get().garment,preserved);assert.equal(normal.get().view.background,'#624141');assert.deepEqual(normal.get().fabricColors,colors);assert.equal(normal.get().skirtDisplay.followLight,false);
+assert(mux.choose('experiment'));assert.equal(mux.get().fabricColors.swing,'#ffffff');assert.deepEqual(mux.get().garment.fullBodyWind,{speed:0,azimuth:90});assert(mux.choose('lower'));assert.equal(mux.mode,'lower');assert(mux.choose('upper'));assert.equal(mux.mode,'upper');mux.dispose();
+console.log('PASS same original Store semantics, exact legacy garment/Fit/Wind/saves identity preserved, independent joined state, shared Studio appearance only, mode readiness guard, all 4 mode routing. No actual joined cloth runtime or DOM claim.');

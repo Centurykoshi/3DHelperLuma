@@ -12,6 +12,7 @@ import { HALVES, UPPER_FIGURES, type Half } from '../torso/figures';
 import { VISIBLE_DRESS_KINDS, isLegacyDress } from '../garment/garmentVisibility';
 import { TOPS, BOTTOM_KINDS, SHIRT_BUTTONS, SHIRT_FITS, SHIRT_SLEEVES, PLEATED_LENGTH, DEFAULT_PLEATED_LENGTH, SHARPNESS_RANGE, STIFFNESS_RANGE } from '../garment/garments';
 import { tr, type Messages } from '../i18n';
+import {joinedDisabled,protectControl,type JoinedUiPolicy} from '../joinedFullBody/uiPolicy';
 import { createFullBodyFitControl } from './FullBodyFitControl';
 import { LIGHT_TYPES, resetStudioLighting, type Source, LIGHT_PRESETS, SKIRT_DISPLAY_DEFAULTS, RANGES, SHADING_MODES, shownHalf, clothingTab, selectClothingTab, windClothingTab, activeClothWind, setClothWind, type ClothingTab, alterGarment, applyTorsoPreset, setTorsoAngles, setUpperFigure, Store, type AppState } from '../state';
 import { TORSO_LOWER, TORSO_UPPER, jointDofs } from '../torso/joints';
@@ -24,18 +25,19 @@ const TABS = [...HALVES, 'full'] as const;
 type S = Store<AppState>;
 const deg = (v: number) => `${v}°`;
 
-export function createSkirtPanel(store: S, redress: () => void, lightControls: HTMLElement): HTMLElement {
+export function createSkirtPanel(store: S, redress: () => void, lightControls: HTMLElement, integratedClothingTabs?:HTMLElement,joinedPolicy?:JoinedUiPolicy): HTMLElement {
   return h('aside', { class: 'panel' },
     section(store,'garment',()=> 'Clothing', [
-      segmented(store, [{value:'lower' as const,label:'Bottoms'}, {value:'upper' as const,label:'Tops'}, {value:'full' as const,label:'Full body'}],
+      integratedClothingTabs??segmented(store, [{value:'lower' as const,label:'Bottoms'}, {value:'upper' as const,label:'Tops'}, {value:'full' as const,label:'Full body'}],
         {get:clothingTab,set:selectClothingTab}),
     ]),
-    ...TABS.map(tab=>showWhen(store,torsoPoseSection(store,tab),s=>clothingTab(s)===tab)),
-    garmentSection(store, redress), showWhen(store,windSection(store),s=>windClothingTab(s)!==null),
+    ...(joinedPolicy?[showWhen(store,h('p',{class:'hint',role:'status'},text(store,()=> 'Cloth paused at Stand. '+joinedPolicy.status()+'. Choose a pose or adjust wind to resume.')),()=>joinedPolicy.active()&&!!joinedPolicy.status())]:[]),
+    ...TABS.map(tab=>showWhen(store,torsoPoseSection(store,tab,joinedPolicy),s=>clothingTab(s)===tab)),
+    garmentSection(store, redress,joinedPolicy), showWhen(store,windSection(store,joinedPolicy),s=>windClothingTab(s)!==null),
     shadingSection(store), lightSection(store, lightControls), viewSection(store));
 }
 
-function garmentSection(store: S, redress: () => void): HTMLElement {
+function garmentSection(store: S, redress: () => void,joinedPolicy?:JoinedUiPolicy): HTMLElement {
   type Garment = AppState['garment'];
   const bind = <V>(get: (garment: Readonly<Garment>) => V, set: (garment: Garment, v: V) => void): Binding<AppState, V> => ({
     get: (s) => get(s.garment),
@@ -44,8 +46,9 @@ function garmentSection(store: S, redress: () => void): HTMLElement {
   const upperFigure = segmented(
     store,
     UPPER_FIGURES.map((value) => ({ value, label: tr((m) => m.garment.figures[value]) })),
-    { get: (s) => s.garment.upperFigure, set: setUpperFigure },
+    { get: (s) => s.garment.upperFigure, set: (s,v)=>{if(!joinedPolicy?.active()||v==='female')setUpperFigure(s,v)} },
   );
+  if(joinedPolicy)watch(store,()=>UPPER_FIGURES.forEach((v,i)=>joinedDisabled(upperFigure.children[i] as HTMLButtonElement,joinedPolicy.active()&&v!=='female','Joined male body is pending native validation')));
   const kindOf = (tab: ClothingTab) => {
     if(tab==='full'){
       // Select the native garment first, then expose only its relevant properties.
@@ -56,10 +59,11 @@ function garmentSection(store: S, redress: () => void): HTMLElement {
       const picker=h('select',{class:'select garment-style-select'},...options,legacy);
       picker.onchange=()=>{
         const kind=VISIBLE_DRESS_KINDS.find(k=>k===picker.value);
-        if(kind)store.update(s=>alterGarment(s,g=>{if(clothingTab(s)==='full')g.upper.kind=kind}));
+        if(kind&&(!joinedPolicy?.active()||joinedPolicy.style(kind)))store.update(s=>alterGarment(s,g=>{if(clothingTab(s)==='full')g.upper.kind=kind}));
       };
       watch(store,s=>{
         const kind=s.garment.upper.kind;
+        if(joinedPolicy)options.forEach((el,i)=>joinedDisabled(el,joinedPolicy.active()&&!joinedPolicy.style(VISIBLE_DRESS_KINDS[i]),'This dress is pending joined-body validation'));
         picker.setAttribute('aria-label',tr(m=>m.garment.styleLabel)(s));
         legacy.hidden=!isLegacyDress(kind);
         legacy.value=isLegacyDress(kind)?kind:'';
@@ -133,12 +137,12 @@ function garmentSection(store: S, redress: () => void): HTMLElement {
     h('h3',{class:'garment-property-heading'},text(store,tr(m=>m.garment.materialLabel))),
     row(store,'Fabric color',h('span',{class:'garment-color-inline'},clothColor,resetColor)),
     h('p',{class:'hint garment-material-hint'},'Custom fabric color is shown in Default shading.'),
-    foldout(store,tr(m=>m.garment.fabricBehaviorLabel),[stiffness,sharpness]));
+    foldout(store,tr(m=>m.garment.fabricBehaviorLabel),[protectControl(store,stiffness,joinedPolicy,'Joined fabric tuning is pending native validation'),protectControl(store,sharpness,joinedPolicy,'Joined fabric tuning is pending native validation')]));
 
   return section(store, 'garment', tr((m) => m.garment.title), [
     ...TABS.map((tab) => showWhen(store, kindOf(tab), (s) => clothingTab(s) === tab)),
     showWhen(store, row(store, tr((m) => m.garment.figure), upperFigure), (s) => s.subject === 'upper'),
-    createFullBodyFitControl(store),
+    createFullBodyFitControl(store,joinedPolicy),
     showWhen(store, group(
       showWhen(store, row(store, tr((m) => m.garment.fit), fit), (s) => s.garment.upper.kind === 'shirt'),
       row(store, tr((m) => m.garment.sleeve), sleeve),
@@ -154,7 +158,7 @@ function garmentSection(store: S, redress: () => void): HTMLElement {
 }
 
 /** 风：风速、吹来的方向；风中的裙摆一直在动，定格后停在这一刻，慢慢画 */
-function windSection(store: S): HTMLElement {
+function windSection(store: S,joinedPolicy?:JoinedUiPolicy): HTMLElement {
   const speed = slider(
     store,
     tr((m) => m.wind.speed),
@@ -174,12 +178,13 @@ function windSection(store: S): HTMLElement {
     },
   });
   return section(store, 'wind', tr((m) => m.wind.title), [
-    speed,
-    showWhen(store, group(row(store, tr((m) => m.wind.direction), azimuth), held), (s) => activeClothWind(s).speed > 0),
+    ...(joinedPolicy?[showWhen(store,h('p',{class:'hint'},text(store,()=>joinedPolicy.windStatus())),()=>joinedPolicy.active())]:[]),
+    protectControl(store,speed,joinedPolicy,'Wind is not currently available for this joined native phase',()=>joinedPolicy?.wind()??false),
+    showWhen(store, group(protectControl(store,row(store, tr((m) => m.wind.direction), azimuth),joinedPolicy,'Wind is not currently available for this joined native phase',()=>joinedPolicy?.wind()??false), protectControl(store,held,joinedPolicy,'Joined cloth hold testing pending')), (s) => activeClothWind(s).speed > 0),
   ]);
 }
 
-function torsoPoseSection(store: S, tab: ClothingTab): HTMLElement {
+function torsoPoseSection(store: S, tab: ClothingTab,joinedPolicy?:JoinedUiPolicy): HTMLElement {
   const half: Half = tab === 'full' ? 'upper' : tab;
   type PartKey = keyof Messages['garment']['parts'];
   // 上半身：躯干（胸）与两臂各一组；下半身：躯干（骨盆）与两腿各一组。按人自己的左右，肢体末端没有自由度
@@ -218,15 +223,22 @@ function torsoPoseSection(store: S, tab: ClothingTab): HTMLElement {
   }));
   const editing: Binding<AppState, number | null> = { get: (s) => s.garment[half].editing, set: (s, joint) => (s.garment[half].editing = joint) };
   const editor = group(h('p', { class: 'hint' }, tab === 'full' ? 'Click a joint point to show its controls. Drag to move it with the native rig; arcs rotate the active joint. Pelvis tilts without translating the grounded body. Waist and Chest share the same torso articulation. While the model settles, tap to select; start a drag when the points align.' : text(store, tr((m) => m.garment.fineTuneHint[half]))), ...jointEditor(store, editing, groups));
-  return section(store, 'pose', tr((m) => m.garment.pose), [
-    chips(
+  const presets=tab === 'full' ? FULL_PRESETS : TORSO_PRESETS[half];
+  const poseChips=chips(
       store,
-      (tab === 'full' ? FULL_PRESETS : TORSO_PRESETS[half]).map((p) => ({ value: p.id, label: tr((m) => m.garment.presets[p.labelId ?? p.id]) })),
-      (s, id) => s.garment[half].presetId === id,
-      (s, id) => applyTorsoPreset(s, half, id),
+      presets.map((p) => ({ value: p.id, label: (s:Readonly<AppState>)=>tr((m) => m.garment.presets[p.labelId ?? p.id])(s) })),
+      (s, id) => joinedPolicy?.active()&&tab==='full'?joinedPolicy.selectedPose()===id:s.garment[half].presetId===id,
+      (s, id) => {if(joinedPolicy?.active()){if(joinedPolicy.pose(id))joinedPolicy.choosePose(id);return;}applyTorsoPreset(s, half, id);},
       3,
-    ),
-    showWhen(store, editor, (s) => s.garment.fineTuning),
+    );
+  if(joinedPolicy&&tab==='full')watch(store,()=>presets.forEach((p,i)=>joinedDisabled(poseChips.children[i] as HTMLButtonElement,joinedPolicy.active()&&!joinedPolicy.pose(p.id),'Moving joined cloth for this preset is pending validation')));
+  return section(store, 'pose', tr((m) => m.garment.pose), [showWhen(store,poseChips,()=>tab!=='full'||!joinedPolicy?.active()),
+    ...(joinedPolicy&&tab==='full'?[showWhen(store,group(
+     chips(store,[{value:'stand',label:'Stand'},{value:'relaxed',label:'Arms relaxed'},{value:'open',label:'Arms open'}],
+       (_,id)=>joinedPolicy.selectedPose()===id,(_,id)=>joinedPolicy.choosePose(id),3),
+
+    ),()=>joinedPolicy.active())]:[]),
+    showWhen(store, protectControl(store,editor,joinedPolicy,'Joined joint controls testing pending'), (s) => s.garment.fineTuning),
   ]);
 }
 

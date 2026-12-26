@@ -1,3 +1,4 @@
+import {protectControl,type JoinedUiPolicy} from '../joinedFullBody/uiPolicy';
 import type { ArchiveAction } from '../garment/clothArchive';
 import { languages, LOCALES, MESSAGES, tr } from '../i18n';
 import { SUBJECTS, type Subject, shownHalf, type AppState, type Store } from '../state';
@@ -26,7 +27,7 @@ export function mountTopBar(store: Store<AppState>, header: HTMLElement, choose:
   header.append(subjects, locales);
 }
 
-export function clothTools(store: Store<AppState>, run: (action: ArchiveAction) => void, toggleHeld:()=>boolean, resetPose:()=>void): HTMLElement {
+export function clothTools(store: Store<AppState>, run: (action: ArchiveAction) => void, toggleHeld:()=>boolean, resetPose:()=>void,joinedPolicy?:JoinedUiPolicy): HTMLElement {
   const hold=button(store,s=>s.garment.held?'Resume cloth':'Freeze folds',()=>{if(!toggleHeld())feedback.textContent='Wait for the cloth to be ready.';},'pull-hold');
   hold.title='E — freeze or resume the last rendered cloth shape';
   hold.setAttribute('aria-keyshortcuts','E');
@@ -60,6 +61,12 @@ export function clothTools(store: Store<AppState>, run: (action: ArchiveAction) 
     message.textContent = garment.archive ? MESSAGES[locale].garment.archive[garment.archive] : '';
     if (garment.archive) timer = window.setTimeout(() => store.update((s) => { s.garment.archive = null; }), 2000);
   });
-  const tools = h('div', { class: 'cloth-tools-container' },pullTools,h('div',{class:'cloth-tools'},pull,reset,save,load,message));
+  protectControl(store,pull,joinedPolicy,'Joined Pull Fabric testing pending');
+  protectControl(store,hold,joinedPolicy,'Joined Freeze testing pending');
+  protectControl(store,save,joinedPolicy,'Joined fold archive testing pending');
+  protectControl(store,load,joinedPolicy,'Joined fold archive testing pending');
+  const nativeStatus=h('span',{class:'cloth-status',role:'status','aria-live':'polite'});
+  if(joinedPolicy)watch(store,()=>{nativeStatus.textContent=joinedPolicy.active()?joinedPolicy.status():'';nativeStatus.hidden=!nativeStatus.textContent});
+  const tools = h('div', { class: 'cloth-tools-container' },pullTools,h('div',{class:'cloth-tools'},pull,reset,save,load,message,...(joinedPolicy?[nativeStatus]:[])));
   return showWhen(store, tools, (s) => shownHalf(s) !== null && !s.garment.failure);
 }

@@ -21,7 +21,7 @@ export class FitCommitDraft {
   cancel(){this.cancelTimer();this.value=null;this.key=null;this.preview(null)}
   sync(){const now=this.read();if(this.key!==null&&(!now.enabled||this.key!==now.key))this.cancel();else if(!this.pending)this.preview(null)}
 }
-export function createFullBodyFitControl(store:Store<AppState>):HTMLElement{
+export function createFullBodyFitControl(store:Store<AppState>,joined?:{active():boolean;fitValue():number|null}):HTMLElement{
   const input=h('input',{type:'range',class:'fit-range',min:'0',max:'100',step:'1','aria-label':'Fit','aria-describedby':'full-body-fit-caption'});
   const value=h('output',{class:'fit-value','aria-live':'polite'});
   const cap=h('p',{class:'fit-cap',id:'full-body-fit-caption'});
@@ -33,13 +33,19 @@ export function createFullBodyFitControl(store:Store<AppState>):HTMLElement{
   input.id='full-body-fit-range';label.htmlFor=input.id;
   const markers=h('div',{class:'fit-markers','aria-hidden':'true'},...Object.values(FIT_ANCHORS).map(n=>h('span',{style:'left:'+n+'%'},String(n))));
   const row=h('div',{class:'fullbody-fit-slider'},label,input,markers,ticks,cap);
-  const read=()=>{const s=store.get(),g=s.garment;return{key:g.upper.kind+':'+g.upperFigure+':'+s.subject,value:activeFullBodyFit(s),visible:clothingTab(s)==='full',enabled:hasFullBodyFit(s),resolve:(n:number)=>resolveFitValue(g.upper.kind,g.upperFigure,n)}};
+  const read=()=>{const s=store.get(),g=s.garment;
+    if(joined?.active()){
+      const n=joined.fitValue()??50;return {key:'joined:'+g.upper.kind,value:n,visible:true,enabled:false,resolve:(requested:number):FitResolution=>({requested,effective:n,min:n,max:n,supported:false,nativeParameter:n,validationVersion:null,values:[n]})};
+    }
+    return{key:g.upper.kind+':'+g.upperFigure+':'+s.subject,value:activeFullBodyFit(s),visible:clothingTab(s)==='full',enabled:hasFullBodyFit(s),resolve:(n:number)=>resolveFitValue(g.upper.kind,g.upperFigure,n)}};
   const format=(n:number)=>{const anchor=Object.entries(FIT_ANCHORS).find(([,v])=>v===n)?.[0] as keyof typeof FIT_ANCHORS|undefined;return anchor?n+' · '+tr(m=>m.garment.dressFits[anchor])(store.get()):String(n)};
   const render=(draft:FitResolution|null)=>{
     const now=read();row.hidden=!now.visible;input.disabled=!now.enabled;const r=draft??now.resolve(now.value);
     input.value=String(draft?r.requested:r.effective);
-    input.style.setProperty('--fit-progress',input.value+'%');
-    value.textContent=draft&&r.requested!==r.effective?r.requested+' → '+format(r.effective):format(r.effective);
+    const fixed=joined?.active()&&joined.fitValue()===null;
+    input.setAttribute('data-fixed-cut',String(!!fixed));
+    input.style.setProperty('--fit-progress',fixed?'0%':input.value+'%');
+    value.textContent=fixed?'Fixed native cut':(joined?.active()?'Fixed '+r.effective:draft&&r.requested!==r.effective?r.requested+' → '+format(r.effective):format(r.effective));
     input.setAttribute('aria-valuetext',value.textContent);input.setAttribute('aria-label',tr(m=>m.garment.fit)(store.get()));
     cap.textContent=now.enabled?(r.relativeInheritedStrain?r.values.length+' tested stops · original seam strain':r.values.length+' tested stops · snaps on release'):'Fit testing pending';
     cap.setAttribute('title',now.enabled?'Tested stops: '+r.values.join(', ')+(r.relativeInheritedStrain?' — original seam strain remains; cloth motion not validated.':'. Cloth motion not yet validated.'):'This style/body does not have validated fit settings yet.');

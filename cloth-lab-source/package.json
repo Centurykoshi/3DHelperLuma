@@ -21,7 +21,8 @@
   "dependencies": {
     "@fontsource-variable/geist": "^5.3.1",
     "@fontsource-variable/geist-mono": "^5.3.1",
-    "three": "^0.187.0"
+    "three": "^0.187.0",
+    "three-mesh-bvh": "^0.10.1"
   },
   "devDependencies": {
     "@types/node": "^24.19.5",

@@ -1,3 +1,4 @@
+import {protectControl,type JoinedUiPolicy} from '../joinedFullBody/uiPolicy';
 import { icon } from './icons';
 import { tr, type Messages } from '../i18n';
 import { setFineTuning, shownHalf, type AppState, type Store } from '../state';
@@ -10,13 +11,15 @@ const HAND_VIEWS = ['palm', 'back', 'thumb', 'pinky'] as const satisfies readonl
 const TORSO_VIEWS = ['torso-front', 'torso-back', 'torso-left', 'torso-right'] as const satisfies readonly ViewId[];
 
 /** 画面底部的快捷栏：人台的关节微调开关 + 当前主体的四个方向的视角 + 截图 */
-export function createToolbar(store: Store<AppState>, onView: (id: string) => void, onCapture: () => void): HTMLElement {
+export function createToolbar(store: Store<AppState>, onView: (id: string) => void, onCapture: () => void,joinedPolicy?:JoinedUiPolicy): HTMLElement {
   const isGarment = (s: Readonly<AppState>) => shownHalf(s) !== null;
   const views = (ids: readonly ViewId[], shown: (s: Readonly<AppState>) => boolean) =>
     ids.map((id) => showWhen(store, button(store, tr((m) => m.views[id]), () => onView(id), 'tool'), shown));
   const fineTune = toggleButton(store, tr((m) => m.garment.fineTune), { get: (s) => s.garment.fineTuning, set: setFineTuning }, 'tool');
   fineTune.prepend(icon('adjust'));
   const capture = button(store, { icon: 'camera', label: tr((m) => m.capture) }, onCapture, 'tool capture');
+  protectControl(store,fineTune,joinedPolicy,'Joined joint controls testing pending');
+  protectControl(store,capture,joinedPolicy,'Capture awaits a fully audited actual GPU frame',()=>joinedPolicy?.capture()??false);
   const onlyGarment = <E extends HTMLElement>(el: E) => showWhen(store, el, isGarment);
   return h(
     'nav',

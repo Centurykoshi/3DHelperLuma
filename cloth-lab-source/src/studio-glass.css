@@ -174,3 +174,7 @@ dialog:is(.skirt-help,.cloth-dialog)::backdrop {background:#0a0c111c}
 .fullbody-fit-slider[data-fit-enabled="false"] .fit-value,.fullbody-fit-slider[data-fit-enabled="false"] .fit-ticks{opacity:.74}
 .fullbody-fit-slider[hidden]{display:none}
 @media(pointer:coarse){.fullbody-fit-slider{--fit-thumb:24px}.fullbody-fit-slider .fit-range{height:44px}}
+
+/* Experiment's fixed native paper has no supported numeric fit value. */
+.fullbody-fit-slider .fit-range[data-fixed-cut="true"]::-webkit-slider-thumb{opacity:0}
+.fullbody-fit-slider .fit-range[data-fixed-cut="true"]::-moz-range-thumb{opacity:0}

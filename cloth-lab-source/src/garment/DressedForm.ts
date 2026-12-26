@@ -25,7 +25,8 @@ import {
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { ArmClearance, type DressFormPart, DRESS_FORM_COLOR, PosedLegs, buildDressForm, type LegForm } from '../torso/dressForm';
 import { BodyShape } from '../torso/bodyShape';
-import type { Figure } from '../torso/figures';
+import {JoinedForm,loadAnatomy} from '../torso/joinedForm';
+import { FIGURES,type Figure } from '../torso/figures';
 import { TORSO_JOINT_COUNT, copyFrames, createFrames, interpolateFrames, type TorsoFrames } from '../torso/skeleton';
 import { BOARD, FLOOR, STOOL, visibleStoolHeight } from '../torso/stool';
 import { BUTTON_ID, FABRIC_ID, readPose, type DressedFrame, type DressedGarment, type GarmentPart } from './clothProtocol';
@@ -84,6 +85,10 @@ export class DressedForm {
   private readonly clothSkeleton: Skeleton;
   /** 人台的网格：上半身是跟随各骨骼的几块，下半身是一张蒙皮网格 */
   private form: Mesh[] = [];
+  private anatomy?:JoinedForm;
+  private formVersion=0;
+  private crevice=.007;
+  get joinedVisible(){return !!this.anatomy}
   private readonly floor = support(FLOOR, '#ebd8bd');
   private readonly stool = new Stool();
   private collar: SkinnedMesh | null = null;
@@ -111,6 +116,7 @@ export class DressedForm {
   constructor(
     figure: Figure,
     private readonly legs: () => LegForm,
+    private readonly anatomical=false,
   ) {
     this.skeleton = new Skeleton(this.bones);
     this.clothSkeleton = new Skeleton(this.bones);
@@ -131,6 +137,8 @@ export class DressedForm {
       mesh.removeFromParent();
       mesh.geometry.dispose();
     }
+    this.formVersion++;
+    this.anatomy=undefined;
     this.arms=null;
     this.trunk=[];
     this.display = {start:createFrames(figure),shown:createFrames(figure)};
@@ -155,6 +163,24 @@ export class DressedForm {
 
   private standTrunk(figure: Figure): Mesh[] {
     this.trunk=buildDressForm(figure);
+    if(this.anatomical&&figure===FIGURES.dress.female){
+      const version=this.formVersion;
+      void loadAnatomy().then(data=>{
+        if(version!==this.formVersion)return;
+        const body=new JoinedForm(data);
+        body.setCrevice(this.crevice);
+        if(this.wearing)body.update(this.display.shown);
+        const mesh=shade(new Mesh(body.geometry));
+        mesh.name='dress-form';
+        for(const [i,part] of this.trunk.entries()){
+          if(part.joint<2||part.joint>=9)this.form[i].visible=false;
+        }
+        this.anatomy=body;
+        this.form.push(mesh);
+        this.root.add(mesh);
+        this.applyMaterials();
+      }).catch(error=>console.warn('Using Full Body form while joined geometry is unavailable',error));
+    }
     return this.trunk.map(({ joint, geometry }) => {
       const mesh = shade(new Mesh(geometry));
       this.bones[joint].add(mesh);
@@ -226,6 +252,7 @@ export class DressedForm {
 
   /** 换一件衣服 */
   wear({ dressTrim, crevice, jacketStart, index, parts, uv, joints, weights, lineIds, sheet, trims }: DressedGarment): void {
+    this.crevice=crevice;this.anatomy?.setCrevice(crevice);
     if (this.lower) this.lower.body = new BodyShape(this.bound.figure, crevice);
     else {
       this.arms?.reset();
@@ -296,6 +323,7 @@ export class DressedForm {
     const {start,shown}=this.display;
     const frames = left ? interpolateFrames(start,this.bound,1-left,shown) : copyFrames(this.bound,shown);
     this.arms?.update(frames);
+    this.anatomy?.update(frames);
     if (this.lower?.body) this.lower.legs.update(this.lower.body,frames);
     this.bones.forEach((bone, j) => {
       bone.quaternion.copy(frames.q[j]);

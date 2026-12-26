@@ -65,6 +65,8 @@ export class CameraRig {
     this.listeners.push(listener);
   }
 
+  cancelPointer():void {this.releaseControl()}
+
   private releaseControl(): void {
     if (!this.controls) return;
     this.controls.dispose();

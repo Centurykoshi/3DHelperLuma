@@ -215,9 +215,9 @@ const until=async(n:number)=>{
  while(messages.length<n){if(performance.now()>deadline)throw Error('worker timeout');await new Promise(r=>setTimeout(r,2))}
 };
 const message=(idx:number)=>messages[idx];
-// Legacy public canonical and explicitly versioned older numeric choices remain cold.
-send(1);emit(2,30);emit(3,30);await until(3);assert.deepEqual(messages.map(m=>m.type),['dressed','dressed','dressed']);assert.equal(observed.length,0);
-emit(4,30,{fullBodyFitVersion:'wrong-version'});await until(4);assert.equal(message(3).type,'unavailable');assert.equal(observed.length,0);
+// Every validated garment caches independently.
+send(1);emit(2,30);emit(3,30);await until(3);assert.deepEqual(messages.map(m=>m.type),['dressed','dressed','dressed']);assert.deepEqual(observed.map(r=>r.hit),[false,false,true]);
+emit(4,30,{fullBodyFitVersion:'wrong-version'});await until(4);assert.equal(message(3).type,'unavailable');assert.equal(observed.length,3);
 // v5 exact successor recipes: same numeric70 across old and new must never
 // alias; new 5-percent stops must hit only their own actual checked mesh.
 const profile=(kind:'aline-profile-v3'|'maxi-profile-v3',version:string,value:number,sex:'female'|'male'='female')=>({kind,upperFigure:sex,tuning:defaultTuning(kind),fullBodyFit:value,fullBodyFitVersion:version});
@@ -227,7 +227,7 @@ assert.deepEqual(observed.slice(seen).map(r=>r.hit),[false,false,true]);assert.e
 const strongerA=message(offset),strongerC=message(offset+2);assert(strongerA.type==='dressed'&&strongerC.type==='dressed');assert.deepEqual(strongerA.frame,strongerC.frame);
 offset=messages.length;seen=observed.length;
 send(23,profile('maxi-profile-v3',MAXI_PROFILE_VERSION,70));send(24,{kind:'maxi',tuning:defaultTuning('maxi')});send(25,profile('maxi-profile-v3',MAXI_PROFILE_VERSION,70));await until(offset+3);
-assert.deepEqual(observed.slice(seen).map(r=>r.hit),[false,true]);assert.equal(observed.at(-1)!.advances,0);
+assert.deepEqual(observed.slice(seen).map(r=>r.hit),[false,false,true]);assert.equal(observed.at(-1)!.advances,0);
 const maxiA=message(offset),maxiC=message(offset+2);assert(maxiA.type==='dressed'&&maxiC.type==='dressed');assert.deepEqual(maxiA.frame,maxiC.frame);
 offset=messages.length;seen=observed.length;
 send(26,profile('maxi-profile-v3',ALINE_PROFILE_VERSION,70));send(27,{...profile('maxi-profile-v3',MAXI_PROFILE_VERSION,70),fullBodyFitVersion:undefined});await until(offset+2);
@@ -239,8 +239,8 @@ offset=messages.length;seen=observed.length;
 send(29,profile('aline-profile-v3',ALINE_PROFILE_VERSION,30));send(30,{...profile('aline-profile-v3',ALINE_PROFILE_VERSION,30),tuning:{...defaultTuning('aline-profile-v3'),stiffness:2}});send(31,profile('aline-profile-v3',ALINE_PROFILE_VERSION,30));await until(offset+3);
 assert.deepEqual(observed.slice(seen).map(r=>r.hit),[false,false,true]);assert.equal(observed.at(-1)!.advances,0);const a0=message(offset),a1=message(offset+2);assert(a0.type==='dressed'&&a1.type==='dressed');assert.deepEqual(a0.frame,a1.frame);
 worker.onmessage!({data:{type:'step',id:3,route:[],dt:1/60,wind:{speed:0,azimuth:0},grab:null} as ClothRequest});await until(offset+4);assert.deepEqual(message(offset+3),{type:'stepped',id:3,frame:null});
-currentLost({reason:'unknown',message:'mock device loss'} as GPUDeviceLostInfo);await until(offset+5);assert.equal(message(offset+4).type,'lost');send(40,profile('aline-profile-v3',ALINE_PROFILE_VERSION,30));await until(offset+6);assert.equal(message(offset+5).type,'dressed');assert.equal(observed.at(-1)!.hit,false);assert.equal(devices,2);
-console.log('PASS public stronger-only exact warm cache, legacy cold, tuning/version/sex/stale/loss gates',observed);
+currentLost({reason:'unknown',message:'mock device loss'} as GPUDeviceLostInfo);await until(offset+5);assert.equal(message(offset+4).type,'lost');send(40,profile('aline-profile-v3',ALINE_PROFILE_VERSION,30));await until(offset+6);assert.equal(message(offset+5).type,'dressed');assert.equal(observed.at(-1)!.hit,true);assert.equal(devices,2);
+console.log('PASS all garment cache, tuning/version/sex/stale/loss gates',observed);
 
 // User's new independent Full Body live breeze shall never contaminate the
 // canonical standing checkpoint. Record actual native advance call arguments.

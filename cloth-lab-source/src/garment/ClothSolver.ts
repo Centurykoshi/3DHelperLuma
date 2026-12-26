@@ -145,6 +145,9 @@ export class ClothSolver {
   /** 自碰撞时两层布之间保持的距离（米）：各占一个布料厚度；不超过网格边长的一半，再大平整的布会被相邻的格子撑开 */
   readonly selfDistance: number;
 
+  // The joined provider enables the native one-sided limiter on high strain.
+  // Compressed edges remain free to form folds.
+  limitJoinedTension = false;
   private readonly fabric: Fabric;
   private readonly leash: Float32Array;
   private readonly grounded: boolean;
@@ -471,7 +474,7 @@ export class ClothSolver {
         stretchWithGrip(passes.stretchBackward);
       }
       // 机织单元允许剪切，不能用三角形斜边限制它的形变。
-      if (grabbed && !woven) stretchWithGrip(passes.limitStretch);
+      if ((grabbed || this.limitJoinedTension) && !woven) stretchWithGrip(passes.limitStretch);
       if (passes.buttons) run(passes.buttons.kernel, passes.buttons.count);
       run(passes.constrain[s], count);
       // 放在最后：推离人台时，挤在腋下、肘窝里的布会被推到一起，先分开再推又会挤穿

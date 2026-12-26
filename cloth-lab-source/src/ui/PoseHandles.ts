@@ -323,6 +323,8 @@ export class PoseHandles {
     });
   }
 
+  cancelPointer():void {this.release()}
+
   private release(): void {
     if (!this.drag) return;
     const {pointerId,marker,started}=this.drag;

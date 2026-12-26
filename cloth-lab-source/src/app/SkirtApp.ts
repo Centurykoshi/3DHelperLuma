@@ -1,3 +1,4 @@
+
 import { LightHandles } from '../ui/LightHandles';
 /* Skirt-only adaptation of HandRef App.ts, copyright 2026 moayuisuda.
  * Apache-2.0; see LICENSE and NOTICE. Hands/camera paths removed; original
@@ -70,13 +71,15 @@ export class SkirtApp {
  }
  // Retain one prepared mesh and solver per tab. Only the active one steps.
  private outfit(half:ClothingTab) {
-  const cached=this.outfits[half];
+  const owner=this.store;
+  const key=half;
+  const cached=this.outfits[key];
   if(cached)return cached;
   const figure=half==='full'?FIGURES.dress[this.store.get().garment.upperFigure]:figureFor(half,this.store.get().garment.upperFigure);
-  const controller=new GarmentController(figure,()=>this.legs,this.renderer.domElement,()=>this.displayCamera,this.store,failure=>{
-   if(failure||this.store.get().garment.failure)this.store.update(s=>{s.garment.failure=failure});
+  const controller=new GarmentController(figure,()=>this.legs,this.renderer.domElement,()=>this.displayCamera,owner,failure=>{
+   if(failure||owner.get().garment.failure)owner.update(s=>{s.garment.failure=failure});
   },delta=>this.rig.handoffPinch(delta),()=>!this.rig.changingView);
-  this.outfits[half]=controller;
+  this.outfits[key]=controller;
   this.scene.add(controller.model.root);
   return controller;
  }
@@ -136,7 +139,8 @@ export class SkirtApp {
   this.drawRevision++;
   const {garment:g}=s,half=s.subject==='upper'?'upper':'lower';
   const tab=clothingTab(s);
-  if(this.outfits[tab]!==this.active){
+  const switching=this.outfits[tab]!==this.active;
+  if(switching){
    this.active.suspended=true;
    this.active=this.outfit(tab);
    this.lastGripDraw=null;
@@ -166,6 +170,7 @@ export class SkirtApp {
   const shell=this.container.parentElement;
   if(shell && shell.style.getPropertyValue('--studio-backdrop')!==backdrop)
    shell.style.setProperty('--studio-backdrop',backdrop);
+  if(switching){this.view('torso-front',true);return;}
   if(!prev||this.resettingPose)return;
   if(tab!==clothingTab(prev)){this.view('torso-front',true);return;}
   const before=prev.garment[half],next=g[half];

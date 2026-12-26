@@ -133,8 +133,11 @@ export class LightHandles {
       this.setDirection(source, lightDirection(az, Math.max(-90,Math.min(90,el)),new Vector3()));
     };
     lamp.onclick = e => { if (!e.detail) this.store.update(s=>{s.light.selected=source;}); };
-    return { lamp, beam };
+    const cancel=()=>{const id=drag?.id;drag=undefined;if(id!==undefined&&lamp.hasPointerCapture(id))lamp.releasePointerCapture(id)};
+    return { lamp, beam, cancel };
   }
+
+  cancelPointers(){for(const h of this.handles)h.cancel()}
 
   update() {
     if (this.overlay.hidden) return;

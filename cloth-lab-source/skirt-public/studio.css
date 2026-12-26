@@ -1,0 +1,262 @@
+@font-face{font-family:Studio;src:url("./assets/geist-latin-wght-normal-BgDaEnEv.woff2") format("woff2");font-weight:100 900;font-display:swap}
+:root{
+ --studio-face:Studio,system-ui,sans-serif;
+ --studio-edge:12px;
+ --studio-top:max(var(--studio-edge),env(safe-area-inset-top));
+ --studio-glass:linear-gradient(132deg,#ffffff1c,transparent 32%,transparent 74%,#dbeaff0b),rgb(19 24 30 / .72);
+ --studio-line:#f4f8ff45;
+ --studio-reflect:inset 0 1px 0 #ffffff35,inset 0 -1px 0 #ffffff0c;
+ --studio-selected:linear-gradient(145deg,#fff,#e4eaf4);
+ --studio-shadow:inset 0 1px 0 white,0 1px 3px #10172228;
+ --studio-width:clamp(320px,26vw,368px);
+}
+html:root,body #app{font-family:var(--studio-face)}
+body:has(>main){--edge:var(--studio-edge);--panel-width:var(--studio-width);--accent:#fff;--line:var(--studio-line);--control:#ffffff10;--glint:var(--studio-selected);background:#5a3030}
+body .studio-switch,body .glass,body aside#inspector.glass,body #view-picker.glass,body #export,body .readout,body #status,
+#app .panel,#app .top-bar .skirt-help-button,#app .cloth-tools,#app .pull-tools,#app .viewport-tools .toolbar{
+ background:var(--studio-glass);border:1px solid var(--studio-line);box-shadow:var(--studio-reflect);
+ backdrop-filter:blur(18px) saturate(135%);-webkit-backdrop-filter:blur(18px) saturate(135%);color:#fbfcff;
+}
+body .studio-switch{display:flex;align-items:center;gap:3px;padding:4px;border-radius:14px;pointer-events:auto;flex:none;isolation:isolate}
+.studio-switch img{margin:0 5px;object-fit:contain}
+body .studio-switch :is(a,button,span[aria-current]){
+ display:grid;place-items:center;box-sizing:border-box;min-height:36px;min-width:66px;padding:0 12px;
+ font:600 13px/1 var(--studio-face);letter-spacing:-.01em;text-decoration:none;color:#f9fbff;border:1px solid transparent;border-radius:10px;background:transparent
+}
+body .studio-switch :is(a,button){cursor:pointer}
+body .studio-switch :is(a,button):hover{background:#ffffff22;border-color:var(--studio-line)}
+.studio-switch :is(a,button):focus-visible{outline:2px solid white;outline-offset:1px}
+body nav.studio-switch span[aria-current=page],#tabs.dock button[aria-expanded=true],body .toolbar button[aria-expanded=true],
+#panel button.active:not(.swatch,.finish-dot,.disclosure),#view-picker button.active,#panel #study-toggle.active,body .toolbar .primary,#panel .primary{
+ color:#121923;background:var(--studio-selected);border-color:transparent;box-shadow:var(--studio-shadow)
+}
+#app .top-bar .studio-switch{position:absolute;left:max(var(--studio-edge),env(safe-area-inset-left));top:var(--studio-top)}
+#app .top-bar .skirt-help-button{top:var(--studio-top);right:var(--studio-edge);width:40px;height:40px;border-radius:13px}
+#app :is(.cloth-tools,.pull-tools){top:calc(var(--studio-top) + 56px);--float-ink:white;--float-soft:#ffffff24}
+#app .viewport-tools .toolbar{--float-ink:white;--float-soft:#ffffff24}
+#app .pull-tools{left:var(--studio-edge)}
+#app .cloth-tools{right:var(--studio-edge)}
+#app .panel,body #inspector{scrollbar-color:#f0f5ff66 transparent;scrollbar-width:thin}
+body .toolbar,#tabs.dock{border-radius:14px;padding:4px;gap:3px}
+body .toolbar button{min-height:36px;font-size:13px}
+body .toolbar button:not(.primary,[aria-expanded=true]),#tabs.dock button:not([aria-expanded=true]){background:transparent;color:#f7f9fc}
+#tabs.dock button{border-radius:10px;font-weight:550}
+#panel section{padding-inline:18px;border-color:#f2f6ff24;gap:10px}
+#panel section.folded{padding-block:0}
+body #inspector .inspector-head,.dialog-head{background:rgb(27 30 39 / .90);border-color:#f2f6ff24}
+body #inspector .inspector-head h2,#panel button.disclosure{font-weight:640;letter-spacing:-.018em}
+#panel button.disclosure{font-size:14px;color:#fafbff}
+#panel button:not(.active,.primary,.disclosure,.swatch,.finish-dot),#panel :is(select,summary,.nativePick),body .toolbar #reset:not(:disabled){
+ background-color:#ffffff0e;border-color:#ffffff29;color:#f6f8ff;box-shadow:none
+}
+#panel :is(#import-model,#import-photo){background:#ffffff10;color:#f6f8ff;border-color:#ffffff30;box-shadow:none}
+#panel :is(button:not(.swatch,.disclosure),select,summary,.nativePick){border-radius:9px;font-size:13px;font-weight:530}
+#panel select option{color:white;background:#242531}
+#panel label{font-size:13px}
+#panel input[type=range]{accent-color:white}
+#panel small{color:#e0e4ee;font-size:12px;line-height:1.5}
+#panel output{font-variant-numeric:tabular-nums}
+#cloth-lab-workspace{background:#5a3030}
+#cloth-lab-loading,#leave-cloth-lab{color:white;background:#261f29db;padding:10px;border-radius:10px}
+@media(hover:hover){
+ #tabs.dock button:not([aria-expanded=true]):hover,body .toolbar button:not(.primary,[aria-expanded=true]):enabled:hover,#panel button:not(.disclosure,.active,.swatch,.finish-dot):enabled:hover{
+  background:#ffffff23;border-color:#ffffff50
+ }
+}
+@media(min-width:901px) and (min-height:520px){
+ body.panel-open main{right:var(--studio-width)}
+ body.panel-open header{right:calc(var(--studio-width) + var(--studio-edge))}
+ body.panel-open #tabs.dock{left:calc((100vw - var(--studio-width))/2);max-width:calc(100vw - var(--studio-width) - 24px)}
+ body.panel-open #inspector{inset:0 0 0 auto;height:100dvh;max-height:none;border-radius:16px 0 0 16px;background:var(--studio-glass)}
+ body.panel-open .readout{bottom:calc(var(--bottom) + 78px)}
+ body.panel-open #tabs.dock button{min-width:62px;padding-inline:7px}
+}
+@media(max-width:700px){
+ :root{--studio-edge:8px}
+ body .studio-switch :is(a,button,span[aria-current]){min-width:52px;padding:0 8px;min-height:36px;font-size:12px}
+ .studio-switch img{width:21px;height:21px;margin:0 3px}
+ body .toolbar :is(.undo-label,#view-label){display:none}
+ body .toolbar button,body .toolbar button.primary{padding-inline:7px;min-width:32px;font-size:12px}
+ body .toolbar button#save{font-size:0;gap:0}
+ body .toolbar #reset{padding-inline:6px}
+ body .toolbar svg{width:17px;height:17px}
+ body #inspector{border-radius:16px}
+ body #tabs.dock button{flex:1 0 46px;min-width:46px;padding:4px 3px;font-size:11px}
+}
+@media(max-width:380px){.studio-switch img{display:none}body .toolbar{gap:0;padding:3px}body .toolbar button{min-width:29px;padding-inline:4px}body .studio-switch :is(a,button,span[aria-current]){min-width:48px}}
+@media(prefers-reduced-transparency:reduce),(prefers-contrast:more){:root{--studio-glass:#20232c;--studio-line:#fff9}}
+@media(forced-colors:active){[aria-current=page],button.active,button[aria-expanded=true]{outline:2px solid Highlight}}
+body>header{top:var(--studio-top);left:max(var(--studio-edge),env(safe-area-inset-left));right:max(var(--studio-edge),env(safe-area-inset-right))}
+body #app:has(#loading.failed){grid-template-columns:100%;grid-template-rows:100%;background:#5a3030}
+body #app #loading.failed{background:transparent;padding:24px;text-align:center;font:14px/1.45 var(--studio-face)}
+body #app #loading.failed p{background:var(--studio-glass);padding:14px 18px;border:1px solid var(--studio-line);border-radius:12px;max-width:440px}
+body #app #loading.failed button{background:var(--studio-selected);color:#121923}
+body #app .top-bar button.skirt-help-button{width:40px;height:40px;border-radius:12px}
+body #app:not(:has(.panel)){grid-template-columns:100%;grid-template-rows:100%;background:#5a3030}
+body #app:not(:has(.panel)) #loading{background:transparent}
+@media(max-width:700px){
+ body #tabs.dock,body.panel-open #tabs.dock{display:grid;grid-template-columns:1fr 1fr 1.52fr 1fr 1fr 1.55fr;width:calc(100vw - 16px);gap:1px;scrollbar-width:none}
+ body #tabs.dock button{min-width:0;margin:0;padding:4px 0;font-size:clamp(9px,2.8vw,12px)}
+ body #tabs.dock button::before{display:none}
+ body #inspector{bottom:calc(var(--bottom) + 66px)}
+}
+
+/* Matching vertical workspace and action rails. */
+body nav.studio-switch,body>header .toolbar.glass{
+ display:flex;flex-flow:column nowrap;align-items:center;justify-content:flex-start;
+ gap:3px;padding:4px;width:48px;min-width:48px;overflow:visible;border-radius:14px
+}
+body nav.studio-switch img{display:block;width:30px;height:30px;margin:4px auto 7px;filter:brightness(1.45)}
+body nav.studio-switch img+*::before{content:"";position:absolute;left:5px;right:5px;top:-5px;height:1px;background:#fff3}
+body nav.studio-switch :is(a,button,span[aria-current]),body>header .toolbar.glass button:is(#reset,#undo,#save,#camera){
+ position:relative;display:grid;place-items:center;box-sizing:border-box;flex:none;
+ width:38px;height:38px;min-width:38px;min-height:38px;margin:0;padding:0;gap:0;
+ border-radius:10px;line-height:1;color:#f9fbff;background:transparent;box-shadow:none;border:1px solid transparent
+}
+body nav.studio-switch :is(a,button,span[aria-current]) svg,body>header .toolbar.glass button svg{width:20px;height:20px;display:block;pointer-events:none}
+body nav.studio-switch span[aria-current=page][data-tip],body>header .toolbar.glass button#camera[aria-expanded=true]{
+ background:var(--studio-selected);color:#151923;box-shadow:var(--studio-shadow)
+}
+body>header .toolbar.glass button#save{border-top-color:#ffffff36}
+body nav.studio-switch :is(a,button):hover,body>header .toolbar.glass button:is(#undo,#reset,#camera,#save):enabled:hover{background:#ffffff24;border-color:#ffffff45}
+body>header .toolbar.glass button#camera[aria-expanded=true]:hover{color:#fff}
+body nav.studio-switch span:focus-visible{outline:2px solid white;outline-offset:1px}
+body>header{align-items:flex-start;height:0}
+body>header #view-picker{top:0;right:57px;width:min(298px,calc(100vw - 136px));max-height:calc(100dvh - var(--studio-top) - 16px)}
+body>header:has(#view-picker:not([hidden])) .toolbar #camera::after{display:none}
+body #app .pull-tools{top:calc(var(--studio-top) + 146px)}
+body :is(.studio-switch,.toolbar.glass) [data-tip]::after{
+ content:attr(data-tip);position:absolute;left:calc(100% + 13px);right:auto;top:50%;transform:translateY(-50%);
+ font:550 12px/1.35 var(--studio-face);letter-spacing:normal;white-space:nowrap;
+ border-radius:8px;padding:7px 10px;color:#fff;background:#191a22f5;border:1px solid #ffffff36;
+ box-shadow:0 3px 10px #0002;pointer-events:none;opacity:0;visibility:hidden;z-index:9
+}
+body .toolbar.glass button[data-tip]::after{left:auto;right:calc(100% + 13px)}
+body :is(.studio-switch,.toolbar.glass) [data-tip]:focus-visible::after{opacity:1;visibility:visible}
+@media(hover:hover){
+ body :is(.studio-switch,.toolbar.glass) [data-tip]:hover::after{opacity:1;visibility:visible}
+}
+@media(max-width:480px){
+ body>header #view-picker{width:calc(100vw - 80px);right:56px}
+ body>header:has(#view-picker:not([hidden])) .studio-switch{visibility:hidden}
+}
+@media(max-height:490px){
+ body #app .pull-tools{left:calc(var(--studio-edge) + 56px);top:var(--studio-top)}
+}
+
+/* The tool dock stays compact while maintaining touch targets on phones. */
+@media(min-width:701px){
+ body #tabs.dock,body.panel-open #tabs.dock{padding:3px;gap:2px;border-radius:13px;scrollbar-width:none}
+ body #tabs.dock button,body.panel-open #tabs.dock button{
+  min-width:49px;width:auto;min-height:44px;padding:4px 7px;gap:3px;
+  font-size:11px;line-height:14px;font-weight:520;letter-spacing:-.01em;border-radius:9px
+ }
+ body #tabs.dock button svg{width:16px;height:16px}
+ body #tabs.dock :is([data-tool=Lights],[data-tool=Perspective]){margin-left:5px}
+ body #tabs.dock :is([data-tool=Lights],[data-tool=Perspective])::before{left:-5px}
+}
+@media(max-width:700px){
+ body #tabs.dock button{min-height:42px;gap:3px;padding-block:3px}
+ body #tabs.dock button svg{width:16px;height:16px}
+ body #tabs.dock,body.panel-open #tabs.dock{padding:3px;border-radius:13px;max-width:386px}
+ body #inspector{bottom:calc(var(--bottom) + 58px)}
+}
+@media(max-height:479px){
+ body #tabs.dock button,body.panel-open #tabs.dock button{min-height:38px;padding-block:2px;gap:2px}
+}
+
+/* Both inspectors use one sidebar control and keep it available when closed. */
+body #inspector .inspector-head,body #app .panel .cloth-panel-head{
+ min-height:50px;padding:6px 12px 6px 17px;display:flex;align-items:center;gap:7px
+}
+body #app .panel .cloth-panel-head{
+ position:sticky;top:0;z-index:4;background:rgb(27 30 39 / .94);
+ margin-bottom:14px;border-bottom:1px solid #f2f6ff24;font-size:15px
+}
+body #app .panel>.section:first-child{display:contents}
+body #app .panel>.section:first-child .section-body{padding-bottom:15px}
+body #inspector .inspector-head h2{flex:1;min-width:0;max-width:calc(50% - 16px)}
+body .sidebar-slot{display:flex;position:absolute;left:50%;top:50%;transform:translate(-50%,-50%)}
+#view-picker #rotation-slot{margin-top:12px;padding-top:12px;border-top:1px solid #ffffff26}
+#view-picker #rotate-model{display:flex;width:100%;gap:8px;justify-content:flex-start;padding:8px 10px;font-size:13px}
+#view-picker #rotate-model[hidden]{display:none}
+body .sidebar-toggle,body #dismiss.sidebar-toggle{
+ pointer-events:auto;display:grid;place-items:center;flex:none;box-sizing:border-box;
+ width:35px;height:35px;min-height:35px;margin:0;padding:0;border-radius:9px;
+ background:#ffffff0d;border:1px solid #ffffff26;color:#f7f9ff;cursor:pointer
+}
+body .sidebar-toggle svg{display:block;width:19px;height:19px;pointer-events:none}
+body>.sidebar-toggle[aria-expanded=false],body>#dismiss.sidebar-toggle[aria-expanded=false]{
+ position:fixed;z-index:8;right:max(8px,env(safe-area-inset-right));top:50%;transform:translateY(-50%);
+ width:38px;height:42px;background:var(--studio-glass);border-color:var(--studio-line);border-radius:12px;
+ box-shadow:var(--studio-reflect);backdrop-filter:blur(18px)
+}
+body .sidebar-toggle[aria-expanded=false] .toggle-arrow{transform:translateX(19px) scaleX(-1)}
+body .sidebar-toggle:focus-visible{outline:2px solid white;outline-offset:2px}
+body .sidebar-toggle:hover,body #dismiss.sidebar-toggle:hover{background:#58606e;color:white}
+body #app.sidebar-closed{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr)}
+body #app #cloth-inspector[hidden]{display:none}
+@media(pointer:coarse){
+ body .sidebar-toggle,body #dismiss.sidebar-toggle{width:42px;height:40px;min-height:40px}
+}
+@media(max-height:510px){
+ body>.sidebar-toggle[aria-expanded=false],body>#dismiss.sidebar-toggle[aria-expanded=false]{top:auto;bottom:max(9px,env(safe-area-inset-bottom));transform:none}
+}
+
+/* The title and disclosure belong to the inspector surface. */
+body #inspector .inspector-head,body #app .panel .cloth-panel-head{
+ background:transparent;border:0;box-shadow:none;backdrop-filter:none;-webkit-backdrop-filter:none;
+ padding-right:10px
+}
+body #inspector.sidebar-scrolled .inspector-head,body #app .panel.sidebar-scrolled .cloth-panel-head{
+ background:var(--studio-glass);backdrop-filter:blur(24px);-webkit-backdrop-filter:blur(24px)
+}
+body #inspector .inspector-head h2{max-width:none}
+body .sidebar-slot{position:static;transform:none;margin-left:auto;flex:none}
+body .sidebar-slot .sidebar-toggle,body .sidebar-slot #dismiss.sidebar-toggle{
+ background:none;border:0;box-shadow:none;color:inherit;opacity:.8
+}
+body .sidebar-slot .sidebar-toggle:is(:focus-visible,:hover),body .sidebar-slot #dismiss.sidebar-toggle:is(:focus-visible,:hover){
+ opacity:1;background:#ffffff12
+}
+body>.sidebar-toggle[aria-expanded=false],body>#dismiss.sidebar-toggle[aria-expanded=false]{border:0;box-shadow:none}
+body #tabs.dock,body.panel-open #tabs.dock{
+ background:var(--studio-glass);box-shadow:none;border:0;
+ backdrop-filter:blur(18px) saturate(135%);-webkit-backdrop-filter:blur(18px) saturate(135%);
+}
+body #tabs.dock button[data-tool],body #tabs.dock button[data-tool][aria-expanded=true]{
+ border:0;background:none;box-shadow:none;color:#fff;opacity:.8;
+ text-shadow:0 1px 3px #000b,0 0 8px #0006
+}
+body #tabs.dock button[data-tool] svg{filter:drop-shadow(0 1px 2px #0007)}
+body #tabs.dock button[data-tool][aria-expanded=true]{opacity:1;font-weight:660}
+body #tabs.dock button[data-tool][aria-expanded=true] svg{stroke-width:2.2}
+body #tabs.dock button[data-tool]::before{display:none}
+body #tabs.dock button[data-tool]:is(:hover,:focus-visible){opacity:1;transform:translateY(-1px)}
+body #tabs.dock button[data-tool][aria-expanded=true]::after{
+ content:'';position:absolute;bottom:0;left:50%;transform:translateX(-50%);width:13px;height:2px;border-radius:2px;background:currentColor
+}
+body #tabs.dock button[data-tool]{position:relative}
+body #tabs.dock :is([data-tool=Lights],[data-tool=Perspective]){margin-left:0}
+
+/* Use the same small fabric mark during the iframe handoff and first drape. */
+#cloth-lab-workspace .cloth-lab-host-bar{inset:0;align-items:flex-start}
+#cloth-lab-workspace #leave-cloth-lab{min-width:38px;width:38px;height:38px;padding:0;margin:var(--studio-top) 0 0 var(--studio-edge);background:var(--studio-glass);border:none;box-shadow:none}
+#cloth-lab-workspace #cloth-lab-loading{position:absolute;inset:0;display:grid;place-items:center;pointer-events:none;background:none;padding:0}
+#cloth-lab-workspace #cloth-lab-loading[hidden]{display:none}
+#cloth-lab-frame{background:transparent}
+body #app #viewport #loading:not(.failed){background:transparent;box-shadow:none;border:0;pointer-events:none;animation:none}
+body #app #viewport #loading:not(.failed)::before{display:none}
+body #app #viewport #loading:not(.failed) p{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+#loading.failed .drape-progress{display:none}
+.drape-progress{width:54px;height:40px;color:#fff;filter:drop-shadow(0 2px 4px #0004);animation:drape-in .2s .12s both}
+.drape-progress path{transform-origin:center;animation:drape-wave 1.35s ease-in-out infinite}
+.drape-progress path:nth-child(2){animation-delay:-.18s}
+.drape-progress path:nth-child(3){animation-delay:-.36s}
+@keyframes drape-wave{0%,100%{transform:translateY(-2px);opacity:.45}50%{transform:translateY(2px);opacity:1}}
+@keyframes drape-in{from{opacity:0}to{opacity:1}}
+@media(prefers-reduced-motion:reduce){.drape-progress,.drape-progress path{animation:none}}
+@media(forced-colors:active){body #tabs.dock button[data-tool]{color:ButtonText;text-shadow:none}}
+#cloth-lab-workspace:has(.cloth-lab-host-bar:not([hidden])) #cloth-lab-frame{opacity:0;pointer-events:none}
+#cloth-lab-workspace #cloth-lab-frame{transition:opacity .14s ease}
+@media(prefers-reduced-motion:reduce){#cloth-lab-workspace #cloth-lab-frame{transition:none}}

@@ -72,7 +72,13 @@ function edges(mask,w,h){
 export async function detect(img,progress=()=>{}){
  let passes=[],engine,contour=null,maskData=null
  try{
-  engine=await (pending??=start().catch(e=>{pending=null;throw e}))
+  const init=pending??=start().catch(e=>{if(pending===init)pending=null;throw e})
+  let startup
+  try{
+   engine=await Promise.race([init,new Promise((_,reject)=>{
+    startup=setTimeout(()=>reject(Error('3D startup timed out')),15000)
+   })])
+  }finally{clearTimeout(startup)}
   let attempt=0;for(let [pad,flip] of [[0,false],[.17,false],[.04,true],[0,true],[.12,true],[.07,false]]){
    progress("3D",++attempt)
    await new Promise(r=>setTimeout(r,12))
@@ -88,7 +94,7 @@ export async function detect(img,progress=()=>{}){
    if(a.worldLandmarks?.length)passes.push(unpack(a.landmarks[0],a.worldLandmarks[0],flip,u,v))
   }
   if(passes.length&&Math.max(...passes.map(a=>ids.reduce((n,i)=>n+a[i].visibility,0)))>2.6){let p=consensus(passes);p.contour=contour;p.mask=maskData;return p}
- }catch(error){console.warn(error);try{engine?.close()}catch{}pending=null}
+ }catch(error){console.warn(error);if(engine){try{engine.close()}catch{}pending=null}}
  passes=[]
  const model=await(alternate??=build().catch(e=>{alternate=null;throw e}))
  for(let [pad,flip] of [[0,false],[.08,true],[.16,false]]){

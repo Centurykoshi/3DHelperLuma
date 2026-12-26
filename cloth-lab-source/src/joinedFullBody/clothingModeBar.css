@@ -1,0 +1,13 @@
+/* Original segmented control appearance, scoped to the four private mode tabs.
+   Never wrap; if the panel is too narrow the row scrolls horizontally. */
+.panel .segmented.joined-clothing-tabs {
+ display:flex;flex-wrap:nowrap;gap:2px;padding:3px;min-width:0;
+ width:100%;max-width:100%;height:auto;min-height:var(--control-height);
+ overflow-x:auto;overflow-y:hidden;scrollbar-width:thin;touch-action:pan-x;
+}
+.panel .segmented.joined-clothing-tabs button {
+ flex:1 0 auto;min-width:max-content;white-space:nowrap;overflow:visible;
+ text-overflow:clip;padding-inline:6px;min-height:30px;font-size:11px;
+}
+.panel .segmented.joined-clothing-tabs button:disabled {opacity:.45;cursor:not-allowed}
+@media(pointer:coarse){.panel .segmented.joined-clothing-tabs button{min-height:44px;padding-inline:7px;font-size:11px}}

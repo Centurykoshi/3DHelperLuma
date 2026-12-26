@@ -39,19 +39,19 @@ if(preferences){
 }
 state.fabricColors=readFabricPreferences();
 const store=new Store(state);
+let app:SkirtApp|null=null;
 store.subscribe((s,prev)=>{
  if(s.view.background!==prev.view.background||JSON.stringify(s.studioColors)!==JSON.stringify(prev.studioColors)||s.skirtDisplay?.followLight!==prev.skirtDisplay?.followLight)
   saveStudioPreferences({background:s.view.background,colors:s.studioColors,followLight:(s.skirtDisplay??SKIRT_DISPLAY_DEFAULTS).followLight});
  if(JSON.stringify(s.fabricColors)!==JSON.stringify(prev.fabricColors))saveFabricPreferences(s.fabricColors);
 });
 const header=document.querySelector<HTMLElement>('.top-bar')!;
-const setLocale=(locale: typeof state.locale)=>{applyLocale(locale);document.title='Pose Cloth Lab';};
+const setLocale=(locale: typeof state.locale)=>{applyLocale(locale);document.title='Cloth · Luma Studio';};
 setLocale(state.locale);store.subscribe((s,prev)=>{if(prev.locale!==s.locale)setLocale(s.locale)});
 const viewport=document.querySelector<HTMLElement>('#viewport')!;
 const loading=document.querySelector<HTMLElement>('#loading')!;
 const msg=loading.querySelector('p')!;
 const message=(x:string)=>{msg.textContent=x};
-let app:SkirtApp|null=null;
 // Optional same-origin embed contract. The standalone page never broadcasts.
 const embedded=window.parent!==window;
 let embedActive=true,mounted=false,bootFailed=false;
@@ -72,11 +72,9 @@ if(embedded){
  });
 }
 const helpButton=h('button',{type:'button',class:'skirt-help-button','aria-label':'Help','aria-haspopup':'dialog',title:'Help'},'?');
-if(embedded){
- const back=h('button',{type:'button',class:'embed-back','aria-label':'Back to Luma',title:'Back to Luma'},'Luma');
- header.append(back);
- back.addEventListener('click',()=>signal('cloth-lab:close-request'));
-}
+header.querySelector('.studio-link')!.addEventListener('click',event=>{
+ if(embedded){event.preventDefault();signal('cloth-lab:close-request')}
+});
 const external=(href:string,label:string)=>h('a',{href,target:'_blank',rel:'noopener'},label);
 const help=h('dialog',{class:'skirt-help','aria-labelledby':'skirt-help-title'},
  h('div',{class:'skirt-help-head'},

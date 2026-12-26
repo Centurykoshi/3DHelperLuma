@@ -1,6 +1,7 @@
 /// <reference lib="webworker" />
-import {approvedFitRange,recordDressFit} from './fullBodyFit';
-import {PreparedStandingCache,preparedKey} from './preparedStanding';
+import {recordDressFit} from './fullBodyFit';
+import {readStand,saveStand} from './standStore';
+import {preparedKey} from './preparedStanding';
 import { Vector3 } from 'three';
 import { createFrames, type TorsoFrames } from '../torso/skeleton';
 import { INFLUENCES } from '../torso/skinning';
@@ -19,7 +20,6 @@ import { buildGarment, type GarmentMesh } from './pattern';
 /** 版型网格按规格缓存：换回穿过的衣服、版型不必重新生成 */
 const patterns = new Map<GarmentSpec, { length: number | null; mesh: GarmentMesh }>();
 const gravity = new Vector3(0, -9.8, 0);
-const prepared=new PreparedStandingCache(10,2*1024*1024);
 let simulation: { id: number; cloth: ClothSimulation; restart: (seat?: TorsoFrames) => void } | null = null;
 /** 第一次穿衣服时打开；设备丢失后重新打开 */
 let gpu: ClothGpu | null = null;
@@ -89,7 +89,7 @@ async function openGpu(): Promise<ClothGpu> {
   void opened.device.lost.then(() => {
     if (gpu !== opened) return;
     gpu = simulation = null;
-    prepared.clear();
+
     post({ type: 'lost' });
   });
   return opened;
@@ -118,20 +118,15 @@ async function handle(data: ClothRequest): Promise<void> {
     simulation?.cloth.dispose();
     const fabric=tunedFabric(spec,data.tuning);
     const cloth = new ClothSimulation(opened, mesh, fabric, data.unbuttoned);
-    const range=approvedFitRange(data.kind,data.upperFigure);
-    // Only the explicit validated stronger fit recipe/version and effective stop
-    // can reuse canonical hidden Stand preparation. Legacy/no-version remains cold.
-    const eligible=(data.kind==='aline-profile-v3'||data.kind==='maxi-profile-v3')&&!!range&&data.fullBodyFit===fit&&data.fullBodyFitVersion===range.version&&range.values.includes(fit);
+    // All validated patterns share the canonical preparation path.
     let restart:(seat?:TorsoFrames)=>void;
     try {
-      if(eligible){
         const {constraints,stand}=cloth.standingIdentity();
-        const key=preparedKey(mesh,data,fabric,constraints,stand);
-        const result=await cloth.prepareStandingCached(gravity,prepared.get(key));
+        const key=preparedKey(mesh,data,fabric,constraints,stand,"original-v5");
+        const result=await cloth.prepareStandingCached(gravity,await readStand(key));
         if(gpu!==opened){cloth.dispose();return;}
-        if(!result.hit)prepared.put(key,result.checkpoint);
+        if(!result.hit)void saveStand(key,result.checkpoint);
         restart=result.restart;
-      }else restart=await cloth.prepareStanding(gravity);
     }catch(e){cloth.dispose();throw e;}
     if (gpu !== opened){cloth.dispose();return;}
     simulation = { id: data.id, cloth, restart };
@@ -171,7 +166,7 @@ self.onmessage = ({ data }: MessageEvent<ClothRequest>) => {
     if (gpu) {
       const { device } = gpu;
       gpu = simulation = null;
-      prepared.clear();
+
       device.destroy();
     }
     const failure: ClothFailure = error instanceof GpuOpenError

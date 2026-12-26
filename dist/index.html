@@ -8,14 +8,14 @@
 <link rel="icon" type="image/png" sizes="16x16" href="./cloth-lab/brand/orbit-16.png">
 <link rel="apple-touch-icon" sizes="180x180" href="./cloth-lab/brand/orbit-180.png">
 <link rel="manifest" href="./luma.webmanifest">
-<title>Pose Cloth Lab</title>
-<meta name="application-name" content="Pose Cloth Lab">
-<meta property="og:title" content="Pose Cloth Lab">
+<title>Luma Studio</title>
+<meta name="application-name" content="Luma Studio">
+<meta property="og:title" content="Luma Studio">
 <link rel="stylesheet" href="./atelier.css?v=66-context-reset">
 <link rel="stylesheet" href="./cloth-lab-workspace.css">
 <link rel="stylesheet" href="./pose-joints-widget.css?v=2">
-</head>
-<body>
+<link rel="stylesheet" href="./cloth-lab/studio.css?v=14"></head>
+<body class="panel-open">
 <svg xmlns="http://www.w3.org/2000/svg" class="symbols" aria-hidden="true" focusable="false"><defs>
  <symbol id="i-pose" viewBox="0 0 24 24"><circle cx="14.8" cy="4.5" r="1.9"/><path d="m5.5 9.5 6.3-2 3.6 3.5 4-.8M12 8l-2.6 6.1 4.8 2.2 1.3 4.1m-5.9-6.3-2 4.3-3.5 1.8"/></symbol>
  <symbol id="i-light" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2.2m0 15.6V22M2 12h2.2m15.6 0H22M4.9 4.9l1.6 1.6m11 11 1.6 1.6m0-14.2-1.6 1.6m-11 11-1.6 1.6"/></symbol>
@@ -27,14 +27,14 @@
  <symbol id="i-close" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
 </defs></svg>
 <header>
- <h1 class="signature glass"><img class="brand-mark" src="./cloth-lab/brand/orbit-96.png" width="33" height="33" alt="Pose Cloth Lab"><span id="badge" aria-live="polite">Female</span></h1>
+ <nav class="studio-switch" aria-label="Workspace"><img src="./cloth-lab/brand/orbit-96.png" width="29" height="29" alt="Luma Studio"><span aria-current="page" role="img" tabindex="0" aria-label="Body" data-tip="Body"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="4" r="2.15"/><path d="m3 8 6.8 1h4.4L21 8m-12 .9 1 5.1-3.1 7.5m8.1-12.6-1 5.1 3.1 7.5"/></svg></span><button id="open-cloth-lab" type="button" aria-haspopup="dialog" aria-controls="cloth-lab-workspace" aria-label="Cloth" data-tip="Cloth"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M8.5 3.5a3.5 3.5 0 0 0 7 0l3.2 1.1 3.8 4.2-3.4 3.1L17 10v10.5H7V10l-2.1 1.9-3.4-3.1 3.8-4.2z"/></svg></button></nav>
  <div class="toolbar glass" aria-label="Canvas actions" role="group">
-  <button id="undo" title="Undo last pose change" aria-label="Undo last pose change"><svg aria-hidden="true"><use href="#i-undo"/></svg><span class="undo-label">Undo</span></button>
-  <button id="reset" class="context-reset" type="button" title="Reset pose to rest" aria-label="Reset pose to rest" disabled>Reset</button>
-  <button id="camera" aria-controls="view-picker" aria-expanded="false" title="Camera views"><svg aria-hidden="true"><use href="#i-view"/></svg><span id="view-label">View</span></button>
-  <button class="primary" id="save" aria-label="Export PNG" title="Export PNG"><svg aria-hidden="true"><use href="#i-export"/></svg>Export</button>
+  <button data-tip="Undo" id="undo" title="Undo last pose change" aria-label="Undo last pose change"><svg aria-hidden="true"><use href="#i-undo"/></svg></button>
+  <button data-tip="Reset" id="reset" class="context-reset" type="button" title="Reset pose to rest" aria-label="Reset pose to rest" disabled><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 4.5V10H9M3.9 9.7a8.3 8.3 0 1 1 1.4 8.1"/></svg></button>
+  <button data-tip="View" id="camera" aria-controls="view-picker" aria-expanded="false" title="Camera views"><svg aria-hidden="true"><use href="#i-view"/></svg></button>
+  <button class="primary" data-tip="Export PNG" id="save" aria-label="Export PNG" title="Export PNG"><svg aria-hidden="true"><use href="#i-export"/></svg></button>
  </div>
- <div class="view-picker glass" id="view-picker" hidden><h2>Lens</h2><div id="lenses" role="group" aria-label="Lens presets"></div><small id="lens-note"></small><h2 class="frame-heading">Framing</h2><div id="views" role="group" aria-label="Camera framing"></div></div>
+ <div class="view-picker glass" id="view-picker" hidden><h2>Lens</h2><div id="lenses" role="group" aria-label="Lens presets"></div><small id="lens-note"></small><h2 class="frame-heading">Framing</h2><div id="views" role="group" aria-label="Camera framing"></div><div id="rotation-slot"></div></div>
 </header>
 <main aria-label="3D workspace">
  <canvas aria-label="3D study canvas"></canvas><img id="reference" alt="" hidden>
@@ -50,23 +50,22 @@
  <button data-tool="Expression" aria-controls="inspector" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M4 10C4 4 7.5 2 12 2s8 2 8 8c0 6-4.6 12-8 12S4 16 4 10ZM7.5 9l2.5-.5m4 0 2.5.5M9 15q3 3.5 6 0"/><path d="M9 11h.1M15 11h.1"/></svg>Expression</button>
  <button data-tool="Lights" aria-controls="inspector" aria-expanded="false"><svg aria-hidden="true"><use href="#i-light"/></svg>Lights</button>
  <button data-tool="Studio" aria-controls="inspector" aria-expanded="false"><svg aria-hidden="true"><use href="#i-studio"/></svg>Studio</button>
- <button id="open-cloth-lab" type="button" aria-haspopup="dialog" aria-controls="cloth-lab-workspace" title="Open Cloth Lab"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"><path d="M4 5.5h16M6.5 5.5l-2 13c2.3-.9 4.2-.9 6.2 0 2.1.9 4.3.9 6.6 0l2.2-13M10 7.5l-1.2 7.2m5.7-7.2-.4 7.2"/></svg>Cloth Lab</button>
  <button data-tool="Perspective" title="Perspective" aria-label="Perspective" aria-controls="inspector" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 5h20v14H2zM2 5l20 14M22 5 2 19M2 12h20M7 5l5 7 5-7M7 19l5-7 5 7"/></svg>Perspective</button>
 </nav>
-<aside id="inspector" class="glass" aria-labelledby="tool-title" hidden>
- <div class="inspector-head"><h2><button id="section-toggle" aria-expanded="false" aria-controls="section-list" title="Jump to section"><span id="tool-title">Pose</span></button></h2><div id="rotation-slot"></div><button class="icon-button" id="dismiss" title="Close panel" aria-label="Close panel"><svg aria-hidden="true"><use href="#i-close"/></svg></button></div>
+<aside id="inspector" class="glass" aria-labelledby="tool-title">
+ <div class="inspector-head"><h2><button id="section-toggle" aria-expanded="false" aria-controls="section-list" title="Jump to section"><span id="tool-title">Pose</span></button></h2><button class="icon-button" id="dismiss" title="Collapse sidebar" aria-label="Collapse sidebar"><svg aria-hidden="true"><use href="#i-close"/></svg></button></div>
  <nav id="section-list" aria-label="Jump to section" hidden></nav>
  <div id="panel"></div>
 </aside>
 <dialog id="export" aria-labelledby="export-title"><div class="dialog-head"><h2 id="export-title">Export PNG</h2><button class="icon-button" id="close" aria-label="Close export" title="Close export"><svg aria-hidden="true"><use href="#i-close"/></svg></button></div><img id="out" alt="Rendered reference"><div class="row"><a id="dl">Download PNG</a><button id="share">Share</button></div><small>On mobile, you can also press and hold the image to save it.</small></dialog>
 <dialog id="cloth-lab-workspace" aria-label="Cloth Lab">
  <div class="cloth-lab-host-bar">
-  <button id="leave-cloth-lab" type="button" aria-label="Back to Luma" title="Back to Luma" autofocus>Luma</button>
-  <span id="cloth-lab-loading" role="status" hidden>Loading Cloth Lab…</span>
+  <button id="leave-cloth-lab" type="button" aria-label="Back to Body" title="Back to Body" autofocus><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="m14 5-7 7 7 7"/></svg></button>
+  <span id="cloth-lab-loading" role="status" aria-label="Opening Cloth" hidden><svg class="drape-progress" viewBox="0 0 64 46" aria-hidden="true" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="2.4"><path d="M6 17Q19 3 32 14T58 11"/><path d="M6 26Q19 12 32 23T58 20"/><path d="M6 35Q19 21 32 32T58 29"/></svg></span>
  </div>
  <iframe id="cloth-lab-frame" title="Luma Cloth Lab clothing reference studio" hidden></iframe>
 </dialog>
-<script type="module" src="./cloth-lab-workspace.js"></script>
+<script type="module" src="./cloth-lab-workspace.js?v=13"></script>
 <script type="module" src="./ui.js?v=62"></script>
-<script type="module" src="./app.js?v=87-stock-canonical"></script>
+<script type="module" src="./app.js?v=94-photo"></script>
 </body></html>

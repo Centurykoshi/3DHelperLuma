@@ -25,12 +25,12 @@ export interface PreparedStanding {
 /** Exact identity of a generated immutable mesh, in addition to topology hash. */
 const identities = new WeakMap<object, number>();
 let nextIdentity = 0;
-export function preparedKey(mesh: object, options: DressOptions, fabric: Fabric, constraints: string, stand: string): string {
+export function preparedKey(mesh: object, options: DressOptions, fabric: Fabric, constraints: string, stand: string, stableId?:string): string {
   let id = identities.get(mesh);
   if (id === undefined) identities.set(mesh, id = ++nextIdentity);
   const { kind, fit, sleeve, upperFigure, pleatedLength, unbuttoned, tuning, fullBodyFit, fullBodyFitVersion, dressFit } = options;
   const { density, stretch, warpCompression, rigidity, sharpness, thickness, friction, damping } = fabric;
-  return JSON.stringify([EPOCH,id,kind,upperFigure,fit,sleeve,pleatedLength,unbuttoned,fullBodyFit??null,fullBodyFitVersion??null,dressFit??null,'canonical-stand-gravity-0--9.8-0-calm-no-grab',
+  return JSON.stringify([EPOCH,stableId??id,kind,upperFigure,fit,sleeve,pleatedLength,unbuttoned,fullBodyFit??null,fullBodyFitVersion??null,dressFit??null,'canonical-stand-gravity-0--9.8-0-calm-no-grab',
     tuning.stiffness,tuning.sharpness,density,
     typeof stretch === 'number' ? stretch : [stretch.weft,stretch.warp,stretch.shear],
     warpCompression ?? 1,rigidity,sharpness,thickness,friction,damping,constraints,stand]);

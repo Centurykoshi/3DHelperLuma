@@ -10,6 +10,7 @@ import type { WindState } from './Wind';
 
 /** 各关节的四元数（每个 4 个数）与位置（每个 3 个数），凳面的高度 */
 export interface PoseArrays {
+  armPreset?: string;
   q: Float32Array;
   p: Float32Array;
   stool: number;
@@ -60,6 +61,7 @@ export interface DressedGarment {
 }
 
 export interface DressOptions {
+  fullerSwing?: boolean;
   upperFigure: UpperFigure;
   kind: GarmentKind;
   fit: ShirtFit;

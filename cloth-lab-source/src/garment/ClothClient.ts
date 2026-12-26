@@ -1,5 +1,5 @@
 import type { TorsoFrames } from '../torso/skeleton';
-import { poseArrays, type ClothFailure, type ClothShape, type DressOptions, type ClothGrab, type ClothRequest, type ClothRestart, type ClothResponse, type DressedFrame, type DressedGarment } from './clothProtocol';
+import { poseArrays, type ClothFailure, type ClothShape, type DressOptions, type ClothGrab, type ClothRequest, type ClothRestart, type ClothResponse, type DressedFrame, type DressedGarment, type PoseArrays } from './clothProtocol';
 import type { WindState } from './Wind';
 import {samePoseArrays} from '../ui/renderCadence';
 
@@ -47,10 +47,10 @@ export class ClothClient {
   private duplicatePoses=0;
   diagnostics(){return {dressRequests:this.id,stepRequests:this.stepRequests,stepReplies:this.stepReplies,lastStepMs:this.lastStepMs,pendingPoses:this.pending?.route.length??0,duplicatePoses:this.duplicatePoses,inFlight:!!this.inFlight};}
 
-  constructor(private readonly listener: ClothListener) {}
+  constructor(private readonly listener: ClothListener,private readonly workerFactory?:()=>Worker) {}
 
   private open(): Worker {
-    const worker = new Worker(new URL('./cloth.worker.ts', import.meta.url), { type: 'module' });
+    const worker = this.workerFactory?.()??new Worker(new URL('./cloth.worker.ts', import.meta.url), { type: 'module' });
     worker.onmessage = ({ data }: MessageEvent<ClothResponse>) => {
       if (this.worker === worker) this.receive(data);
     };
@@ -96,11 +96,21 @@ export class ClothClient {
   /** 每帧调用：人台的姿态、吹着的风、经过的时间 */
   step(frames: TorsoFrames, wind: WindState, dt: number): void {
     if (!this.standing) return;
+    this.queuePose(poseArrays(frames),wind,dt);
+  }
+
+  /** Optional real-provider frame input: existing queue/flush, no legacy fake Figure.
+   * Ordinary step still allocates its original poseArrays exactly once. */
+  stepPose(pose:PoseArrays,wind:WindState,dt:number):void{
+    if(!this.standing)return;
+    this.queuePose({...pose,q:pose.q.slice(),p:pose.p.slice()},wind,dt);
+  }
+
+  private queuePose(pose:PoseArrays,wind:WindState,dt:number):void{
     // 保留相邻姿态间的路径，尤其是绕过身体的手臂。风只取最新值。
     const route = this.pending?.route ?? [];
-    const pose=poseArrays(frames);
     const last=route.at(-1);
-    if(!last||!samePoseArrays(last,pose))route.push(pose);
+    if(!last||last.armPreset!==pose.armPreset||!samePoseArrays(last,pose))route.push(pose);
     else this.duplicatePoses++;
     this.pending = { type: 'step', id: this.id, route, wind, dt: (this.pending?.dt ?? 0) + dt };
     this.flush();
@@ -148,6 +158,14 @@ export class ClothClient {
       if (!this.held && !this.restarting) this.listener.stepped(data.frame, immediate);
       this.flush();
     }
+  }
+
+  /** Explicit optional provider lifecycle teardown. Old ordinary mode continues
+   * to use native suspension and cached worker as before. */
+  dispose():void{
+    this.id++;this.worker?.terminate();this.worker=null;this.standing=null;
+    this.restarting=null;this.inFlight=null;this.pending=null;this.deferred=[];
+    this.held=false;this.paused=false;
   }
 
   private send(message: ClothRequest): void {

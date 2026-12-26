@@ -82,8 +82,8 @@ export class GarmentController {
   private restoring: { record: ClothRecord; manual: boolean } | null = null;
 
   /** figure：一开始的人台；legs：下半身人台的网格；onFailure：报告布料错误，成功时清除 */
-  constructor(figure: Figure, legs: () => LegForm, canvas: HTMLCanvasElement, camera: Camera | (() => Camera), private readonly store: Store<AppState>, onFailure: (failure: ClothFailure | null) => void,onPinch?:(delta:PinchDelta)=>void,cameraReady?:()=>boolean) {
-    this.model = new DressedForm(figure, legs);
+  constructor(figure: Figure, legs: () => LegForm, canvas: HTMLCanvasElement, camera: Camera | (() => Camera), private readonly store: Store<AppState>, onFailure: (failure: ClothFailure | null) => void,onPinch?:(delta:PinchDelta)=>void,cameraReady?:()=>boolean,anatomical=false) {
+    this.model = new DressedForm(figure, legs,anatomical);
     this.frames = createFrames(figure);
     this.goal = createFrames(figure);
     this.drag = new ClothDrag(canvas, camera, this.model,onPinch,cameraReady);
