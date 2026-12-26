@@ -30,6 +30,7 @@ export function mainJointTrack(j=''){
 const mark=(key,name,parent,select=key,drag=select)=>({key,name,parent,select,drag});
 const markers=[
  mark(root,'Pelvis'),mark('Waist','Waist',root,'Chest'),mark('Chest','Chest','Waist'),mark(neck,'Neck base','Chest','Chest'),
+ mark('Head','Head'),
  ...['R','L'].flatMap(s=>{
   const k=a=>s+' '+a,n=s==='R'?'Right':'Left';
   return [mark(k('shoulder'),n+' shoulder',neck),mark(k('elbow'),n+' elbow',k('shoulder'),k('elbow'),k('shoulder')),
@@ -70,8 +71,13 @@ export function nativeJointsWidget(stage,api){
   const bone=svg('line',{class:'pose-bone','aria-hidden':'true'}),dot=svg('circle',{class:'pose-dot',r:6,'aria-hidden':'true'});
   const hit=svg('circle',{class:'pose-grab',r:18,role:'button',tabindex:0,'aria-label':m.name,'data-main-joint':m.key});
   const title=svg('title');title.textContent=m.name;hit.append(title);
-  hit.onpointerdown=e=>begin(e,nearestMarker(e),null);
-  hit.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();select(m.select,m.key);hit.focus()}};
+  if(m.key==='Head')set(hit,{'data-j':'Head','data-native-head':''});
+  else hit.onpointerdown=e=>begin(e,nearestMarker(e),null);
+  hit.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){
+   e.preventDefault();
+   if(m.key==='Head'){selectHead();api.focusHead();}else select(m.select,m.key);
+   hit.focus();
+  }};
   return {...m,bone,dot,hit,p:null};
  });
  const shapes=Array.from({length:3},()=>{
@@ -84,7 +90,7 @@ export function nativeJointsWidget(stage,api){
  const screen=e=>{const r=overlay.getBoundingClientRect();return {x:e.clientX-r.left,y:e.clientY-r.top}};
  const nearestMarker=e=>{
   const p=screen(e);
-  return dots.filter(m=>m.p?.z<1).reduce((best,m)=>{
+  return dots.filter(m=>m.key!=='Head'&&m.p?.z<1).reduce((best,m)=>{
    if(!best)return m;const dif=apart(m.p,p)-apart(best.p,p);
    return Math.abs(dif)>.1?(dif<0?m:best):(m.p.z<best.p.z?m:best);
   },null);
@@ -98,6 +104,7 @@ export function nativeJointsWidget(stage,api){
   const g=mainJointGroups.findIndex(x=>x[1].includes(j));if(g>=0)remembered[g]=j;
   panel();api.select(j);
  }
+ function selectHead(){select(null,'Head');}
  function stop(commit){
   if(!drag)return;const d=drag;drag=null;
   if(overlay.hasPointerCapture(d.id))overlay.releasePointerCapture(d.id);
@@ -120,7 +127,7 @@ export function nativeJointsWidget(stage,api){
  }
  function clear(){
   stop(false);stopRange(false);
-  if(chosen){chosen=null;picked=null;panel();}
+  if(chosen||picked){chosen=null;picked=null;panel();}
   overlay.setAttribute('hidden','');editor.hidden=true;
   mainJointGroups.forEach((g,i)=>{remembered[i]=g[1][0]});
  }
@@ -179,7 +186,7 @@ export function nativeJointsWidget(stage,api){
  document.addEventListener('pointerup',e=>{if(range?.id===e.pointerId)stopRange(true)},true);
  document.addEventListener('pointercancel',e=>{if(range?.id===e.pointerId)stopRange(false)},true);
  document.addEventListener('keydown',e=>{
-  if(e.key==='Escape'&&active()&&chosen&&!document.querySelector('dialog[open]')){
+  if(e.key==='Escape'&&active()&&(chosen||picked)&&!document.querySelector('dialog[open]')){
    e.preventDefault();e.stopPropagation();stop(false);stopRange(false);select(null,null);api.focusReturn();
   }
  },true);
@@ -218,6 +225,7 @@ export function nativeJointsWidget(stage,api){
    Object.assign(input,{type:'range',min:a.min,max:a.max,step:1});
    input.dataset.nativeAxis=a.key;input.setAttribute('aria-label',a.name);
    input.onpointerdown=e=>{if(e.isPrimary&&e.button===0)startRange(a,'pointer',e.pointerId)};
+   input.onlostpointercapture=e=>{if(range?.kind==='pointer'&&range.id===e.pointerId)stopRange(false)};
    input.onkeydown=e=>{if(keys.has(e.key))startRange(a,'keyboard')};
    input.onkeyup=e=>{if(keys.has(e.key)&&range?.kind==='keyboard')stopRange(true)};
    input.onblur=()=>{if(range?.kind==='keyboard')stopRange(true)};
@@ -274,5 +282,7 @@ export function nativeJointsWidget(stage,api){
   });
   refreshRows();
  }
- return {panel,update,active,sync,clear,owns:el=>overlay.contains(el),cancel(){stop(false);stopRange(false)}};
+ return {panel,update,active,sync,clear,selectHead,
+  owns:el=>overlay.contains(el)&&!el.closest('[data-native-head]'),
+  cancel(){stop(false);stopRange(false)}};
 }

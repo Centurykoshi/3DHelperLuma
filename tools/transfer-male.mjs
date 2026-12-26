@@ -4,9 +4,8 @@ const T=await load('three.js'),{loadAtlas}=await load('female-atlas.js'),{buildE
 global.fetch=async url=>new Response(fs.readFileSync(url.split('?')[0]))
 const info=[],parts=await loadAtlas(info),v=buildEcorche(T,parts,x=>x,info)
 const {bindFemale}=await load('female-bind.js')
-const source=fs.readFileSync('app.js','utf8'),block=(start,end)=>source.slice(source.indexOf(start),source.indexOf(end,source.indexOf(start)))
-const body=await (await fetch('female.body')).arrayBuffer(),fast=await (await fetch('female.fast')).arrayBuffer()
-const base=new Float32Array(body,4,new Uint32Array(body)[0]*5),subset=new Uint32Array(fast,4,new Uint32Array(fast)[0]),cache={Female:body}
+const body=await (await fetch('female.body')).arrayBuffer()
+const base=new Float32Array(body,4,new Uint32Array(body)[0]*5)
 const deform=bindFemale(await (await fetch('female-bind.bin')).arrayBuffer(),base,v.items)
 // Run in dist. Transfer the rest fit through homologous body vertices.
 const male=new Float32Array((await (await fetch('male.body')).arrayBuffer()),4,base.length)

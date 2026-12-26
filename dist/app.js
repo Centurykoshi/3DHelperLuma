@@ -1,5 +1,5 @@
 import {rotationControl} from './pivot.js?v=62'
-import {nativeJointsWidget} from './pose-joints-widget.js?v=3'
+import {nativeJointsWidget} from './pose-joints-widget.js?v=5-stock-head'
 import {anatomyPose,sculptSurface} from './anatomy-detail.js?v=1'
 import {studioReflection,lightRoom} from './reflection.js?v=54-cloth-actual'
 import {CLOTH_STUDIO as LEGACY_CLOTH_STUDIO,CLOTH_BACKDROP,studioRoomSettings,clothLightingFill,nativeLabToneMapping,direction as clothDirection,directionAngles,labInputAngles,wrapLabAzimuth} from './cloth-studio-light.js?v=2-actual'
@@ -10,7 +10,7 @@ import {raster,refineOutline} from './silhouette.js'
 import {importedHead} from './asaro.js?v=32'
 
 import {breastLayer} from './tissue.js'
-import {bindFemale} from './female-bind.js?v=34'
+import {bindFemale} from './female-bind.js?v=35-stock'
 import {loadAtlas} from './female-atlas.js?v=3'
 import * as T from './three.js'
 import {OrbitControls} from './orbit.js'
@@ -39,7 +39,7 @@ const addonCache=new Map()
 import {samplePatellarGuide} from './motion-guide.js?v=1'
 import {sampleMedialGlide,medialGlideAxis} from './medial-contact.js?v=1'
 const $=s=>document.querySelector(s),canvas=$('canvas'),msg=$('#status'),panel=$('#panel'),rad=Math.PI/180
-let tab='Pose',subject='Female',mode='Clay',frame='Full',clay='#e6d5bc',skin='#b97d5b',suit='#28333e',bg='#736864',bounce=55,rough=65,metal=0,exposure=110,selected=0,lights,model,base,request=0,dirty=true,detector,photo='',note='',angles={},cache={}
+let tab='Pose',subject='Female',mode='Clay',frame='Full',clay='#e6d5bc',skin='#b97d5b',suit='#28333e',bg='#736864',bounce=55,rough=65,metal=0,exposure=110,selected=0,lights,model,base,request=0,dirty=true,detector,photo='',note='',angles={}
 const human=()=>['Female','Male'].includes(subject)
 let customModel=null
 const imported=()=>subject.startsWith('rig-'),figure=()=>human()
@@ -471,6 +471,67 @@ function renderCameraMenu(){
 }
 // Coalesce simultaneous requests. Never retain a failed download.
 const previews=new Map()
+const stockAssets=new Map()
+let stockIds=null, studyStockReturn=null
+function requestBuffer(file,signal){
+ return fetch('./'+file,{signal}).then(response=>{
+  if(!response.ok)throw Error('Missing figure data: '+file)
+  return response.arrayBuffer()
+ })
+}
+function geometryForRows(n,indices){
+ const g=new T.BufferGeometry()
+ g.setAttribute('position',new T.BufferAttribute(new Float32Array(n*3),3))
+ g.setIndex(new T.BufferAttribute(indices,1))
+ return g
+}
+function decodeStock(buffer){
+  const [magic,n,ni,armBytes,legBytes]=new Uint32Array(buffer,0,5)
+  if(magic!==0x3154534c||!n||!ni||ni%3||20+24*n+4*ni+armBytes+legBytes!==buffer.byteLength)throw Error('Incomplete stock figure')
+  const rows=new Float32Array(buffer,20,5*n),ids=new Uint32Array(buffer,20+20*n,n)
+  const indices=new Uint32Array(buffer,20+24*n,ni)
+  if(!indices.every(i=>i<n))throw Error('Invalid stock figure topology')
+  const start=20+24*n+4*ni
+  const arm=decodeArm(buffer,start,armBytes,n),legs=decodeLegs(buffer,start+armBytes,legBytes,n)
+  return {rows,ids,indices,arm,legs}
+}
+function requestStock(s){
+ if(!stockAssets.has(s))stockAssets.set(s,requestBuffer(s.toLowerCase()+'.stock?v=3').then(decodeStock).catch(error=>{stockAssets.delete(s);throw error}))
+ return stockAssets.get(s)
+}
+function canonicalStudyGeometry(buffer){
+ const n=new Uint32Array(buffer,0,1)[0],rows=new Float32Array(buffer,4,n*5)
+ const faces=new Uint32Array(buffer,4+n*20),idx=new Uint32Array(faces.length);let a=0,b=idx.length
+ for(let i=0;i<faces.length;i+=3){const f=faces[i],h=faces[i+1],j=faces[i+2],cl=rows[5*f+4]+rows[5*h+4]+rows[5*j+4]>1,k=cl?(b-=3):a;if(!cl)a+=3;idx[k]=f;idx[k+1]=h;idx[k+2]=j}
+ const g=geometryForRows(n,idx);g.addGroup(0,a,0);g.addGroup(a,idx.length-a,1)
+ return {rows,g,n}
+}
+// Kept solely for an explicitly opened Muscle Study if its normal light atlas fails.
+// Canonical surface assets are not part of ordinary posing or Photo Match.
+async function mountStudyFallback(stage){
+ if(!stockIds)return true
+ if(tab!=='Pose'){endMuscleStudy();return false}
+ const key=stage.subject.toLowerCase(),request=stage.fallbackRequest=new AbortController()
+ let b,a,l
+ try{[b,a,l]=await Promise.all(['body','arm','legs'].map(ext=>requestBuffer(key+'.'+ext,request.signal)))}
+ catch(error){request.abort();throw error}
+ finally{if(stage.fallbackRequest===request)stage.fallbackRequest=null}
+ if(request.signal.aborted||studyPending!==stage||model!==stage.model||subject!==stage.subject||full!==stage.geometry)return false
+ const n=new Uint32Array(b,0,1)[0],arm=decodeArm(a,0,a.byteLength,n),legs=decodeLegs(l,0,l.byteLength,n)
+ const {rows,g}=canonicalStudyGeometry(b)
+ studyStockReturn={model,geometry:full,rows:base,ids:stockIds,arm:corrections[subject],legs:legData[subject],dense:g}
+ lite=full;subset=stockIds;stockIds=null
+ full=g;base=rows;corrections[subject]=arm;legData[subject]=legs;stage.geometry=g
+ pose();return true
+}
+function restoreStockAfterStudy(){
+ const old=studyStockReturn;if(!old)return
+ studyStockReturn=null
+ old.dense.dispose()
+ if(old.model!==model)return
+ full=old.geometry;model.geometry=full;base=old.rows;stockIds=old.ids
+ corrections[subject]=old.arm;legData[subject]=old.legs;lite=null;subset=null
+}
 function previewBytes(key){
  if(!previews.has(key))previews.set(key,fetch('./'+key+'.fast').then(async response=>{
   if(!response.ok)throw Error('Preview unavailable')
@@ -490,11 +551,9 @@ async function load(){
   nextModel=await library.load(s)
   if(id!==request){nextModel.dispose();return}
  }else if(human()){
- let [,data]=await Promise.all([liftData(s),cache[s]??=fetch('./'+s.toLowerCase()+'.body').then(async x=>{if(!x.ok)throw Error('Body unavailable');const data=await x.arrayBuffer();if(data.byteLength<=4+20*new Uint32Array(data,0,1)[0])throw Error('Incomplete body');return data}).catch(error=>{delete cache[s];throw error}),loadLegs(s)]);if(id!=request)return
- let n=new Uint32Array(data,0,1)[0];base=new Float32Array(data,4,n*5)
- let faces=new Uint32Array(data,4+n*20),idx=new Uint32Array(faces.length),a=0,b=idx.length
- for(let i=0;i<faces.length;i+=3){let f=faces[i],h=faces[i+1],j=faces[i+2],cl=base[5*f+4]+base[5*h+4]+base[5*j+4]>1,k=cl?(b-=3):a;if(!cl)a+=3;idx[k]=f;idx[k+1]=h;idx[k+2]=j}
- g=new T.BufferGeometry();g.setAttribute('position',new T.BufferAttribute(new Float32Array(n*3),3));g.setIndex(new T.BufferAttribute(idx,1));g.addGroup(0,a,0);g.addGroup(a,idx.length-a,1)
+ const stock=await requestStock(s);if(id!==request)return
+ base=stock.rows;stockIds=stock.ids;corrections[s]=stock.arm;legData[s]=stock.legs
+ g=geometryForRows(stock.ids.length,stock.indices)
  }else if(part()){
  const [raw,meta]=await Promise.all([fetch('./'+s+'.bin').then(x=>x.arrayBuffer()),fetch('./'+s+'.json').then(x=>x.json())]);if(id!=request)return
  digits=meta;let n=new Uint32Array(raw,0,1)[0];base=new Float32Array(raw,4,n*8)
@@ -515,7 +574,8 @@ async function load(){
  if(model){clearCloth();model.removeFromParent();full?.dispose();lite?.dispose()}
  customModel?.dispose();customModel=nextModel
  full=g;lite=null;subset=null
- if(human()||part())previewBytes(human()?s.toLowerCase():s).then(bytes=>{
+ if(!human())stockIds=null
+ if(part())previewBytes(s).then(bytes=>{
  if(full!=g)return
  let count=new Uint32Array(bytes,0,1)[0];subset=new Uint32Array(bytes,4,count)
  lite=new T.BufferGeometry();lite.setAttribute('position',new T.BufferAttribute(new Float32Array(count*3),3));lite.setIndex(new T.BufferAttribute(new Uint32Array(bytes,4+count*4),1))
@@ -536,7 +596,9 @@ async function load(){
 }
 const clamp=(x,l=0,h=1)=>Math.max(l,Math.min(h,x)),smooth=x=>{x=clamp(x);return x*x*(3-2*x)}
 async function estimate(file,restored=false){
- if(!file||poseLocked())return;latestFile=file;if(!restored)try{sessionStorage.removeItem(sessionKey)}catch{};const ticket=++task;detecting=ticket;msg.textContent='Detecting pose on this device…'
+ if(!file||poseLocked())return
+ mainJoints.cancel();if(drag)release({pointerId:drag.id})
+ latestFile=file;if(!restored)try{sessionStorage.removeItem(sessionKey)}catch{};const ticket=++task;detecting=ticket;msg.textContent='Detecting pose on this device…'
  if(human())pose()
  lastPose=null;outlineResult=null;compareAmount=0;overlay();if(photo)URL.revokeObjectURL(photo);photo=URL.createObjectURL(file);note='Reading pose on this device…';ui()
  try{
@@ -677,6 +739,8 @@ function zoomToShin(){
  ctrl.update();dirty=true;ui()
 }
 function releaseStudySource(){
+ studyPending?.anchorRequest?.abort()
+ studyPending?.fallbackRequest?.abort()
  if(!study)return
  study.cancelRestCheck?.()
  for(const request of study.addonRequests.values())request.abort()
@@ -694,7 +758,7 @@ function clearStudyStatus(){
 }
 function endMuscleStudy(){
  if(!poseLocked())return
- releaseStudySource();study=null;studyPending=null;studyError='';clearStudyStatus()
+ releaseStudySource();study=null;studyPending=null;restoreStockAfterStudy();studyError='';clearStudyStatus()
  if(human())pose()
  studyGesture.cancel();shade();overlay();refreshMuscleReadout();ui();focusStudy()
 }
@@ -716,7 +780,7 @@ function confirmStudyRendering(state){
  }
 }
 function failMuscleStudy(message){
- releaseStudySource();study=null;studyPending=null;studyError=message
+ releaseStudySource();study=null;studyPending=null;restoreStockAfterStudy();studyError=message
  if(human()&&!r.getContext().isContextLost())pose()
  studyGesture.cancel();shade();overlay();refreshMuscleReadout();msg.textContent=message
  ui();focusStudy();dirty=true
@@ -1065,12 +1129,26 @@ async function beginMuscleStudy(){
  ui();focusStudy()
  if(human()){
   try{
-   const {parts,binding}=await figureStudy(stage.subject.toLowerCase())
+   const key=stage.subject.toLowerCase(),request=stage.anchorRequest=new AbortController()
+   let atlas,carrier
+   try{[atlas,carrier]=await Promise.all([figureStudy(key),requestBuffer(key+'.study-stock?v=1',request.signal).then(decodeStock)])}
+   catch(error){request.abort();throw error}
+   finally{if(stage.anchorRequest===request)stage.anchorRequest=null}
+   if(request.signal.aborted)return
+   const {parts,binding}=atlas
    if(studyPending!==stage||subject!==stage.subject||model!==stage.model||full!==stage.geometry)return
    const volume=buildEcorche(T,parts,v=>v,muscleInfo)
    try{
-    stage.deform=bindFemale(binding,base,volume.items)
-    stage.deform(model.geometry.attributes.position.array,studyDragSurface())
+    // Keep the original ordered atlas points and relax them with the original
+    // compact Study adjacency. This carrier is CPU-only and never drawn.
+    const deform=bindFemale(binding,carrier.rows,volume.items,carrier.ids),
+      points=new Float32Array(carrier.ids.length*3),adjacency={index:{array:carrier.indices}}
+    stage.deform=()=>{
+     writePoseVertices(points,null,null,carrier)
+     easeShoulders(adjacency,points,carrier.rows)
+     deform(points,false)
+    }
+    stage.deform()
     if(subject==='Female'){
      stage.tissue=breastLayer(T,base)
      stage.tissue.update(model.geometry,studyDragSurface()?subset:null)
@@ -1089,6 +1167,8 @@ async function beginMuscleStudy(){
   }
  }
  if(!stage.atlasActive){
+ try{if(!await mountStudyFallback(stage))return}
+ catch(error){if(studyPending===stage){failMuscleStudy(studyMapError);console.error(error)}return}
  stage.staticFaceEligible=currentStaticFaceEligible()
  if(stage.staticFaceEligible)for(const addon of staticFaceAddons){
   addons.push(addon);stage.addonStates.set(addon.id,'loading')
@@ -1264,7 +1344,7 @@ function updateLiveCheRaAfterPose(){
  const poseKey=studyPoseKey(),reduced=studyDragSurface(),key=studyRenderKey(poseKey,reduced),legKey=rightLegStudyKey()
  if(state.atlasActive){
   state.livePoseKey=key;state.legKey=legKey
-  state.deform(model.geometry.attributes.position.array,reduced)
+  state.deform()
   state.tissue?.update(model.geometry,reduced?subset:null)
   r.shadowMap.needsUpdate=true;dirty=true
   return
@@ -1788,6 +1868,7 @@ function cameraMenu(open,returnFocus=false){
 let lastFigure='Female'
 for(const b of toolButtons)b.addEventListener('click',()=>{
  const next=b.dataset.tool,open=inspector.hidden||tab!==next||next==='Asaro'&&subject!==planeSubject||next==='Expression'&&subject!=='Expression'
+ if(next!=='Pose'&&(studyPending?.anchorRequest||studyPending?.fallbackRequest))endMuscleStudy()
  if(human())lastFigure=subject
  if(next==='Pose'&&subject==='Expression')switchTo(lastFigure)
  if(next==='Expression'&&subject!=='Expression'){
@@ -2148,16 +2229,16 @@ let ready='',digits,joint='Chest',handles=true,undo=[],saved=[],modeTool='Move'
 const V=T.Vector3,point=(...a)=>new V(...a),val=k=>angles[k]||0,turn=(v,p,axis,t)=>v.sub(p).applyAxisAngle(axis,t*rad).add(p),X=point(1,0,0),Y=point(0,1,0),Z=point(0,0,1)
 const chest=point(0,.58,0),neck=point(0,.85,0)
 let corrections={}
-async function liftData(s){
- if(corrections[s])return
- let bytes=await fetch('./'+s.toLowerCase()+'.arm').then(r=>r.arrayBuffer())
- let n=new Uint32Array(bytes,0,1)[0],index=new Uint32Array(bytes,4,n),delta=new Float32Array(bytes,4+n*4)
- let offsets=new Uint32Array(180000)
- for(let i=0;i<n;i++)offsets[index[i]]=i+1
- corrections[s]={offsets,delta,n:n*3}
+function decodeArm(bytes,start,length,count){
+ const n=new Uint32Array(bytes,start,1)[0]
+ if(4+88*n!==length)throw Error('Invalid shoulder corrections')
+ const index=new Uint32Array(bytes,start+4,n),delta=new Float32Array(bytes,start+4+4*n,21*n)
+ const offsets=new Uint32Array(count)
+ for(let i=0;i<n;i++){if(index[i]>=count)throw Error('Invalid shoulder point');offsets[index[i]]=i+1}
+ return {offsets,delta,n:n*3}
 }
-function correct(v,idx,side,x,y){
- const d=corrections[subject],k=d.offsets[idx]-1,l=val(side+' lift')
+function correct(v,idx,side,x,y,d=corrections[subject]){
+ const k=d.offsets[idx]-1,l=val(side+' lift')
  if(k<0||l<=0)return
  let i=l>=145?6:Math.floor(l/25),t=clamp((l-(i==6?145:i*25))/(i==6?19:i==5?20:25)),a=k*3+i*d.n,b=a-d.n
  let f=1-.65*clamp(Math.abs(val(side+' reach'))/90)
@@ -2364,20 +2445,23 @@ function arm(v,B,s,w=1,el=1,wr=0,tw=0){
  return v
 }
 const legData={}
-async function loadLegs(s){
- if(legData[s])return
- const bytes=await fetch('./'+s.toLowerCase()+'.legs').then(x=>x.arrayBuffer())
- const n=new Uint32Array(await cache[s],0,1)[0]
- let pos=n*4
+function decodeLegs(bytes,start,length,n){
+ const end=start+length,view=new DataView(bytes),weight=new Float32Array(bytes,start,n)
+ let pos=start+n*4
  function region(samples){
- const count=new DataView(bytes).getUint32(pos,true);pos+=4
- const offsets=new Int32Array(n).fill(-1),view=new DataView(bytes)
- for(let i=0;i<count;i++)offsets[view.getUint32(pos+4*i,true)]=3*i
- pos+=4*count
- let delta=new Int16Array(bytes,pos,count*3*samples);pos+=delta.byteLength
- return {offsets,delta,size:3*count}
+  const count=view.getUint32(pos,true);pos+=4
+  if(pos+(4+6*samples)*count>end)throw Error('Incomplete leg corrections')
+  const offsets=new Int32Array(n).fill(-1)
+  for(let i=0;i<count;i++){
+   const id=view.getUint32(pos+4*i,true);if(id>=n)throw Error('Invalid leg point');offsets[id]=3*i
+  }
+  pos+=4*count
+  const delta=new Int16Array(bytes,pos,count*3*samples);pos+=delta.byteLength
+  return {offsets,delta,size:3*count}
  }
- legData[s]={weight:new Float32Array(bytes,0,n),hip:region(4),knee:region(3)}
+ const hip=region(4),knee=region(3)
+ if(pos!==end)throw Error('Invalid leg corrections')
+ return {weight,hip,knee}
 }
 function adjustLeg(v,region,i,deg,knee){
  let o=region.offsets[i];if(o<0||!deg)return
@@ -2392,16 +2476,16 @@ function adjustLeg(v,region,i,deg,knee){
  v.x+=delta[b]*f+(g?delta[a]*g:0);v.y+=delta[b+1]*f+(g?delta[a+1]*g:0);v.z+=delta[b+2]*f+(g?delta[a+2]*g:0)
 }
 
-function leg(v,B,s,w=1,k=1,f=0,index=-1){
+function leg(v,B,s,w=1,k=1,f=0,index=-1,offsets=legData[subject]){
  if(f&&val(s+' toe turn'))turn(v,B.ankle,Y,B.a*f*val(s+' toe turn'))
  if(f&&val(s+' ankle'))turn(v,B.ankle,X,f*val(s+' ankle'))
  if(k&&B.kneeFlex)turn(v,B.knee,X,k*B.kneeFlex)
- if(index>=0&&B.kneeFlex)adjustLeg(v,legData[subject].knee,index,B.kneeFlex,true)
+ if(index>=0&&B.kneeFlex)adjustLeg(v,offsets.knee,index,B.kneeFlex,true)
  if(B.turnout){
   turn(v,B.hip,B.femur,B.a*w*B.turnout)
  }
  if(B.hipFlex)turn(v,B.hip,X,-w*B.hipFlex)
- if(index>=0&&B.hipFlex)adjustLeg(v,legData[subject].hip,index,B.hipFlex,false)
+ if(index>=0&&B.hipFlex)adjustLeg(v,offsets.hip,index,B.hipFlex,false)
  if(B.abduct)turn(v,B.hip,Z,B.a*w*B.abduct)
  return v
 }
@@ -2604,7 +2688,8 @@ function shapeThighSection(v,x,y,z,w,b){
 }
 // Relax the strained shoulder patch while locking the chest and distal arm.
 const patches=new WeakMap()
-function easeShoulders(g,p){
+function easeShoulders(g,p,rowsSource=base){
+ const coarse=!!stockIds||g===lite
  const power=['R','L'].map(s=>smooth((Math.max(val(s+' lift'),Math.abs(val(s+' reach')),Math.abs(val(s+' roll')))-22)/65))
  const bend=smooth((Math.hypot(val('Nod')+.7*val('Neck'),.65*val('Turn'),val('Tilt'),val('Forward')*.6)-12)/34)
  if(!power[0]&&!power[1]&&!bend)return
@@ -2612,7 +2697,7 @@ function easeShoulders(g,p){
  if(!patches.has(g)){
   const rows=new Map(),idx=g.index.array
   for(let i=0;i<p.length/3;i++){
-   let k=(g===lite?subset[i]:i)*5,x=base[k],y=base[k+1],w=base[k+3]
+   let k=(g===lite?subset[i]:i)*5,x=rowsSource[k],y=rowsSource[k+1],w=rowsSource[k+3]
    const t=smooth((y-.669)/.082)*smooth((.83-y)/.04)*smooth((Math.abs(x)-.058)/.046)*smooth((w+.035)/.26)
    const n=smooth((y-.782)/.042)*smooth((.889-y)/.033)*(1-smooth((Math.abs(x)-.029)/.036))*(1-w)
    if(n>t)rows.set(i,[3*i,2,n,[]])
@@ -2626,7 +2711,7 @@ function easeShoulders(g,p){
    const a=restIndex(row[0])
    row[4]=row[3].map(i=>{
     const b=restIndex(i)
-    return 1/Math.max(1e-8,(base[a]-base[b])**2+(base[a+1]-base[b+1])**2+(base[a+2]-base[b+2])**2)
+    return 1/Math.max(1e-8,(rowsSource[a]-rowsSource[b])**2+(rowsSource[a+1]-rowsSource[b+1])**2+(rowsSource[a+2]-rowsSource[b+2])**2)
    })
    const sum=row[4].reduce((x,y)=>x+y,0)
    row[4]=row[4].map(x=>x/sum)
@@ -2634,13 +2719,13 @@ function easeShoulders(g,p){
   patches.set(g,[[...rows.values()],new Float32Array(rows.size*3)])
  }
  let [rows,tmp]=patches.get(g)
- for(let pass=0;pass<(g===lite?3:10);pass++){
+ for(let pass=0;pass<(coarse?3:10);pass++){
   let j=0
   for(let [i,side,t,adj,weights] of rows)for(let c=0;c<3;c++){
    if(side===2){
     let delta=0
     for(let k=0;k<adj.length;k++)delta+=weights[k]*(p[adj[k]+c]-p[i+c])
-    tmp[j++]=p[i+c]+(g===lite?.2:.4)*t*bend*delta
+    tmp[j++]=p[i+c]+(coarse?.2:.4)*t*bend*delta
     continue
    }
    if(!adj.length){tmp[j++]=p[i+c];continue}
@@ -2651,7 +2736,8 @@ function easeShoulders(g,p){
  }
 }
 // Sample the same rig for display, silhouette rendering and sparse derivatives.
-function writePoseVertices(p,indices,detail=null){
+function writePoseVertices(p,indices,detail=null,source=null){
+ const rows=source?.rows??base,armOffsets=source?.arm??corrections[subject],legs=source?.legs??legData[subject]
  let v=point(),A=bind('L'),B=bind('R')
  if(part()){
  dn=names();pivs=digits.piv.map(a=>point(...a));tips=digits.tip.map(a=>point(...a));mids=pivs.map((p,i)=>p.clone().lerp(tips[i],.52))
@@ -2678,11 +2764,11 @@ function writePoseVertices(p,indices,detail=null){
  const extension=headOffset?smooth((-val('Nod')-.36*val('Neck')-8)/34)
   *(1-smooth((Math.hypot(.75*val('Turn'),val('Tilt'))-16)/31)):0,travel=neckTravel(headOffset)
 for(let j=0;j<p.length;){let k=(indices?indices[j/3]:j/3)*(isDetail?8:5)
- v.fromArray(base,k);let {x,y,z}=v
+ v.fromArray(rows,k);let {x,y,z}=v
  if(isDetail){
- for(let i=0;i<5;i++){let w=base[k+3+i]*smooth((y-pivs[i].y+.028)/.05);if(w>.0001)digit(v,i,w)}
+ for(let i=0;i<5;i++){let w=rows[k+3+i]*smooth((y-pivs[i].y+.028)/.05);if(w>.0001)digit(v,i,w)}
  }else{
- let s=x>0?'L':'R',b=x>0?A:B,w=base[k+3]
+ let s=x>0?'L':'R',b=x>0?A:B,w=rows[k+3]
  if(detail)sculptSurface(v,x,y,z,w,x>0?detail.positive:detail.negative)
  if(w>0){
  // Use distances along each limb rather than world height for articulated joints.
@@ -2693,7 +2779,7 @@ for(let j=0;j<p.length;){let k=(indices?indices[j/3]:j/3)*(isDetail?8:5)
  arm(v,b,s,w,w*smooth((.035-axial)/.07),w*smooth((.022-wrist)/.044),w*(.65*twistWeight+.35*smooth(twistWeight)))
  }
  trunkShape(v,b,x,y,z,w)
- correct(v,k/5,s,x,y)
+ correct(v,k/5,s,x,y,armOffsets)
  // Keep the ribcage attached to the spine, blending into the deltoid near the armpit.
  if(w<.45&&y>.58&&y<.81){
  let side=smooth((Math.abs(x)-(subject=='Female'?.073:.08))/.035)
@@ -2771,9 +2857,9 @@ for(let j=0;j<p.length;){let k=(indices?indices[j/3]:j/3)*(isDetail?8:5)
   }
  }
  if(y<.599&&w<.99){
-  const h=legData[subject].weight[k/5],weight=thighWeight(x,y,z,h,b)
+  const h=legs.weight[k/5],weight=thighWeight(x,y,z,h,b)
   if(b.foldKnee&&h>0&&y>.22)legShape(v,b,h)
-  leg(v,b,s,weight,smooth((.317-y)/.1),smooth((.073-y)/.04),k/5)
+  leg(v,b,s,weight,smooth((.317-y)/.1),smooth((.073-y)/.04),k/5,legs)
   shapeThighSection(v,x,y,z,h,b)
  }
  if(y>.51||w)torso(v,Math.max(w,smooth((y-.51)/.225)))
@@ -2849,12 +2935,12 @@ const rotation=rotationControl(scene,$('#rotation-slot'),()=>{dirty=true;r.shado
  inspector.scrollTop=0
 })
 const rotationButton=$('#rotate-model')
-const nativeJointsAllowed=()=>tab==='Pose'&&human()&&ready===subject&&!poseLocked()&&!detecting&&frame!=='Match'&&!angles.matched
+const nativeJointsAllowed=()=>tab==='Pose'&&human()&&ready===subject&&!poseLocked()&&!detecting&&(frame!=='Match'||!!angles.matched)
 function mainWidgetRig(values){
  const held=angles
  try{
   angles=values
-  const ps=positions()
+  const ps=viewportPositions()
   ps.Pelvis=pelvic(point(0,.502,.002)).add(bodyOffset())
   ps['Joints neck']=pelvic(torso(point(0,.825,0))).add(bodyOffset())
   // The existing native leg also supplies the foot endpoint used by the other workspace.
@@ -2900,6 +2986,7 @@ const mainJoints=nativeJointsWidget(main,{
  project:mainWidgetProject,eye:()=>cam.position.clone().applyMatrix4(rotation.group.inverse),behind:mainWidgetBehind,
  dirty:()=>{dirty=true},busy:()=>!!drag,orbit:enabled=>{ctrl.enabled=enabled},
  focusReturn:()=>toolButtons.find(b=>b.dataset.tool==='Pose')?.focus({preventScroll:true}),
+ focusHead(){if(joint!=='Head'){const top=inspector.scrollTop;joint='Head';ui();inspector.scrollTop=top}dirty=true},
  select(j){
   if(j&&joint!==j){const top=inspector.scrollTop;joint=j;ui();inspector.scrollTop=top}
   dirty=true
@@ -2924,8 +3011,8 @@ const mainJoints=nativeJointsWidget(main,{
 function screen(v){let p=v.clone().applyMatrix4(rotation.group.matrixWorld).project(cam);return {x:(1+p.x)*canvas.clientWidth/2,y:(1-p.y)*canvas.clientHeight/2}}
 function markers(){
  mainJoints.update()
- const active=tab=='Pose'&&handles&&!poseEditBlocked(),widget=mainJoints.active()
- const native=active?viewportPositions():{},ps=widget&&native.Head?{Head:native.Head}:native
+ const active=tab=='Pose'&&handles&&!poseEditBlocked()&&!(detecting&&human()),widget=nativeJointsAllowed()&&handles
+ const ps=active&&!widget?viewportPositions():{}
  rotation.update(tab!=='Lights',floor)
  rotationButton.disabled=ready!==subject||!model||poseEditBlocked()
  if(active&&ps.Chest){
@@ -2999,10 +3086,10 @@ function switchTo(n){if(poseLocked()||n==subject)return;
  mainJoints.clear()
  clearTimeout(settle);settle=null;cancelAnimationFrame(queued);queued=0
  if(drag){drag=null;ctrl.enabled=true}
- let keepMatch=angles.matched&&['Male','Female'].includes(n);compareAmount=0;overlay();if(frame=='Match'){resetMatchLens();lens='Standard'}task++;msg.textContent='';subject=n;joint=part()?names()[1]:'Chest';undo=[];frame=keepMatch?'Match':'Full';return load()}
+ let keepMatch=angles.matched&&['Male','Female'].includes(n);compareAmount=0;overlay();if(frame=='Match'){resetMatchLens();lens='Standard'}cancelPhotoFit();msg.textContent='';subject=n;joint=part()?names()[1]:'Chest';undo=[];frame=keepMatch?'Match':'Full';return load()}
 function pick(e,x,y){
  if(e.target.dataset.j){
-  if(e.pointerType!=='touch')return e.target.dataset.j
+  if(e.target.hasAttribute('data-native-head')||e.pointerType!=='touch')return e.target.dataset.j
   let best=e.target.dataset.j,distance=Infinity
   for(const [k,v] of Object.entries(viewportPositions())){
    const q=screen(v),d=(q.x-x)**2+(q.y-y)**2
@@ -3035,7 +3122,7 @@ main.addEventListener('pointerdown',e=>{
   // orbit, pinch and a press on a real rig handle are never anatomy taps.
   studyGesture.from(e,!drag);return
  }
- if(tab!=='Pose'||!e.isPrimary||e.button!==0||ready!==subject||drag)return
+ if(tab!=='Pose'||!e.isPrimary||e.button!==0||ready!==subject||drag||detecting&&human())return
  if(study&&(!layer.contains(e.target)||!e.target.dataset?.j))return
  const rect=main.getBoundingClientRect(),x=e.clientX-rect.left,y=e.clientY-rect.top,j=pick(e,x,y)
  if(!j)return
@@ -3043,7 +3130,10 @@ main.addEventListener('pointerdown',e=>{
  if(!p)return
  studyGesture.cancel()
  e.preventDefault();e.stopPropagation();main.setPointerCapture(e.pointerId);ctrl.enabled=false
- joint=j;drag={j,world:p.clone(),id:e.pointerId,x,y,base:{...angles},p:screen(p)};remember()
+ const headGuide=e.target.hasAttribute('data-native-head')
+ if(headGuide)mainJoints.selectHead()
+ joint=j;drag={j,world:p.clone(),id:e.pointerId,x,y,base:{...angles},p:screen(p),headGuide}
+ if(!headGuide)remember()
  // Keep the active anatomy chooser/reading position when bringing up a joint.
  const top=study?inspector.scrollTop:0,open=!!(study&&$('#study-structures')?.open)
  ui()
@@ -3190,6 +3280,8 @@ main.addEventListener('pointermove',e=>{
  if(study&&!drag){studyGesture.update(e);return}
  if(!drag||drag.id!=e.pointerId)return
  let b=main.getBoundingClientRect(),dx=e.clientX-b.left-drag.x,dy=e.clientY-b.top-drag.y
+ // Selecting the blue Head point is not a pose edit. Its native drag is.
+ if(drag.headGuide&&Math.hypot(dx,dy)<4)return
  let list=controls(joint)
  if(joint=='Waist'){
  const set=(k,d,l)=>angles[k]=clamp((drag.base[k]||0)+d,-l,l)
@@ -3200,6 +3292,9 @@ main.addEventListener('pointermove',e=>{
  if(headGesture=='Forward')setting('Forward',-dy*.34)
  else if(headGesture=='Tilt'){setting('Tilt',-dx*.43);setting('Neck',dy*.3)}
  else{setting('Turn',dx*.57);setting('Nod',dy*.4)}
+ if(drag.headGuide&&list.some(([key])=>val(key)!==(drag.base[key]||0))){
+  drag.headGuide=false;rememberNativePose(drag.base)
+ }
  }else if(modeTool=='Move'&&joint=='Chest'){
  const delta=planePoint(drag.p.x+dx,drag.p.y+dy,drag.world).sub(drag.world)
  angles.Lean=clamp((drag.base.Lean||0)-delta.x*275,-38,38)
@@ -3298,12 +3393,13 @@ function poseUI(){
   box.id='upload'
   library.panel(box,photoFile);options(['Sphere','Cube','Ring','Cylinder'],subject,switchTo)
   if(figure()&&photo){
- let img=el(box,'img');img.id='thumb';img.src=photo;btn(box,'Re-analyse photo',()=>estimate(latestFile));btn(box,'Remove reference',()=>{task++;lastPose=null;outlineResult=null;compareAmount=0;overlay();clearReference();msg.textContent='';URL.revokeObjectURL(photo);photo=note='';ui()})
+ let img=el(box,'img');img.id='thumb';img.src=photo;btn(box,'Re-analyse photo',()=>estimate(latestFile));btn(box,'Remove reference',()=>{const fitting=cancelPhotoFit();lastPose=null;outlineResult=null;compareAmount=0;overlay();clearReference();msg.textContent='';URL.revokeObjectURL(photo);photo=note='';if(fitting&&human()&&!angles.matched)pose();ui()})
    if(note)el(box,'small',note)
   }
  }
  if(subject===planeSubject){headControls();return}
  if(!figure()&&!part()||ready!=subject)return
+ if(detecting&&human())return
  if(figure()){if(human())studyUI();section('Pose editing')}
  const editingSection=figure()?row():box
  if(figure())btn(editingSection,'Mirror pose',mirrorPose,false,'Swap the left and right sides of this pose without moving the camera').id='mirror-pose'
@@ -3941,6 +4037,8 @@ function fittingControls(){
 }
 let facing='Auto'
 let task=0
+// An explicit cancel owns the busy guard now; a late fit owns only its ticket.
+function cancelPhotoFit(){const active=!!detecting;task++;detecting=0;return active}
 document.addEventListener('paste',e=>{if(poseLocked()||!['Pose','Studio'].includes(tab)||!figure())return;let f=Array.from(e.clipboardData?.files||[]).find(x=>x.type.startsWith('image/'));if(f){estimate(f);$('#upload')?.scrollIntoView({block:'start'})}})
 const arrow=$('#beam'),caption=$('#bearing'),lamps=[],moves=new Map(),clothLightSides=[]
 function sourceDirection(i){

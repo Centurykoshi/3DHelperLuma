@@ -1,6 +1,6 @@
 // Extend the figure's actual posed surface displacements into the muscle volume.
 // Both levels of detail use the same skin anchors and immutable rest coordinates.
-export function bindFemale(buffer,base,items){
+export function bindFemale(buffer,base,items,stockIds=null){
  const [count,k,n,cells,total,scale]=new Uint32Array(buffer,0,6)
  let offset=24
  function take(Type,length){
@@ -10,7 +10,8 @@ export function bindFemale(buffer,base,items){
  }
  const ids=take(Uint32Array,n), weights=take(Float32Array,count*k), anchors=take(Uint16Array,count*k)
  const corners=take(Uint16Array,cells*8),cell=take(Uint16Array,total)
- if(offset!==buffer.byteLength||!ids.every(i=>5*i<base.length)||!anchors.every(i=>i<n)||
+ const aligned=stockIds?stockIds.length===n&&base.length===n*5&&ids.every((id,i)=>stockIds[i]===id):ids.every(i=>5*i<base.length)
+ if(offset!==buffer.byteLength||!aligned||!anchors.every(i=>i<n)||
     !weights.every(Number.isFinite)||!cell.every(i=>i<cells)||!corners.every(i=>i<count))throw Error('Invalid muscle binding')
  const delta=new Float32Array(n*3),nodes=new Float32Array(count*3)
  const rest=items.map(m=>m.geometry.attributes.position.array.slice())
@@ -21,7 +22,7 @@ export function bindFemale(buffer,base,items){
  for(const a of rest)for(const val of a)uvw[p++]=val*scale-Math.floor(val*scale)
  return function deform(pos,preview){
   for(let i=0;i<n;i++){
-   const src=(preview?i:ids[i])*3,r=ids[i]*5
+   const src=(stockIds||preview?i:ids[i])*3,r=(stockIds?i:ids[i])*5
    for(let j=0;j<3;j++)delta[3*i+j]=pos[src+j]-base[r+j]
   }
   for(let i=0,q=0;i<count;i++){

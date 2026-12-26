@@ -14,9 +14,29 @@ def load():
             file.seek(6*t+2*(t%2),1)
             yield p
             yield p*[-1,1,1]
-a=np.fromfile(figure+'.fast','<u4')
-ids=a[1:a[0]+1]
-body=np.fromfile(figure+'.body','<f',169362*5,offset=4).reshape(-1,5)[ids]
+# Study atlas anchor order is distinct from the ordinary render surface.
+with open(figure+'.study-stock','rb') as stock:
+    header=np.fromfile(stock,'<u4',5)
+    if len(header)!=5:
+        raise ValueError('Incomplete stock header')
+    magic,n,ni,arm_bytes,leg_bytes=map(int,header)
+    if magic!=0x3154534c or not n or not ni or ni%3:
+        raise ValueError('Invalid LST1 stock header')
+    stock.seek(0,2)
+    if stock.tell()!=20+24*n+4*ni+arm_bytes+leg_bytes:
+        raise ValueError('Invalid LST1 stock length')
+    stock.seek(20)
+    rest=np.fromfile(stock,'<f4',5*n).reshape(n,5)
+    ids=np.fromfile(stock,'<u4',n)
+    if len(ids)!=n or len(set(ids))!=n:
+        raise ValueError('Invalid stock ordered IDs')
+with open(figure+'.body','rb') as dense:
+    count=int(np.fromfile(dense,'<u4',1)[0])
+    if np.any(ids>=count):
+        raise ValueError('Stock IDs outside canonical dense body')
+    body=np.fromfile(dense,'<f4',count*5).reshape(count,5)[ids]
+    if not np.array_equal(rest,body):
+        raise ValueError('Compact rest rows do not correspond to ordered canonical IDs')
 # Keep opposite thighs, inner arms and ribs independent across narrow gaps.
 def zone(v):
     x,y,z=v.T
