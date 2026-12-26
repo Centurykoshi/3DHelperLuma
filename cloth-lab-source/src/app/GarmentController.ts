@@ -10,7 +10,7 @@ import {poseArrays,type ClothFailure,type ClothShape,type DressedFrame,type Dres
 import { isDress, garmentSpec, sizedGarment, type GarmentKind, type GarmentSpec } from '../garment/garments';
 import { standingAngles } from '../torso/presets';
 import { CALM, type WindState } from '../garment/Wind';
-import { resolveFitValue, recordDressFit } from '../garment/fullBodyFit';
+import { resolveFitValue, recordDressFit, versioned70 } from '../garment/fullBodyFit';
 import { activeClothWind, activeFullBodyFit, hasFullBodyFit, shownHalf, type AppState, type Store } from '../state';
 import type { Seat } from '../torso/stool';
 import type { LegForm } from '../torso/dressForm';
@@ -33,8 +33,18 @@ interface Outfit extends DressOptions {
   spec: GarmentSpec;
 }
 
+function sameDressRecipe(a:Outfit,b:Outfit):boolean {
+  if(!isDress(a.kind))return true;
+  if(a.upperFigure!==b.upperFigure)return false;
+  // The valid successor Relaxed70 shares the original native spec and mesh
+  // object, but its save identity is intentionally different. Normalize only
+  // accepted legacy anchor records; never collapse distinct recipe versions.
+  const af=recordDressFit(a.kind,a.upperFigure,a.fullBodyFit,a.dressFit,a.fullBodyFitVersion);
+  const bf=recordDressFit(b.kind,b.upperFigure,b.fullBodyFit,b.dressFit,b.fullBodyFitVersion);
+  return af!==null&&af===bf&&(!versioned70(a.kind)||a.fullBodyFitVersion===b.fullBodyFitVersion);
+}
 const sameOutfit = (a: Outfit, b: Outfit) =>
-  a.spec === b.spec && a.pleatedLength === b.pleatedLength && a.unbuttoned === b.unbuttoned && a.tuning.stiffness === b.tuning.stiffness && a.tuning.sharpness === b.tuning.sharpness;
+  a.kind===b.kind && a.spec===b.spec && sameDressRecipe(a,b) && a.pleatedLength===b.pleatedLength && a.unbuttoned===b.unbuttoned && a.tuning.stiffness===b.tuning.stiffness && a.tuning.sharpness===b.tuning.sharpness;
 
 /**
  * 褶皱：穿着衣服的半身人台（上半身或下半身），正对前方。姿态只由状态中的关节角度生成（预设、微调写的是同一份），每帧平滑逼近；
@@ -178,7 +188,7 @@ export class GarmentController {
     this.cloth.held = held;
     const fullBodyFit=hasFullBodyFit(s)?activeFullBodyFit(s):undefined;
     const outfit: Outfit = {
-      kind, fit, sleeve, upperFigure, ...(fullBodyFit!==undefined?{fullBodyFit,...(fullBodyFit!==70?{fullBodyFitVersion:resolveFitValue(kind,upperFigure,fullBodyFit).validationVersion!}:{})}:{}), spec: garmentSpec(kind, fit, upperFigure, sleeve,fullBodyFit),
+      kind, fit, sleeve, upperFigure, ...(fullBodyFit!==undefined?{fullBodyFit,...((fullBodyFit!==70||versioned70(kind))?{fullBodyFitVersion:resolveFitValue(kind,upperFigure,fullBodyFit).validationVersion!}:{})}:{}), spec: garmentSpec(kind, fit, upperFigure, sleeve,fullBodyFit),
       pleatedLength: kind === 'pleated' ? s.garment.pleatedLength : null,
       tuning: { ...tuning[kind] },
       unbuttoned: kind === 'shirt' || kind === 'photo-red-top' ? s.garment.unbuttoned : 0,
@@ -290,6 +300,7 @@ export class GarmentController {
       if(!record)return this.notify('empty');
       if(!canApplyDressFitRecord(record.options))return this.notify('incompatible');
       if(choice&&record.options.kind!==choice.kind)return this.notify('incompatible');
+      if(choice&&!choice.fit&&choice.name===undefined&&(versioned70(record.options.kind)||recordDressFit(record.options.kind,record.options.upperFigure,record.options.fullBodyFit,record.options.dressFit,record.options.fullBodyFitVersion)!==70))return this.notify('incompatible');
       if(choice?.fit&&(record.options.upperFigure!==choice.fit.upperFigure||record.options.fullBodyFit!==choice.fit.fullBodyFit||record.options.fullBodyFitVersion!==choice.fit.fullBodyFitVersion))return this.notify('incompatible');
       this.requested=record;
       this.store.update(s=>{

@@ -11,7 +11,7 @@ import type { Quilting } from './cut';
  * 长度单位米，高度按人体空间（skeleton.ts，站立时离地的高度）。
  */
 
-export const DRESS_KINDS = ['aline', 'midi', 'maxi', 'cascade', 'cropped', 'swing', 'ruched', 'tiered', 'puff', 'maxi-tailored', 'photo-kameez-natural-eased', 'photo-kameez-gore-front-ease-test'] as const;
+export const DRESS_KINDS = ['aline', 'midi', 'maxi', 'cascade', 'cropped', 'swing', 'ruched', 'tiered', 'puff', 'maxi-tailored', 'photo-kameez-natural-eased', 'photo-kameez-gore-front-ease-test', 'aline-profile-v3', 'maxi-profile-v3'] as const;
 export const TOPS = ['shirt', 'coat', 'down', 'photo-red-top'] as const;
 export const TOP_KINDS = [...TOPS, ...DRESS_KINDS] as const;
 export const isDress = (kind: GarmentKind): kind is typeof DRESS_KINDS[number] =>
@@ -91,6 +91,8 @@ interface CommonSpec {
 
 /** 上衣 */
 export interface TopSpec extends CommonSpec {
+  /** Actual trunk-measured native body-fit profile, opt-in recipe only. */
+  measuredTorsoFit?: {strength:number; gap:number};
   /** Square-neck photo study only; true panel cut and sewn allowance. */
   photoNeck?: {shape:'square';drop:number;halfWidth?:number};
   photoBorders?: {cuff:number;hem:number};
@@ -250,6 +252,8 @@ export function tunedFabric({ fabric }: GarmentSpec, { stiffness, sharpness }: F
 
 /** 面料：同一种衣服不论版型都相同 */
 const FABRICS: Record<GarmentKind, Fabric> = {
+  'maxi-profile-v3': { density: 0.16, stretch: 1e-7, rigidity: 7e-6, sharpness: 0.16, thickness: 0.0035, friction: 0.35, damping: 3 },
+  'aline-profile-v3': { density: 0.18, stretch: 1e-7, rigidity: 1.6e-5, sharpness: 0.48, thickness: 0.0035, friction: 0.4, damping: 3 },
   'photo-kameez-natural-eased': IVORY_KAMEEZ.fabric,
   'photo-kameez-gore-front-ease-test': IVORY_KAMEEZ.fabric,
   tiered: { density: 0.17, stretch: 1e-7, rigidity: 8.2e-6, sharpness: 0.25, thickness: 0.0035, friction: 0.38, damping: 3 },
@@ -279,6 +283,8 @@ const FABRICS: Record<GarmentKind, Fabric> = {
 
 /** 面料表面的质感 */
 export const FINISHES: Record<GarmentKind, FabricFinish> = {
+  'maxi-profile-v3': { roughness: 0.48, sheen: 0.65, sheenRoughness: 0.32, specularIntensity: 0.42, clearcoat: 0, clearcoatRoughness: 0 },
+  'aline-profile-v3': { roughness: 0.78, sheen: 0.25, sheenRoughness: 0.6, specularIntensity: 0.22, clearcoat: 0, clearcoatRoughness: 0 },
   'photo-kameez-natural-eased': { roughness: 0.68, sheen: 0.42, sheenRoughness: 0.48, specularIntensity: 0.32, clearcoat: 0, clearcoatRoughness: 0 },
   'photo-kameez-gore-front-ease-test': { roughness: 0.68, sheen: 0.42, sheenRoughness: 0.48, specularIntensity: 0.32, clearcoat: 0, clearcoatRoughness: 0 },
   tiered: { roughness: 0.72, sheen: 0.42, sheenRoughness: 0.5, specularIntensity: 0.3, clearcoat: 0, clearcoatRoughness: 0 },
@@ -531,7 +537,7 @@ function dresses(figure: UpperFigure): Record<typeof DRESS_KINDS[number], TopSpe
     closing: { style: 'zip', width: 0.084 },
     sleeve: { ...shirt.sleeve, bicep: short.bicep + 0.012, end: short.bicep - 0.008, band: 0, cuffEase: 0, slack: 0.014 },
   };
-  const base:Record<Exclude<typeof DRESS_KINDS[number], 'photo-kameez-gore-front-ease-test'>,TopSpec> = {
+  const base:Record<Exclude<typeof DRESS_KINDS[number], 'photo-kameez-gore-front-ease-test' | 'aline-profile-v3' | 'maxi-profile-v3'>,TopSpec> = {
     cascade: {
       ...fitted, hem: 0.092, hemRise: 0.052, cell: 0.021, fabric: FABRICS.cascade,
       drape: { ...fitted.drape, hem: [0.445, 0.368] },
@@ -623,6 +629,8 @@ function dresses(figure: UpperFigure): Record<typeof DRESS_KINDS[number], TopSpe
   const ivory=base['photo-kameez-natural-eased'];
   return {...base,
     'photo-kameez-gore-front-ease-test':{...ivory,photoLongGores:{hemGirth:female?1.90:2.02,frontHemExtra:.12}},
+    'aline-profile-v3':base.aline,
+    'maxi-profile-v3':base.maxi,
   };
 }
 

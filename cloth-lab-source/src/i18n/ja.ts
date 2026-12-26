@@ -80,7 +80,7 @@ export const ja: Messages = {
   },
   garment: {
     title: '衣服',
-    kinds: { 'photo-kameez-gore-front-ease-test':'アイボリー', 'maxi-tailored':'仕立てマキシ', 'photo-kameez-natural-eased':'アイボリー・旧オリジナル', 'photo-red-top':'赤いチュニック上半身習作', tiered: 'ティアードミディ', puff: 'パフスリーブフレア', cascade: 'フレアガウン', cropped: 'ジャケット', swing: 'フレアミニ', ruched: 'ギャザーミニ', aline: 'Aライン', midi: 'ベルトミディ', maxi: 'マキシ丈', shirt: 'シャツ', coat: 'コート', down: 'ダウン', pleated: 'プリーツスカート', skirt: 'ロングスカート', trousers: 'スラックス' },
+    kinds: {'aline-profile-v3':'Aライン', 'maxi-profile-v3':'マキシ丈',  'photo-kameez-gore-front-ease-test':'アイボリー', 'maxi-tailored':'仕立てマキシ', 'photo-kameez-natural-eased':'アイボリー・旧オリジナル', 'photo-red-top':'赤いチュニック上半身習作', tiered: 'ティアードミディ', puff: 'パフスリーブフレア', cascade: 'フレアガウン', cropped: 'ジャケット', swing: 'フレアミニ', ruched: 'ギャザーミニ', aline: 'Aライン', midi: 'ベルトミディ', maxi: 'マキシ丈', shirt: 'シャツ', coat: 'コート', down: 'ダウン', pleated: 'プリーツスカート', skirt: 'ロングスカート', trousers: 'スラックス' },
     styleLabel:'スタイル', materialLabel:'素材', fabricBehaviorLabel:'生地の挙動', resetFabricLabel:'リセット',
     figure: 'タイプ',
     figures: { male: 'メンズ', female: 'レディース' },

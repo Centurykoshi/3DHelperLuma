@@ -95,3 +95,50 @@ export function continuousBodyFit(kind:DanFitKind,sex:Sex,value:number):TopSpec{
  if(o.photoSilhouette)spec.photoSilhouette={...o.photoSilhouette,waistEase:pair(a.waistEase!,b.waistEase!,t)};
  cache.set(key,spec);return spec;
 }
+
+/** Separate versioned body-measured A-line trial. Never retarget current saved
+ * cuts: old route continuousBodyFit and absent fit archive stay unchanged.
+ */
+export const ALINE_PROFILE_VERSION='dan-aline-body-profile-v3';
+const alineProfileCache=new Map<string,TopSpec>();
+export function strongerAlineFit(sex:Sex,value:number):TopSpec{
+ const v=clamp(value),key=sex+':'+v,prior=alineProfileCache.get(key);if(prior)return prior;
+ const o=garmentSpec('aline','regular',sex),before=continuousBodyFit('aline',sex,v);
+ if(v===70)return o;
+ let s:TopSpec=before;
+ if(v<70)s={...before,measuredTorsoFit:{strength:1-v/70,gap:.0085}};
+ else if(sex==='female'){
+  // Old unremapped high100 failed axilla clearance. Keep source-proven
+  // upper physical70→85 while independently enlarging lower actual paper
+  // waist/hip/hem at full physical70→100 (same shoulder and sleeve).
+  const {knots,hipY}=fitKnots('aline',sex),t=(v-70)/30,a=knots[70],b=knots[100];
+  s={...before,drape:{...before.drape,waist:{...before.drape.waist!,radii:pair(a.waist,b.waist,t)},hem:pair(a.hem,b.hem,t)},photoHip:{height:hipY,radii:pair(a.hip,b.hip,t)}};
+ }
+ alineProfileCache.set(key,s);return s;
+}
+
+/** Separate full length Maxi version; preserve broad native sleeve and flare,
+ * true lower garment cut; original v2 and all old archives stay unchanged.
+ * Actual A-line measured torso proof gives native-safe trunk-fitting method
+ * and conservative measured high-hip starting radii.
+ */
+export const MAXI_PROFILE_VERSION='dan-maxi-body-profile-v3';
+const maxiProfileCache=new Map<string,TopSpec>();
+export function strongerMaxiFit(sex:Sex,value:number):TopSpec{
+ const v=clamp(value),key=sex+':'+v,prior=maxiProfileCache.get(key);if(prior)return prior;
+ const o=garmentSpec('maxi','regular',sex),before=continuousBodyFit('maxi',sex,v);
+ if(v===70)return o;
+ let s:TopSpec=before;
+ if(v<70){
+   const q=1-v/70,hip=before.photoHip!;
+   // F measured tighter-profile A-line0 passes radii .178/.124;
+   // M .184/.134. Start slightly outside those envelope values for
+   // Maxi's longer thigh/hem geometry; old long skirt spread and hem retained.
+   s={...before,measuredTorsoFit:{strength:q,gap:.0085},
+      photoHip:{...hip,radii:offset(hip.radii,-(sex==='female'?.008:.007)*q,-(sex==='female'?.009:.005)*q)}};
+ }else if(sex==='female'){
+  const {knots,hipY}=fitKnots('maxi',sex),t=(v-70)/30,a=knots[70],b=knots[100];
+  s={...before,drape:{...before.drape,waist:{...before.drape.waist!,radii:pair(a.waist,b.waist,t)},hem:pair(a.hem,b.hem,t)},photoHip:{height:hipY,radii:pair(a.hip,b.hip,t)}};
+ }
+ maxiProfileCache.set(key,s);return s;
+}

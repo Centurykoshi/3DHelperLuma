@@ -8,14 +8,14 @@ import { Lighting } from '../src/render/Lighting';
 import { sanitizeStudio, STUDIO_COLORS_DEFAULTS, STUDIO_BACKGROUND } from '../src/render/studioColors';
 import { MESSAGES } from '../src/i18n';
 
-assert.equal(GARMENT_KINDS.length,19);assert.equal(DRESS_KINDS.length,12);assert.equal(VISIBLE_DRESS_KINDS.length,11);
+assert.equal(GARMENT_KINDS.length,21);assert.equal(DRESS_KINDS.length,14);assert.equal(VISIBLE_DRESS_KINDS.length,11);
 assert.equal(TOPS.length,4);assert.equal(BOTTOM_KINDS.length,3);
-assert.deepEqual(DRESS_KINDS.filter(k=>!VISIBLE_DRESS_KINDS.includes(k)),[...LEGACY_IVORY_KINDS]);
+assert.deepEqual(DRESS_KINDS.filter(k=>!VISIBLE_DRESS_KINDS.includes(k)),['aline','maxi',...LEGACY_IVORY_KINDS]);
 assert(VISIBLE_DRESS_KINDS.includes(IVORY));
 assert.equal(MESSAGES.en.garment.kinds[IVORY],'Ivory');
 assert(!VISIBLE_DRESS_KINDS.some(k=>/test|legacy|moderate|photo/i.test(MESSAGES.en.garment.kinds[k])));
 for (const kind of GARMENT_KINDS){
- assert.deepEqual(recordKey(kind),[kind,'draft']);assert.deepEqual(recordKey(kind,'same'),[kind,'manual','same']);
+ if(kind==='aline-profile-v3'||kind==='maxi-profile-v3')assert.throws(()=>recordKey(kind));else assert.deepEqual(recordKey(kind),[kind,'draft']);assert.deepEqual(recordKey(kind,'same'),[kind,'manual','same']);
 }
 const state=createInitialState('en');selectClothingTab(state,'full');state.garment.upper.kind=IVORY;state.garment.upperFigure='female';
 const names=[IVORY,...LEGACY_IVORY_KINDS];

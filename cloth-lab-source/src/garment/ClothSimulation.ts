@@ -19,6 +19,7 @@ import { Buttonholes } from './Buttonholes';
 import { ClothSurface } from './ClothSurface';
 import { FrontLap } from './FrontLap';
 import type { Fabric } from './garments';
+import { fingerprint, standingIntegrity, type PreparedStanding, type WarmPose } from './preparedStanding';
 import { patternFrames, type GarmentMesh } from './pattern';
 import { RestDetector } from './RestDetector';
 import { CALM, Wind, type WindState } from './Wind';
@@ -169,18 +170,89 @@ export class ClothSimulation {
     return this.body.pose;
   }
 
-  /** 从裁片的绑定姿势走到站立，只在换衣时解算一次。切预设时直接还原这件衣服的站姿。 */
-  async prepareStanding(gravity: Vector3): Promise<(seat?: TorsoFrames) => void> {
+  private standingFrames(): TorsoFrames {
     const { figure } = this.mesh;
-    const angles = standingAngles(figure);
-    const standing = torsoForwardKinematics(torsoPoseFromAngles(angles, createTorsoPose()), createFrames(figure));
-    this.head(standing);
-    do {
-      await this.advance(gravity, 1 / 60, CALM, null);
-    } while (this.body.travelTo(standing) > BODY_REST);
+    return torsoForwardKinematics(torsoPoseFromAngles(standingAngles(figure), createTorsoPose()), createFrames(figure));
+  }
+
+  standingIdentity(): { constraints: string; stand: string } {
+    const { mesh } = this;
+    const pose = this.standingFrames();
+    return {
+      constraints: this.solver.standingConstraints() + ':' + fingerprint([mesh.positions, mesh.index,
+        mesh.cut.vertex, mesh.cut.index, mesh.cut.uv, mesh.gather, mesh.stiffness,
+        mesh.pinned, mesh.cuff, mesh.overlap, mesh.joints, mesh.weights, mesh.anchors,mesh.clearance,this.guards.normals,this.guards.slide,this.guards.depth,
+        Float64Array.from(mesh.folds.flatMap(({ a,b,angle }) => [a,b,angle]))]),
+      stand: JSON.stringify([pose.q.map(q=>q.toArray()), pose.p.map(p=>p.toArray()), pose.stool, pose.board, pose.fixedSeat]),
+    };
+  }
+
+  private warmPose(): WarmPose {
+    const pose = this.pose;
+    return { q: Float64Array.from(pose.q.flatMap(q=>q.toArray())), p: Float64Array.from(pose.p.flatMap(p=>p.toArray())),
+      stool: pose.stool, board: pose.board, fixedSeat: pose.fixedSeat };
+  }
+
+  /** Cache input is private to this worker. Validate buffers and canonical
+   * no-seat pose before mutating the solver; corrupt entries go cold. */
+  private loadPrepared(checkpoint: PreparedStanding, standing: TorsoFrames): boolean {
+    const { warmPose: pose, solver } = checkpoint;
+    if (!pose || !solver || !(pose.q instanceof Float64Array) || pose.q.length !== 4 * TORSO_JOINT_COUNT ||
+        !(pose.p instanceof Float64Array) || pose.p.length !== 3 * TORSO_JOINT_COUNT ||
+        !pose.q.every(Number.isFinite) || !pose.p.every(Number.isFinite) || pose.stool !== 0 ||
+        pose.board !== false || pose.fixedSeat !== false ||
+        !(solver.positions instanceof Float32Array) || !(solver.touched instanceof Uint32Array) ||
+        solver.touched.some(mask => (mask & ~this.body.parts.all) !== 0) ||
+        checkpoint.integrity !== standingIntegrity(checkpoint)) return false;
+    const frames = createFrames(this.mesh.figure);
+    frames.q.forEach((q,j)=>q.fromArray(pose.q,4*j));
+    frames.p.forEach((p,j)=>p.fromArray(pose.p,3*j));
+    // A genuine post-preparation pose is within the native BODY_REST tolerance.
+    // The componentwise guard is deliberately looser to avoid FP false misses.
+    if (frames.p.some((p,j)=>p.distanceTo(standing.p[j]) > 1e-3) ||
+        frames.q.some((q,j)=>Math.abs(q.lengthSq()-1)>1e-5 || q.angleTo(standing.q[j]) > 0.01) ||
+        new BodyShape(this.mesh.figure,this.body.crevice).setPose(frames).travelTo(standing) > BODY_REST + 1e-10 ||
+        !this.solver.loadPrepared(solver)) return false;
+    this.body.setPose(frames);
+    this.skin.setPose(frames);
+    return true;
+  }
+
+  /** 从裁片的绑定姿势走到站立，只在换衣时解算一次。切预设时直接还原这件衣服的站姿。 */
+  async prepareStanding(gravity: Vector3): Promise<(seat?: TorsoFrames)=>void> {
+    return (await this.prepareStandingInternal(gravity,undefined,false)).restart;
+  }
+
+  /** Opt-in owner fit canonical standing cache; never a current-pose snapshot. */
+  async prepareStandingCached(gravity:Vector3,cached?:PreparedStanding): Promise<{restart:(seat?:TorsoFrames)=>void;checkpoint:PreparedStanding;hit:boolean;advances:number}> {
+    const result=await this.prepareStandingInternal(gravity,cached,true);
+    if(!result.checkpoint)throw Error('Missing canonical prepared checkpoint');
+    return {...result,checkpoint:result.checkpoint};
+  }
+
+  private async prepareStandingInternal(gravity: Vector3, cached:PreparedStanding|undefined, capture:boolean): Promise<{
+    restart: (seat?: TorsoFrames) => void;
+    checkpoint: PreparedStanding|undefined;
+    hit: boolean;
+    advances: number;
+  }> {
+    const {figure}=this.mesh;
+    const standing = this.standingFrames();
+    const hit = !!cached && this.loadPrepared(cached, standing);
+    let advances = 0;
+    if (!hit) {
+      this.head(standing);
+      do {
+        await this.advance(gravity, 1 / 60, CALM, null);
+        advances++;
+      } while (this.body.travelTo(standing) > BODY_REST);
+    }
     // 穿衣过程不展示，中间帧只推进物理，站姿到位后再细分并更新配件。
     this.updateSurface();
 
+    // Legacy cold preparation never captures extra snapshot arrays.
+    const captured = capture&&!hit ? {solver:this.solver.capturePrepared(),warmPose:this.warmPose()} : undefined;
+    const checkpoint = hit ? cached! : captured ? {...captured,integrity:standingIntegrity(captured)} : undefined;
     const restore = this.solver.saveStanding();
     const restart = (seat?: TorsoFrames) => {
       restore();
@@ -195,7 +267,7 @@ export class ClothSimulation {
     };
     // 首次播放也清掉穿衣时产生的速度，与以后重放的起点完全一致。
     restart();
-    return restart;
+    return { restart, checkpoint, hit, advances };
   }
 
   private resetPose(frames: TorsoFrames): void {

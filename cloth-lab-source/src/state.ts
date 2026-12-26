@@ -201,7 +201,7 @@ export function createInitialState(locale: Locale): AppState {
     angles: { right: anglesById('relaxed'), left: anglesById('relaxed') },
     presetId: { right: 'relaxed', left: 'relaxed' },
     garment: {
-      inactiveUpper: { kind: 'maxi', ...presetPose('stand'), editing: null },
+      inactiveUpper: { kind: 'maxi-profile-v3', ...presetPose('stand'), editing: null },
       upperFigure: 'male',
       fit: 'regular',
       dressFits: {},

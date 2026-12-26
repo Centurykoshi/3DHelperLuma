@@ -2,7 +2,7 @@ import { refitUpperFigure, type AppState } from '../state';
 import { presetSeat } from '../torso/presets';
 import type { ClothShape, DressOptions } from './clothProtocol';
 import { isDress, type GarmentKind } from './garments';
-import { legacyFitValue, recordDressFit, setDressFit, supportsDressFit } from './fullBodyFit';
+import { legacyFitValue, recordDressFit, setDressFit, supportsDressFit, versioned70 } from './fullBodyFit';
 import { IVORY, LEGACY_IVORY_KINDS, isIvoryFamily, isLegacyIvory } from './garmentVisibility';
 import { CALM, type WindState } from './Wind';
 
@@ -83,7 +83,8 @@ export type DraftFit = Pick<DressOptions,'upperFigure'|'dressFit'|'fullBodyFit'|
 export function recordKey(kind: GarmentKind, name?: string, fit?: DraftFit): string[] {
   if(name !== undefined)return [kind,'manual',name];
   const value=fit?.fullBodyFit??legacyFitValue(fit?.dressFit);
-  if(isDress(kind)&&fit&&value!==null&&value!==70){
+  if(versioned70(kind)&&(!fit||recordDressFit(kind,fit.upperFigure,fit.fullBodyFit,fit.dressFit,fit.fullBodyFitVersion)===null))throw new Error('Exact versioned fit is required for the new garment autosave');
+  if(isDress(kind)&&fit&&value!==null&&(value!==70||versioned70(kind))){
     if(!fit.fullBodyFitVersion)throw new Error('Legacy alternate fit stays in its original archive');
     return [kind,'draft-fit-version',fit.upperFigure,fit.fullBodyFitVersion,String(value)];
   }
@@ -94,6 +95,8 @@ export function recordKey(kind: GarmentKind, name?: string, fit?: DraftFit): str
 export interface ArchiveLoadChoice { id:string; kind:GarmentKind; name?:string; fit?:DraftFit; original70?:boolean }
 function archiveFamily(kind:GarmentKind):readonly GarmentKind[]|undefined{
   if(isIvoryFamily(kind))return [IVORY,...LEGACY_IVORY_KINDS];
+  if(kind==='aline'||kind==='aline-profile-v3')return ['aline-profile-v3','aline'];
+  if(kind==='maxi'||kind==='maxi-profile-v3')return ['maxi-profile-v3','maxi'];
   if(supportsDressFit(kind,'female')||supportsDressFit(kind,'male'))return [kind];
 }
 export async function garmentArchiveChoices(kind:GarmentKind):Promise<ArchiveLoadChoice[]|undefined>{
@@ -108,7 +111,7 @@ export async function garmentArchiveChoices(kind:GarmentKind):Promise<ArchiveLoa
     if(!Array.isArray(key)||key[0]!==k)continue;
     const id='family-load-'+result.length;
     if(key.length===3&&key[1]==='manual'&&typeof key[2]==='string')result.push({id,kind:k,name:key[2]});
-    else if(key.length===2&&key[1]==='draft'&&(isLegacyIvory(k)||!isIvoryFamily(k)))result.push({id,kind:k,original70:!isIvoryFamily(k)});
+    else if(key.length===2&&key[1]==='draft'&&!versioned70(k)&&(isLegacyIvory(k)||!isIvoryFamily(k)))result.push({id,kind:k,original70:!isIvoryFamily(k)});
     else if(!isIvoryFamily(k)&&key.length===5&&key[1]==='draft-fit-version'&&(key[2]==='male'||key[2]==='female')&&typeof key[3]==='string'&&typeof key[4]==='string'&&String(Number(key[4]))===key[4]){
       const fit:DraftFit={upperFigure:key[2],fullBodyFit:Number(key[4]),fullBodyFitVersion:key[3]};
       if(recordDressFit(k,fit.upperFigure,fit.fullBodyFit,undefined,fit.fullBodyFitVersion)!==null)result.push({id,kind:k,fit});
@@ -148,6 +151,7 @@ export async function readCloth(kind: GarmentKind, name?: string, fit?: DraftFit
 
 /** 保存时同时更新自动记录，重铺仅清除自动记录。事务提交后才能提示保存成功。 */
 export async function writeCloth(kind: GarmentKind, record: ClothRecord | null, name?: string, fit?: DraftFit): Promise<void> {
+  if(record&&versioned70(kind)&&(record.options.kind!==kind||!canApplyDressFitRecord(record.options)))throw new Error('Incompatible versioned garment archive');
   const db = await open();
   return new Promise((resolve, reject) => {
     const tx = db.transaction(TABLE, 'readwrite');
