@@ -47,6 +47,10 @@ In **Perspective**, turn on **Grid** for ground spacing, **Horizon** for eye lev
 
 ## Cloth
 
+![Cloth workspace showing a long skirt on the standing mannequin beside the pose, fabric and wind controls](docs/images/v15/cloth-long-skirt.jpg)
+
+*Bottoms → Long skirt → Stand, captured before the fabric settles.*
+
 Select the shirt icon in the upper left. Choose **Tops**, **Bottoms**, or **Full body**, pick a garment, and adjust the pose or wind. Watch where folds bunch up as the fabric settles. Use **Back to Body** to return to your figure. Cloth uses its own mannequins and poses.
 
 Live cloth simulation requires WebGL2 and WebGPU in a secure context such as HTTPS or localhost. If you see “No WebGPU adapter available,” check hardware acceleration and driver support, then choose **Retry**.
