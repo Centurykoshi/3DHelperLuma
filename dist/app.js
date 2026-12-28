@@ -1,4 +1,4 @@
-import {bodyPainter} from './body-paint.js?v=1'
+import {bodyPainter} from './body-paint.js?v=2'
 import {sidebar} from './cloth-lab/sidebar.js?v=14'
 import {bodyDetail} from './body-detail.js?v=11'
 import {rotationControl} from './pivot.js?v=63'

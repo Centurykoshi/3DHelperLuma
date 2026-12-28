@@ -321,11 +321,11 @@ export function bodyPainter({stage,canvas,material,read,redraw,books}){
   const h=hit(e)
   if(!h)return
   stop(e)
-  const picked=(brush===4||e.altKey)&&sampleInk(h.xyz)
+  const picked=(brush===4||e.altKey)?sampleInk(h.xyz):null
   if(e.altKey){if(picked){color='#'+new T.Color(...picked).getHexString();refresh()}return}
   if(brush===4&&!picked)return
   data.record()
-  stroke={points:[],layer,color:picked?.slice()||new T.Color(color).toArray(),opacity:(brush===5?-1:brush===2?.22:brush===4?.55:1)*opacity/100,hard:hard/100,flow:brush===2,mirror}
+  stroke={points:[],layer,color:picked?picked.slice():new T.Color(color).toArray(),opacity:(brush===5?-1:brush===2?.22:brush===4?.55:1)*opacity/100,hard:hard/100,flow:brush===2,mirror}
   data.strokes.push(stroke);id=e.pointerId;canvas.setPointerCapture(id)
   dab(e,h);preview(e)
  },true)
