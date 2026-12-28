@@ -1,5 +1,5 @@
 import {sidebar} from './cloth-lab/sidebar.js?v=13'
-import {bodyDetail} from './body-detail.js?v=10'
+import {bodyDetail} from './body-detail.js?v=11'
 import {rotationControl} from './pivot.js?v=62'
 import {nativeJointsWidget} from './pose-joints-widget.js?v=6-linked'
 import {anatomyPose,sculptSurface} from './anatomy-detail.js?v=1'
@@ -11,8 +11,8 @@ import {createLab} from './experimental.js?v=77-perspective-reset'
 import {raster,refineOutline} from './silhouette.js'
 import {importedHead} from './asaro.js?v=32'
 
-import {breastLayer} from './tissue.js'
-import {bindFemale} from './female-bind.js?v=35-stock'
+import {breastLayer} from './tissue.js?v=2'
+import {bindFemale} from './female-bind.js?v=36-surface'
 import {loadAtlas} from './female-atlas.js?v=3'
 import * as T from './three.js'
 import {OrbitControls} from './orbit.js'
@@ -47,7 +47,7 @@ let customModel=null
 const imported=()=>subject.startsWith('rig-'),figure=()=>human()
 const library=characters({ui,btn,el,current:()=>subject,choose:switchTo,blocked:()=>poseLocked(),update:()=>shade()})
 let study=null,studyPending=null,studyError='',detecting=0
-const anatomyPaused=()=>!!(poseLocked()||detecting||angles.matched)
+const anatomyPaused=()=>!!(detecting||angles.matched)
 const studyCache=new Map(),studyGesture=studyTap()
 // Study lifecycle still owns subject/Photo Match and loading cancellation.
 const poseLocked=()=>!!(study||studyPending)
@@ -892,7 +892,6 @@ function zoomToShin(){
 }
 function releaseStudySource(){
  if(comparing){comparing=resumeMuscles=false;resize()}
- studyPending?.anchorRequest?.abort()
  studyPending?.fallbackRequest?.abort()
  if(!study)return
  study.cancelRestCheck?.()
@@ -912,7 +911,7 @@ function clearStudyStatus(){
 function endMuscleStudy(){
  if(!poseLocked())return
  releaseStudySource();study=null;studyPending=null;restoreStockAfterStudy();studyError='';clearStudyStatus()
- if(human())pose()
+ if(human()&&!detailView.rows(model.geometry))pose()
  studyGesture.cancel();shade();overlay();refreshMuscleReadout();ui();focusStudy()
 }
 function confirmStudyRendering(state){
@@ -1285,37 +1284,31 @@ async function beginMuscleStudy(){
  const activeDrag=drag;drag=null;ctrl.enabled=true
  if(activeDrag&&main.hasPointerCapture(activeDrag.id))main.releasePointerCapture(activeDrag.id)
  clearTimeout(settle);settle=null
- // Settle the same angles on the full mesh. Do not reset the camera or add history.
- pose()
+ // Preserve a settled main mesh when the user turns on anatomy.
+ if(!detailView.rows(model.geometry)||queued||activeDrag)pose()
  ui();focusStudy()
  if(human()){
   try{
-   const key=stage.subject.toLowerCase(),request=stage.anchorRequest=new AbortController()
-   let atlas,carrier
-   try{[atlas,carrier]=await Promise.all([figureStudy(key),requestBuffer(key+'.study-stock?v=1',request.signal).then(decodeStock)])}
-   catch(error){request.abort();throw error}
-   finally{if(stage.anchorRequest===request)stage.anchorRequest=null}
-   if(request.signal.aborted)return
-   const {parts,binding}=atlas
+   const key=stage.subject.toLowerCase()
+   const [{parts,binding},rows]=await Promise.all([figureStudy(key),detailView.restRows()])
+   if(!rows)throw Error('Main body rest surface unavailable')
    if(studyPending!==stage||subject!==stage.subject||model!==stage.model||full!==stage.geometry)return
    const volume=buildEcorche(T,parts,v=>v,muscleInfo)
    try{
-    // Keep the original ordered atlas points and relax them with the original
-    // compact Study adjacency. This carrier is CPU-only and never drawn.
-    const deform=bindFemale(binding,carrier.rows,volume.items,carrier.ids),
-      points=new Float32Array(carrier.ids.length*3),adjacency={index:{array:carrier.indices}}
+    // Reuse the main rig's posed coordinates, including shoulder corrections
+    // and sculpting. Never run a second body pose for the muscle overlay.
+    const deform=bindFemale(binding,rows,volume.items,{rows:base,ids:stockIds})
     stage.deform=()=>{
-     writePoseVertices(points,null,null,carrier)
-     easeShoulders(adjacency,points,carrier.rows)
-     deform(points,false)
+     const g=model.geometry
+     deform(g.attributes.position.array,g===full)
+     stage.tissue?.update(g,null,g===full?base:rows)
     }
-    stage.deform()
     if(subject==='Female'){
      stage.tissue=breastLayer(T,base)
-     stage.tissue.update(model.geometry,studyDragSurface()?subset:null)
      stage.tissue.set(true,88)
      volume.root.add(stage.tissue.mesh)
     }
+    stage.deform()
    }catch(error){disposeEcorche(volume.root);throw error}
    stage.atlasActive=true;stage.flankStatus='';stage.canLoadOblique=false
    stage.livePoseKey=studyRenderKey()
@@ -1507,7 +1500,6 @@ function updateLiveCheRaAfterPose(){
  if(state.atlasActive){
   state.livePoseKey=key;state.legKey=legKey
   state.deform()
-  state.tissue?.update(model.geometry,reduced?subset:null)
   r.shadowMap.needsUpdate=true;dirty=true
   return
  }
@@ -2030,7 +2022,7 @@ function cameraMenu(open,returnFocus=false){
 let lastFigure='Female'
 for(const b of toolButtons)b.addEventListener('click',()=>{
  const next=b.dataset.tool,open=inspector.hidden||tab!==next||next==='Asaro'&&subject!==planeSubject||next==='Expression'&&subject!=='Expression'
- if(next!=='Pose'&&(comparing||studyPending?.anchorRequest||studyPending?.fallbackRequest))endMuscleStudy()
+ if(next!=='Pose'&&(comparing||studyPending))endMuscleStudy()
  if(human())lastFigure=subject
  if(next==='Pose'&&subject==='Expression')switchTo(lastFigure)
  if(next==='Expression'&&subject!=='Expression'){
@@ -3038,7 +3030,7 @@ for(let j=0;j<p.length;){let k=(indices?indices[j/3]:j/3)*(isDetail?8:5)
  }
  return p
 }
-const canRefineBody=()=>human()&&ready===subject&&model&&stockIds&&!poseLocked()&&!detecting
+const canRefineBody=()=>human()&&ready===subject&&model&&stockIds&&!detecting
 const detailView=bodyDetail({
  eligible:()=>canRefineBody()&&!queued&&!settle&&!drag,
  snapshot:()=>angles,
@@ -3050,6 +3042,7 @@ const detailView=bodyDetail({
   else{g.attributes.normal.array.set(normals);g.attributes.normal.needsUpdate=true}
   g.computeBoundingBox();g.computeBoundingSphere()
   model.geometry=g
+  if(study?.atlasActive)updateLiveCheRaAfterPose()
   r.shadowMap.needsUpdate=true;dirty=true
  }
 })
@@ -3503,7 +3496,7 @@ function liveStudyPickables(state){
  })
 }
 main.addEventListener('pointerup',e=>{
- if(tab==="Perspective"||!studyGesture.finish(e,!!study&&!drag&&e.target===canvas)||model!==study.model||model.geometry!==study.geometry||!studyFrameCurrent(study))return
+ if(tab==="Perspective"||!studyGesture.finish(e,!!study&&!drag&&e.target===canvas)||model!==study.model||full!==study.geometry||!studyFrameCurrent(study))return
  const b=canvas.getBoundingClientRect()
  if(!b.width||!b.height||e.clientX<b.left||e.clientX>b.right||e.clientY<b.top||e.clientY>b.bottom)return
  cam.updateMatrixWorld();model.updateMatrixWorld(true)

@@ -1,7 +1,7 @@
 // Keep hit testing and the interactive rig on the same pose. Each edit
 // invalidates queued or in-flight results before the next animation frame.
 export function bodyDetail({eligible,snapshot,create,show,delay=450}){
- let busy=false,requested=false
+ let busy=false,requested=false,ready,resolveRows
  let generation=0,worker,key,timer,start,source,result,active,waiting
  function cancel(){
   generation++
@@ -13,6 +13,7 @@ export function bodyDetail({eligible,snapshot,create,show,delay=450}){
  function clear(){
   cancel()
   busy=false
+  resolveRows?.(null);ready=resolveRows=null
   worker?.terminate()
   source?.g.dispose()
   source=worker=key=null
@@ -46,10 +47,11 @@ export function bodyDetail({eligible,snapshot,create,show,delay=450}){
    key=next
    try{
     const current=worker=new Worker(new URL('./body-worker.js',import.meta.url),{type:'module'})
+    ready=new Promise(resolve=>{resolveRows=resolve})
     current.onmessage=({data})=>{
      if(worker!==current)return
      if(data.error){fail(data.error);return}
-     if(data.rows){source={rows:data.rows,g:create(data.index,data.rows.length/5)};if(requested)compute();return}
+     if(data.rows){source={rows:data.rows,g:create(data.index,data.rows.length/5)};resolveRows(data.rows);if(requested)compute();return}
      busy=false
      if(requested){compute();return}
      if(data.id!==generation)return
@@ -71,5 +73,5 @@ export function bodyDetail({eligible,snapshot,create,show,delay=450}){
    display()
   })
  }
- return {schedule,cancel,clear,finish,rows:g=>source&&g===source.g?source.rows:null}
+ return {schedule,cancel,clear,finish,restRows:()=>ready,rows:g=>source&&g===source.g?source.rows:null}
 }

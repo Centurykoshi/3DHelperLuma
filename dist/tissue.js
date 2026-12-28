@@ -7,8 +7,9 @@ export function breastLayer(T,base){
  const mesh=new T.Mesh(new T.BufferGeometry(),material)
  mesh.renderOrder=2
  let source,indices
+ const topology=new WeakMap()
  const ramp=x=>{x=Math.max(0,Math.min(1,x));return x*x*(3-2*x)}
- function rebuild(g,subset){
+ function build(g,subset,base){
   const count=g.attributes.position.count,alpha=new Float32Array(count)
   for(let i=0;i<count;i++){
    const j=5*(subset?subset[i]:i),x=Math.abs(base[j]),y=base[j+1],z=base[j+2]
@@ -27,6 +28,11 @@ export function breastLayer(T,base){
     faces.push(lookup.get(id))
    }
   }
+  return {ids,faces,colors}
+ }
+ function rebuild(g,subset,rows){
+  if(!topology.has(g))topology.set(g,build(g,subset,rows))
+  const {ids,faces,colors}=topology.get(g)
   indices=ids;source=g
   mesh.geometry.dispose()
   const geo=mesh.geometry=new T.BufferGeometry()
@@ -34,8 +40,8 @@ export function breastLayer(T,base){
   geo.setAttribute('color',new T.Float32BufferAttribute(colors,4))
   for(const key of ['position','normal'])geo.setAttribute(key,new T.BufferAttribute(new Float32Array(ids.length*3),3))
  }
- return {mesh,update(g,subset){
-  if(g!==source)rebuild(g,subset)
+ return {mesh,update(g,subset,rows=base){
+  if(g!==source)rebuild(g,subset,rows)
   for(const key of ['position','normal']){
    const a=g.attributes[key].array,b=mesh.geometry.attributes[key]
    for(let i=0;i<indices.length;i++){
