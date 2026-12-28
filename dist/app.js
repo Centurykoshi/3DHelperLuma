@@ -1,13 +1,13 @@
 import {sidebar} from './cloth-lab/sidebar.js?v=13'
 import {bodyDetail} from './body-detail.js?v=11'
-import {rotationControl} from './pivot.js?v=62'
-import {nativeJointsWidget} from './pose-joints-widget.js?v=6-linked'
+import {rotationControl} from './pivot.js?v=63'
+import {nativeJointsWidget} from './pose-joints-widget.js?v=7-linked'
 import {anatomyPose,sculptSurface} from './anatomy-detail.js?v=1'
 import {studioReflection,lightRoom} from './reflection.js?v=54-cloth-actual'
 import {CLOTH_STUDIO as LEGACY_CLOTH_STUDIO,CLOTH_BACKDROP,studioRoomSettings,clothLightingFill,nativeLabToneMapping,direction as clothDirection,directionAngles,labInputAngles,wrapLabAzimuth} from './cloth-studio-light.js?v=2-actual'
-import {characters} from './characters.js?v=55'
+import {characters} from './characters.js?v=56'
 import {loadFace,faceState,presets as expressions} from './expression.js?v=41'
-import {createLab} from './experimental.js?v=77-perspective-reset'
+import {createLab} from './experimental.js?v=78-linked'
 import {raster,refineOutline} from './silhouette.js'
 import {importedHead} from './asaro.js?v=32'
 
@@ -45,7 +45,7 @@ let tab='Pose',subject='Female',mode='Clay',frame='Full',clay='#e6d5bc',skin='#b
 const human=()=>['Female','Male'].includes(subject)
 let customModel=null
 const imported=()=>subject.startsWith('rig-'),figure=()=>human()
-const library=characters({ui,btn,el,current:()=>subject,choose:switchTo,blocked:()=>poseLocked(),update:()=>shade()})
+const library=characters({ui,btn,el,current:()=>subject,choose:switchTo,blocked:()=>poseLocked()&&!comparing,update:()=>shade()})
 let study=null,studyPending=null,studyError='',detecting=0
 const anatomyPaused=()=>!!(detecting||angles.matched)
 const studyCache=new Map(),studyGesture=studyTap()
@@ -87,56 +87,140 @@ const sphere=new T.Mesh(new T.SphereGeometry(35,48,32),new T.ShaderMaterial({sid
 }`}))
 scene.add(sphere)
 let surfaceLost=false,returnFrames=0
-// Both panes draw the same deformed mesh with one camera and one set of controls.
-let comparing=false, resumeMuscles=false
+// Linked studies share a single scene and draw twice. Only an unlocked surface
+// allocates its own workspace. The right-hand scene remains authoritative.
+const shell=$('main'),stageNode=$('#study-stage')
+const embedded=window.frameElement?.id==='surface-workspace'&&!!window.frameElement?.studyStart
+let comparing=false,resumeMuscles=false,independent=null
 const panes={w:1,h:1,dx:0,dy:0}
-const splitGuide=el(canvas.parentNode,'div','','study-guide')
+const splitGuide=el(shell,'div','','study-guide')
 splitGuide.hidden=true
-el(splitGuide,'span','Surface')
-el(splitGuide,'span','Muscles')
+const leftTitle=el(splitGuide,'span','Surface'),rightTitle=el(splitGuide,'span','Muscles')
+const linkButton=el(splitGuide,'button','','glass')
+linkButton.id='study-link'
+const pendingSurface=el(shell,'span','Opening surface…','surface-wait')
+pendingSurface.hidden=true
+function paintLink(){
+ const linked=!independent
+ linkButton.setAttribute('aria-pressed',String(linked))
+ linkButton.setAttribute('aria-label',linked?'Unlink views':'Link views using the right pose')
+ linkButton.title=linked?'Unlink views':'Link views · use '+rightTitle.textContent
+ linkButton.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+
+ (linked?'<path d="M10 13a4.5 4.5 0 0 0 6.7.4l3-3a4.5 4.5 0 0 0-6.4-6.4L11.6 5.7M14 11a4.5 4.5 0 0 0-6.7-.4l-3 3a4.5 4.5 0 0 0 6.4 6.4l1.7-1.7"/>':'<path d="M14 4a4.5 4.5 0 0 1 6 6l-3 3M10 20a4.5 4.5 0 0 1-6-6l3-3M3 3l18 18"/>')+'</svg>'
+}
 function layoutPanes(w,h){
- const paired=comparing&&!!study,stacked=paired&&h>w
- const dx=paired&&!stacked?w/2:0,dy=stacked?h/2:0
+ const paired=comparing&&!independent,stacked=shell.clientHeight>shell.clientWidth
+ const dx=paired&&!stacked?w/2:0,dy=paired&&stacked?h/2:0
  Object.assign(panes,{w:w-dx,h:h-dy,dx,dy})
- splitGuide.hidden=!paired
- splitGuide.classList.toggle('stacked',stacked)
- canvas.parentNode.classList.toggle('comparing',paired)
+ splitGuide.hidden=!comparing
+ shell.classList.toggle('comparing',comparing)
+ shell.classList.toggle('stacked',stacked)
+ if(comparing){
+  if(!independent)leftTitle.textContent=human()?'Surface':subject
+  rightTitle.textContent=study?'Muscles':studyPending?'Loading…':subject===planeSubject?'Planes':subject+' · B'
+  linkButton.disabled=!independent&&(!!studyPending||ready!==subject||!!detecting)
+  paintLink()
+ }
+}
+function closeIndependent(){
+ independent?.remove()
+ independent=null
+ pendingSurface.hidden=true
+ shell.classList.remove('independent')
 }
 function compareToggle(){
  if(comparing){
-  if(!resumeMuscles)return endMuscleStudy()
-  comparing=resumeMuscles=false
-  resize();ui();return
+  closeIndependent()
+  comparing=false
+  if(!resumeMuscles&&poseLocked())endMuscleStudy()
+  resumeMuscles=false;resize();ui();return
  }
- if(studyPending||!model||detecting||ready!==subject)return
+ if(embedded||studyPending||!model||detecting||ready!==subject)return
  resumeMuscles=!!study
  comparing=true
- if(study){resize();ui()}
- else beginMuscleStudy()
+ if(human()&&!study)beginMuscleStudy()
+ resize();ui()
 }
-function drawPair(){
- const {w,h,dx,dy}=panes
- const root=study.volume.root,visible=root.visible,material=model.material
+function studySnapshot(){
+ return structuredClone({character:imported()?library.get(subject):null,tab,subject,angles,frame,handles,joint,modeTool,headPose,planeMode,showEdges,faceState,
+  studio:studioResetState(),lights:lightResetState(),clothStudio,recalledClothStudio,clothing,pants,
+  camera:perspectiveResetState(),rotation:rotation.values(),lab:lab?.captureStudy()})
+}
+linkButton.onclick=()=>{
+ if(independent){
+  closeIndependent();resize();return
+ }
+ if(!comparing||ready!==subject||studyPending||detecting)return
+ const seed=studySnapshot()
+ const peer=document.createElement('iframe')
+ peer.id='surface-workspace';peer.title='Independent study view'
+ peer.studyStart=seed
+ peer.studyLabel=name=>{if(independent===peer)leftTitle.textContent=name}
+ peer.studyReady=()=>{
+  if(independent!==peer)return
+  pendingSurface.hidden=true;peer.style.visibility='visible'
+ }
+ peer.addEventListener('load',()=>{
+  if(independent===peer&&peer.studyStart&&peer.contentDocument?.readyState==='complete'){
+   pendingSurface.textContent='Unable to start view. Relink to retry.'
+  }
+ })
+ pendingSurface.textContent='Opening surface…'
+ peer.src='./index.html?study=surface'
+ peer.style.visibility='hidden';independent=peer
+ shell.classList.add('independent')
+ pendingSurface.hidden=false
+ shell.insertBefore(peer,splitGuide)
+ resize()
+}
+async function initSurface(){
+ const host=window.frameElement,s=structuredClone(host.studyStart)
+ delete host.studyStart
+ document.body.classList.add('surface-child')
+ ;({tab,subject,angles,frame,handles,joint,modeTool,planeMode,showEdges,clothStudio,recalledClothStudio}=s)
+ Object.assign(headPose,s.headPose);Object.assign(faceState,s.faceState)
+ Object.assign(clothing,s.clothing);Object.assign(pants,s.pants)
+ lightingPreset=s.studio.preset
+ if(s.character)library.adopt(s.character)
+ if(human())lastFigure=subject
+ showInspector(false)
+ const edit=el(document.body,'button','Tools','glass')
+ edit.id='surface-tools'
+ edit.onclick=()=>{document.body.classList.toggle('tools-open');showInspector(document.body.classList.contains('tools-open'));ui()}
+ await load()
+ if(!host.isConnected)return
+ if(ready!==subject)throw Error("Independent subject did not load")
+ if(s.lab){ensureLab();lab.restoreStudy(s.lab)}
+ restoreLightResetState(s.lights);restoreStudioResetState(s.studio)
+ rotation.restore(s.rotation)
+ cam=s.camera.lens==='Orthographic'?orthoCam:perspCam;ctrl.object=cam
+ restorePerspectiveResetState(s.camera)
+ resize();ui();host.studyReady()
+}
+function drawPair(camera){
+ const {w,h,dx,dy}=panes,root=study?.volume.root
+ const visible=root?.visible,material=model?.material,edges=planeEdges?.visible
  const clothes=textile.visible,lower=lowerMaterial.visible
- // Scissor confines the renderer's automatic clear to each pane.
  r.setScissorTest(true)
  try{
-  root.visible=false
-  model.material=mat
-  textile.visible=lowerMaterial.visible=true
+  if(root){root.visible=false;model.material=mat;textile.visible=lowerMaterial.visible=true}
   r.setViewport(0,dy,w,h);r.setScissor(0,dy,w,h)
-  r.render(scene,cam)
-  root.visible=visible
-  model.material=material
-  textile.visible=clothes;lowerMaterial.visible=lower
+  r.render(scene,camera)
+  if(root){root.visible=visible;model.material=material;textile.visible=clothes;lowerMaterial.visible=lower}
+  if(planeEdges)planeEdges.visible=true
   r.setViewport(dx,0,w,h);r.setScissor(dx,0,w,h)
-  r.render(scene,cam)
+  r.render(scene,camera)
  }finally{
-  root.visible=visible;model.material=material
-  textile.visible=clothes;lowerMaterial.visible=lower
-  r.setScissorTest(false)
-  r.setViewport(0,0,w+dx,h+dy)
+  if(root){root.visible=visible;model.material=material;textile.visible=clothes;lowerMaterial.visible=lower}
+  if(planeEdges)planeEdges.visible=edges
+  r.setScissorTest(false);r.setViewport(0,0,w+dx,h+dy)
  }
+}
+let drawnCamera=null,drawnModel=false
+function drawStudio(camera){
+ drawnCamera=camera;drawnModel=!!model?.visible
+ if(comparing&&!independent)drawPair(camera)
+ else r.render(scene,camera)
 }
 function resize(){
  const {clientWidth:w,clientHeight:h}=canvas.parentNode
@@ -155,7 +239,8 @@ function refreshBodySurface(){
  returnFrames=3
  dirty=true
 }
-new ResizeObserver(resize).observe(canvas.parentNode);resize()
+const stageObserver=new ResizeObserver(resize)
+stageObserver.observe(stageNode);stageObserver.observe(shell);resize()
 window.addEventListener('studio:reveal-body',refreshBodySurface)
 window.addEventListener('pageshow',refreshBodySurface)
 document.addEventListener('visibilitychange',refreshBodySurface)
@@ -164,8 +249,8 @@ function loop(){
  if(surfaceLost||document.hidden||(!dirty&&!returnFrames))return
  if(!canvas.parentNode.clientWidth||!canvas.parentNode.clientHeight)return
  cam.updateMatrixWorld();syncClothStudioView();markers();lightHandle()
- if(tab!=='Perspective')positionLabel()
  renderStudio()
+ positionLabel()
  if(returnFrames)returnFrames--
  dirty=false
 }
@@ -186,8 +271,8 @@ const isClothStudio=()=>isStudioPreset()&&recalledClothStudio
 // use the same authored defaults as the ordinary Main stage. Protect the
 // old reference frames and legacy archived Lab room on those heads.
 const headStudioContext=()=>['Asaro','Expression'].includes(tab)||subject==='Asaro Head'||subject==='Expression'
-const ordinaryStudio=()=>isStudioPreset()&&!study&&!studyPending&&frame!=='Match'&&
- tab!=='Perspective'&&(!recalledClothStudio||!headStudioContext())
+const ordinaryStudio=()=>isStudioPreset()&&(comparing||embedded||(!study&&!studyPending&&tab!=='Perspective'))&&frame!=='Match'&&
+ (!recalledClothStudio||!headStudioContext())
 const protectedStudio=()=>isStudioPreset()&&!ordinaryStudio()
 const useClothRoom=()=>isClothStudio()&&ordinaryStudio()
 const studioShadowsOff=()=>ordinaryStudio()&&!clothStudio.shadows
@@ -676,6 +761,7 @@ async function loadFigure(){
   model.add(planeEdges)
  }
  model.castShadow=model.receiveShadow=true;rotation.attach(model);ready=s;pose();relight();view(figure()?frame:'Full');msg.textContent='';ui()
+ if(comparing&&human()&&!poseLocked())void beginMuscleStudy()
  }catch(e){
   if(id!==request)return
   if(imported()){subject=ready||'Female';msg.textContent='Could not open this character. Try another GLB.';ui();return}
@@ -693,6 +779,7 @@ function bounded(work,ms,message){
 let photoSelection=0
 async function acceptPhoto(file){
  if(!file)return
+ if(comparing&&poseLocked())endMuscleStudy()
  if(poseLocked()){msg.textContent='Turn off Muscle Study to import a photo.';return}
  const id=++photoSelection
  const pending=!human()?switchTo('Female'):loadingFigure
@@ -707,6 +794,7 @@ async function acceptPhoto(file){
  await estimate(file)
 }
 async function estimate(file,restored=false){
+ if(comparing&&poseLocked())endMuscleStudy()
  if(!file||poseLocked())return
  const ticket=++task
  detecting=ticket
@@ -779,6 +867,7 @@ async function estimate(file,restored=false){
    if(human()&&!angles.matched)pose();else if(canRefineBody())detailView.schedule(subject)
    if(!failed||stage!=='decode')msg.textContent=''
    ui()
+   if(comparing&&human()&&!poseLocked())void beginMuscleStudy()
   }
  }
 }
@@ -800,21 +889,48 @@ function positionLabel(){
  if(!study?.selected)return
  const label=$('#muscle-readout'),line=$('#leader'),mesh=study.anchorMesh
  label.hidden=line.hidden=true
- if(!mesh?.visible||!mesh.parent)return
+ if(!drawnModel||!mesh?.visible||!mesh.parent)return
  const pos=mesh.geometry.attributes.position
  const p=new T.Vector3(),v=new T.Vector3()
  for(const [i,w] of study.anchorPoints)p.addScaledVector(v.fromBufferAttribute(pos,i),w)
  mesh.updateWorldMatrix(true,false)
- p.applyMatrix4(mesh.matrixWorld).project(cam)
+ p.applyMatrix4(mesh.matrixWorld).project(drawnCamera||cam)
  if(Math.max(Math.abs(p.x),Math.abs(p.y),Math.abs(p.z))>1)return
  const W=canvas.clientWidth,H=canvas.clientHeight,x=panes.dx+(p.x+1)*panes.w/2,y=panes.dy+(1-p.y)*panes.h/2
  label.hidden=line.hidden=false
- const w=label.offsetWidth,h=label.offsetHeight,right=x<W/2
- const desktop=globalThis.matchMedia?.('(min-width:701px) and (min-height:480px)').matches
- const inset=comparing?panes.dx+8:desktop?96:8
- const limit=desktop&&!inspector.hidden?Math.max(inset+w,inspector.getBoundingClientRect().left-10):W-8
- const left=Math.max(inset,Math.min(limit-w,right?x+48:x-48-w))
- const top=Math.max(panes.dy+6,H>420?72:6,Math.min(H-h-(H>420?78:6),y+(y>H/2?-1:1)*44-h/2))
+ // Reserve space outside the projected muscle, including at high zoom.
+ const bounds=new T.Box3().setFromBufferAttribute(pos)
+ let minX=x,maxX=x,minY=y,maxY=y
+ for(let i=0;i<8;i++){
+  v.set((i&1?bounds.max:bounds.min).x,(i&2?bounds.max:bounds.min).y,(i&4?bounds.max:bounds.min).z)
+   .applyMatrix4(mesh.matrixWorld).project(drawnCamera||cam)
+  if(v.z< -1||v.z>1)continue
+  const u=panes.dx+(1+v.x)*panes.w/2,t=panes.dy+(1-v.y)*panes.h/2
+  minX=Math.min(minX,u);maxX=Math.max(maxX,u);minY=Math.min(minY,t);maxY=Math.max(maxY,t)
+ }
+ const pad=12
+ label.style.maxWidth=Math.min(240,Math.max(68,panes.w*.52))+'px'
+ const w=label.offsetWidth,h=label.offsetHeight
+ const l=panes.dx+pad,r=Math.max(l,W-pad-w)
+ const t=panes.dy+(comparing?46:pad),b=Math.max(t,H-h-(H>460?82:pad))
+ const gap=Math.min(120,Math.max(64,panes.w*.15)),lift=Math.min(74,panes.h*.14)
+ const side=x>panes.dx+panes.w/2?1:-1
+ const candidates=[]
+ for(const dir of [side,-side]){
+  const nx=dir>0?Math.max(maxX+24,x+gap):Math.min(minX-24,x-gap)-w
+  for(const sign of [-1,1]){
+   candidates.push([nx,y+sign*lift-h/2],[nx,sign<0?minY-28-h:maxY+28])
+  }
+ }
+ candidates.push([x-w/2,Math.min(y-gap,minY-26)-h],[x-w/2,Math.max(y+gap,maxY+26)])
+ let left=l,top=t,best=Infinity
+ for(const [a,c] of candidates){
+  const u=clamp(a,l,r),z=clamp(c,t,b)
+  const overlap=Math.max(0,Math.min(u+w,maxX+10)-Math.max(u,minX-10))*Math.max(0,Math.min(z+h,maxY+10)-Math.max(z,minY-10))
+  const distance=Math.hypot(x-clamp(x,u,u+w),y-clamp(y,z,z+h))
+  const score=overlap*10+Math.abs(distance-gap)+Math.max(0,gap*.8-distance)*12+Math.abs(a-u)+Math.abs(c-z)
+  if(score<best){best=score;left=u;top=z}
+ }
  label.style.left=left+'px';label.style.top=top+'px'
  const dx=left+w/2-x,dy=top+h/2-y
  Object.assign(line.style,{left:x+'px',top:y+'px',width:Math.hypot(dx,dy)*Math.max(0,1-Math.min(w/2/Math.abs(dx),h/2/Math.abs(dy)))+'px',transform:'rotate('+Math.atan2(dy,dx)+'rad)'})
@@ -891,7 +1007,7 @@ function zoomToShin(){
  ctrl.update();dirty=true;ui()
 }
 function releaseStudySource(){
- if(comparing){comparing=resumeMuscles=false;resize()}
+
  studyPending?.fallbackRequest?.abort()
  if(!study)return
  study.cancelRestCheck?.()
@@ -2012,6 +2128,11 @@ function syncDock(){
 function showInspector(open,returnFocus=false){
  if(!open)rotation.close()
  inspector.hidden=!open;document.body.classList.toggle('panel-open',open);syncDock()
+ if(embedded){
+  document.body.classList.toggle('tools-open',open)
+  const tools=$('#surface-tools')
+  if(tools)tools.textContent=open?'Done':'Tools'
+ }
  if(returnFocus)toolButtons.find(b=>b.dataset.tool===tab)?.focus({preventScroll:true})
 }
 function cameraMenu(open,returnFocus=false){
@@ -2022,9 +2143,10 @@ function cameraMenu(open,returnFocus=false){
 let lastFigure='Female'
 for(const b of toolButtons)b.addEventListener('click',()=>{
  const next=b.dataset.tool,open=inspector.hidden||tab!==next||next==='Asaro'&&subject!==planeSubject||next==='Expression'&&subject!=='Expression'
- if(next!=='Pose'&&(comparing||studyPending))endMuscleStudy()
+ if(next!=='Pose'&&!comparing&&studyPending)endMuscleStudy()
  if(human())lastFigure=subject
- if(next==='Pose'&&subject==='Expression')switchTo(lastFigure)
+ if(comparing&&next!==tab&&['Asaro','Expression'].includes(next))resumeMuscles=false
+ if(next==='Pose'&&(subject==='Expression'||subject===planeSubject))switchTo(lastFigure)
  if(next==='Expression'&&subject!=='Expression'){
   if(poseLocked())endMuscleStudy()
   switchTo('Expression')
@@ -2091,19 +2213,18 @@ function renderStudio(){
  const authored=lightRoom(renderLights())
  if(useClothRoom())subjectRoomWeight.value.setRGB(1,1,1)
  else subjectRoomWeight.value.copy(authored)
- if(comparing&&study){
-  lab?.hide();drawPair();return
- }
  if(lab&&(tab==='Perspective'||lab.targets().length||lab.emptyMain()&&['Lights','Studio'].includes(tab))){
-  lab.render(tab==='Perspective',['Perspective','Lights','Studio'].includes(tab))
+  lab.render(tab==='Perspective',['Perspective','Lights','Studio'].includes(tab),panes,drawStudio)
  }else{
-  lab?.hide();r.render(scene,cam)
+  lab?.hide();drawStudio(cam)
  }
 }
-function labPanel(){
+function ensureLab(){
  lab??=createLab({scene,canvas,ui,reflect:()=>syncStudio(),environment:()=>studioMap,syncLights:()=>{syncClothStudioView();const bank=renderLights();sources.forEach((l,i)=>positionLight(l,bank[i]))},dirty:()=>dirty=true,rig:labRig,snapshot:labSnapshot,
   read:()=>({scene,canvas,r,cam,ctrl,model,floor,sphere,ready,subject,poses,saved,human:human()})})
- lab.panel(panel)
+}
+function labPanel(){
+ ensureLab();lab.panel(panel)
 }
 
 function moveExpression(update=true){
@@ -2296,12 +2417,24 @@ function ui(){
  rotation.close()
  panel.replaceChildren();dirty=true;syncDock()
  document.body.classList.toggle('lab-open',tab==='Perspective')
+ if(embedded){
+  window.frameElement?.studyLabel?.(study?'Muscles':human()?'Surface':subject)
+  document.body.classList.toggle('tools-open',!inspector.hidden)
+  const edit=$('#surface-tools')
+  if(edit)edit.textContent=inspector.hidden?'Tools':'Done'
+ }else{
+  const action=btn(panel,comparing?'Exit Study Mode':'Study Mode',compareToggle,comparing,'Compare two views')
+  action.id='compare-mode'
+  action.disabled=!comparing&&(!!studyPending||!model||ready!==subject||!!detecting)
+  action.setAttribute('aria-pressed',String(comparing))
+  if(comparing)resize()
+ }
  if(tab==='Perspective'){labPanel();syncResetActions();return}
  if(tab==='Expression'){expressionPanel();return}
  if(tab==='Asaro'){headControls();return}
  if(tab=='Studio'){
  section('Subject')
- if(poseLocked())el(box,'small','Turn off Muscle Study to switch the figure.')
+ if(poseLocked()&&!comparing)el(box,'small','Turn off Muscle Study to switch the figure.')
  else{
   const choose=n=>{if(n==subject)return;switchTo(n)}
   options(['Female','Male','Hand','Foot'],subject,choose);library.panel(box,photoFile);options(['Sphere','Cube','Ring','Cylinder'],subject,choose)
@@ -3103,7 +3236,7 @@ function controls(j){
  if(j.endsWith('knee'))l.unshift(['knee',0,135])
  l.push(['turnout',-47,85]);a.push(['shrug',-10,22]);return (/hip|knee|foot/.test(j)?l:a).map(([k,...r])=>[s+k,...r])
 }
-const main=$('main'),ray=new T.Raycaster()
+const main=stageNode,ray=new T.Raycaster()
 let drag=null
 const rotation=rotationControl(scene,$('#rotation-slot'),()=>{dirty=true;r.shadowMap.needsUpdate=true},section=>{
  cameraMenu(false)
@@ -3250,7 +3383,10 @@ function undoPose(){
  drawMirroredPose()
 }
 function refresh(){pose();ui();if(!study&&frame=='Match')view(angles.matched?'Match':'Full')}
-function switchTo(n){if(poseLocked()||n==subject)return;
+function switchTo(n){
+ if(n===subject)return
+ if(comparing&&poseLocked()){resumeMuscles=false;endMuscleStudy()}
+ if(poseLocked())return
  mainJoints.clear()
  clearTimeout(settle);settle=null;cancelAnimationFrame(queued);queued=0
  if(drag){drag=null;ctrl.enabled=true}
@@ -3266,7 +3402,7 @@ function pick(e,x,y){
   return best
  }
  if(!model||e.target!==canvas||(!figure()&&!part()))return
- ray.setFromCamera({x:2*x/canvas.clientWidth-1,y:1-2*y/canvas.clientHeight},cam)
+ ray.setFromCamera({x:2*x/panes.w-1,y:1-2*y/panes.h},cam)
  let h=ray.intersectObject(model,imported())[0];if(!h)return
  if(human()){
  const hitRows=detailView.rows(model.geometry)??base
@@ -3285,7 +3421,7 @@ function pick(e,x,y){
 }
 main.addEventListener('pointerdown',e=>{
  if(poseEditBlocked()){studyGesture.cancel();return}
- if(tab==="Perspective"||mainJoints.owns(e.target))return
+ if(mainJoints.owns(e.target))return
  if(study&&e.target===canvas){
   // The canvas stays with OrbitControls: a short single click names anatomy;
   // orbit, pinch and a press on a real rig handle are never anatomy taps.
@@ -3293,7 +3429,7 @@ main.addEventListener('pointerdown',e=>{
  }
  if(tab!=='Pose'||!e.isPrimary||e.button!==0||ready!==subject||drag||detecting&&human())return
  if(study&&!e.target.hasAttribute('data-native-head'))return
- const rect=main.getBoundingClientRect(),x=e.clientX-rect.left,y=e.clientY-rect.top,j=pick(e,x,y)
+ const rect=main.getBoundingClientRect(),x=e.clientX-rect.left,y=e.clientY-rect.top,j=pick(e,x>=panes.w?x-panes.dx:x,y>=panes.h?y-panes.dy:y)
  if(!j)return
  const p=viewportPositions()[j]
  if(!p)return
@@ -3496,13 +3632,13 @@ function liveStudyPickables(state){
  })
 }
 main.addEventListener('pointerup',e=>{
- if(tab==="Perspective"||!studyGesture.finish(e,!!study&&!drag&&e.target===canvas)||model!==study.model||full!==study.geometry||!studyFrameCurrent(study))return
+ if(!drawnModel||!studyGesture.finish(e,!!study&&!drag&&e.target===canvas)||model!==study.model||full!==study.geometry||!studyFrameCurrent(study))return
  const b=canvas.getBoundingClientRect()
  if(!b.width||!b.height||e.clientX<b.left||e.clientX>b.right||e.clientY<b.top||e.clientY>b.bottom)return
  cam.updateMatrixWorld();model.updateMatrixWorld(true)
  const px=e.clientX-b.left-panes.dx,py=e.clientY-b.top-panes.dy
  if(px<0||py<0)return
- ray.setFromCamera({x:px/panes.w*2-1,y:1-py/panes.h*2},cam)
+ ray.setFromCamera({x:px/panes.w*2-1,y:1-py/panes.h*2},drawnCamera||cam)
  const hit=ray.intersectObjects(liveStudyPickables(study),false)[0]
  selectMuscle(hit?.object.userData.id||0,hit)
 })
@@ -3563,14 +3699,8 @@ function photoFile(row){
 }
 let headGesture='Look'
 function poseUI(){
- if(human()&&ready===subject&&!detecting){
-  const action=btn(panel,studyPending&&comparing?'Cancel Study Mode':comparing?'Exit Study Mode':'Study Mode',compareToggle,comparing,'Compare surface and muscles with a linked pose and camera')
-  action.id='compare-mode'
-  action.disabled=!!studyPending&&!comparing
-  action.setAttribute('aria-pressed',String(comparing))
- }
  if(poseEditBlocked()){studyUI();return}
- if(!study){section('Subject');options(['Female','Male','Hand','Foot'],subject,switchTo)
+ if(!study||comparing){section('Subject');options(['Female','Male','Hand','Foot'],subject,switchTo)
   box.id='upload'
   library.panel(box,photoFile);options(['Sphere','Cube','Ring','Cylinder'],subject,switchTo)
   if(figure()&&photo){
@@ -3763,7 +3893,17 @@ $('#save').onclick=async()=>{
   }
  }else pose()
  renderStudio();dirty=true
- const outputCanvas=tab==="Perspective"?lab.exportCanvas():canvas
+ let outputCanvas=tab==="Perspective"?lab.exportCanvas():canvas
+ if(independent){
+  const other=independent.contentDocument?.querySelector('main canvas')
+  if(!other||independent.style.visibility!=='visible'){msg.textContent='Wait for the other view to load.';return}
+  const joined=document.createElement('canvas'),stack=shell.classList.contains('stacked')
+  const w=canvas.width,h=canvas.height
+  joined.width=stack?w:2*w;joined.height=stack?2*h:h
+  const ctx=joined.getContext('2d')
+  ctx.drawImage(other,0,0,w,h);ctx.drawImage(canvas,stack?0:w,stack?h:0,w,h)
+  outputCanvas=joined
+ }
  outputCanvas.toBlob(blob=>{
  if(!blob){msg.textContent='PNG unavailable. Reload and try again.';return}
  if(url)URL.revokeObjectURL(url)
@@ -4227,16 +4367,17 @@ let facing='Auto'
 let task=0
 // An explicit cancel owns the busy guard now; a late fit owns only its ticket.
 function cancelPhotoFit(){const active=!!detecting;task++;detecting=0;return active}
-document.addEventListener('paste',e=>{if(poseLocked()||!['Pose','Studio'].includes(tab)||!figure())return;let f=Array.from(e.clipboardData?.files||[]).find(x=>x.type.startsWith('image/'));if(f){acceptPhoto(f);$('#upload')?.scrollIntoView({block:'start'})}})
+document.addEventListener('paste',e=>{if((poseLocked()&&!comparing)||!['Pose','Studio'].includes(tab)||!figure())return;let f=Array.from(e.clipboardData?.files||[]).find(x=>x.type.startsWith('image/'));if(f){acceptPhoto(f);$('#upload')?.scrollIntoView({block:'start'})}})
 const arrow=$('#beam'),caption=$('#bearing'),lamps=[],moves=new Map(),clothLightSides=[]
 function sourceDirection(i){
  const v=sourceWorldDirection(i).applyQuaternion(cam.quaternion.clone().invert())
  if(isClothStudio()&&Math.abs(v.z)>1e-6)clothLightSides[i]=Math.sign(v.z)
  return v
 }
-function makeLamp(i){
- const lamp=i===0?$('#lamp'):$('#lamp').cloneNode(false)
- if(i){lamp.id='lamp'+i;main.append(lamp)}
+const otherLamps=[]
+function makeLamp(i,second=false){
+ const lamp=!second&&i===0?$('#lamp'):$('#lamp').cloneNode(false)
+ if(i||second){lamp.id=(second?'linked-lamp':'lamp')+i;main.append(lamp)}
  lamp.className='lamp';lamp.textContent=i+1
  lamp.onpointerdown=e=>{
   e.preventDefault();e.stopPropagation();lamp.setPointerCapture(e.pointerId)
@@ -4246,7 +4387,7 @@ function makeLamp(i){
  }
  lamp.onpointermove=e=>{
   const m=moves.get(e.pointerId);if(!m||m.d!==lights[i])return
-  let d=m.d,radius=.355*Math.min(canvas.clientWidth,canvas.clientHeight)
+  let d=m.d,radius=.355*Math.min(panes.w,panes.h)
   let x=m.v.x+(e.clientX-m.x)/radius,y=m.v.y-(e.clientY-m.y)/radius
   const len=Math.max(1,Math.hypot(x,y));x/=len;y/=len
   const v=point(x,y,m.sign*Math.sqrt(Math.max(0,1-x*x-y*y))).applyQuaternion(cam.quaternion)
@@ -4273,12 +4414,14 @@ function makeLamp(i){
  return lamp
 }
 function lightHandle(){
- let active=tab=='Lights',w=canvas.clientWidth,h=canvas.clientHeight,R=Math.min(w,h)*.355
+ let active=tab=='Lights',w=panes.w,h=panes.h,R=Math.min(w,h)*.355
  caption.hidden=!active;arrow.style.display=active?'block':'none'
  let paths='',placed=[]
  for(let i=0;i<Math.max(lights.length,lamps.length);i++){
   let lamp=lamps[i]??=makeLamp(i),d=lights[i]
   lamp.hidden=!active||!d?.on
+  const second=panes.dx||panes.dy
+  if(otherLamps[i])otherLamps[i].hidden=lamp.hidden||!second
   if(lamp.hidden)continue
   let dir=sourceDirection(i),px=w/2+dir.x*R,py=h/2-dir.y*R,x=px,y=py
   for(let k=0;k<60&&placed.some(([a,b])=>Math.hypot(x-a,y-b)<43);k++){
@@ -4287,9 +4430,15 @@ function lightHandle(){
   placed.push([x,y]);let dx=w/2-px,dy=h/2-py,len=Math.hypot(dx,dy)
   lamp.title='Light '+(i+1)+' · '+d.type;lamp.setAttribute('aria-label',lamp.title)
   lamp.style.cssText='left:'+x+'px;top:'+y+'px;--bulb:'+d.color+';outline:'+(selected===i?'2px solid white':'none')
+  if(second){
+   const other=otherLamps[i]??=makeLamp(i,true)
+   other.hidden=false;other.title=lamp.title;other.setAttribute('aria-label',lamp.title)
+   other.style.cssText=lamp.style.cssText
+   other.style.left=(x+panes.dx)+'px';other.style.top=(y+panes.dy)+'px'
+  }
   paths+='<g fill="none" stroke="'+d.color+'" stroke-width="'+(i===selected?2.5:1.5)+'"><path d="M'+x+' '+y+' L'+px+' '+py+'" stroke-dasharray="2 3"/><g transform="translate('+px+' '+py+') rotate('+Math.atan2(dy,dx)/rad+')"><path stroke-dasharray="'+(dir.z<0?'4 5':'10 3')+'" d="M0 0H'+len+'"/>'+(len>34?'<path d="M'+(len*.72-9)+' -6l10 6 -10 6"/>':'')+'</g></g>'
  }
- arrow.innerHTML=paths
+ arrow.innerHTML=paths+((panes.dx||panes.dy)?'<g transform="translate('+panes.dx+' '+panes.dy+')">'+paths+'</g>':'')
  if(active){let d=lights[selected];caption.textContent='#'+(selected+1)+' '+d.type+' · '+(d.on?Math.round(d.az)+'° / '+Math.round(d.el)+'° · '+(sourceDirection(selected).z>=0?'Near':'Far'):'Off')}
 }
 function adjustLight(d,i=selected){
@@ -4304,7 +4453,7 @@ function adjustLight(d,i=selected){
  else syncStudio()
  dirty=true;r.shadowMap.needsUpdate=true
 }
-const sessionKey='luma-current-reference-v6'
+const sessionKey=embedded?'luma-independent-reference':'luma-current-reference-v6'
 let latestFile
 function clearReference(){
  latestFile=null
@@ -4326,4 +4475,6 @@ async function restore(){
  }
 }
 
-preset(studioPreset);ui();restore()
+preset(studioPreset)
+if(embedded)initSurface().catch(error=>{console.error(error);msg.textContent='Surface could not load. Relink and try again.';window.frameElement?.studyReady?.()})
+else{ui();restore()}

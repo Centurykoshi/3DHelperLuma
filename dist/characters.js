@@ -68,5 +68,5 @@ export function characters({ui,btn,el,current,choose,blocked,update}){
    })
   }
  }
- return {panel,get:id=>records.get(id),load:id=>prepare(records.get(id))}
+ return {panel,adopt:item=>records.set(item.id,item),get:id=>records.get(id),load:id=>prepare(records.get(id))}
 }

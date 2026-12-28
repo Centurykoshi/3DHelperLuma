@@ -382,13 +382,13 @@ export function createLab(api){
    button(actions,'Remove',()=>{remove(active);redraw()})
   }
  }
- function render(guides=true,fit=true){
+ function render(guides=true,fit=true,viewport,draw){
   const {r,scene,cam,ctrl,canvas,model,floor,human,ready,subject}=api.read()
-  const W=canvas.clientWidth,H=canvas.clientHeight
+  const W=viewport?.w??canvas.clientWidth,H=viewport?.h??canvas.clientHeight
   if(!W||!H)return
   const omit=!!model&&hiddenModel===model&&fit
   const rig=!omit&&human&&ready===subject?api.rig():null
-  const px=canvas.width/W;visible=true
+  const px=canvas.width/canvas.clientWidth;visible=true
   if(!grid||grid.userData.spacing!==state.spacing){
    if(grid){grid.removeFromParent();grid.geometry.dispose();grid.material.dispose()}
    const divisions=Math.ceil(10/state.spacing*100)*2
@@ -452,7 +452,7 @@ export function createLab(api){
    camera.updateMatrixWorld()
    if(guides)paper.update(camera,W,H,px,state)
    else paper.mesh.visible=false
-   r.render(scene,camera)
+   if(draw)draw(camera);else r.render(scene,camera)
   }finally{
    if(omit)model.visible=prior
    background.forEach((m,i)=>m.depthWrite=writes[i])
@@ -478,7 +478,26 @@ export function createLab(api){
   const {node}=item
   return node.localToWorld(node.geometry.boundingBox.getCenter(V()))
  }
- return {panel,render,fitView,restoreFitView,recenterFitView,placedRevision:()=>placedRevision,
+ // Transfer independent buffers and material settings once on unlink.
+ function captureStudy(){
+  return {state,serial,hidden:!!hiddenModel&&hiddenModel===api.read().model,
+   items:objects.map(({node,...item})=>({...item,id:node.uuid,geometry:node.geometry.toJSON()}))}
+ }
+ function restoreStudy(snapshot){
+  Object.assign(state,snapshot.state);serial=snapshot.serial
+  const loader=new T.BufferGeometryLoader()
+  for(const {geometry,id,...item} of snapshot.items){
+   const g=loader.parse(geometry)
+   g.computeBoundingBox()
+   const node=new T.Mesh(g,makeSurface(item.surface,!!g.attributes.trim))
+   node.uuid=id;node.castShadow=node.receiveShadow=true
+   root.add(node);objects.push({...item,node})
+  }
+  active=objects.at(-1)
+  hiddenModel=snapshot.hidden?api.read().model:null
+  invalidate()
+ }
+ return {captureStudy,restoreStudy,panel,render,fitView,restoreFitView,recenterFitView,placedRevision:()=>placedRevision,
   clearPlacedForReset,restorePlacedAfterReset,forgetPlacedReset,emptyMain:()=>!!hiddenModel&&hiddenModel===api.read().model,
   targets:()=>objects.map(o=>({id:o.node.uuid,name:o.name})),
   target(id){

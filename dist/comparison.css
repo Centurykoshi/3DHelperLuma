@@ -10,9 +10,9 @@
  position:absolute;inset:0;display:grid;grid-template-columns:1fr 1fr;
  pointer-events:none;color:white;font:550 12px/1.4 system-ui;
 }
-.study-guide.stacked {grid-template-columns:1fr;grid-template-rows:1fr 1fr}
+.stacked .study-guide {grid-template-columns:1fr;grid-template-rows:1fr 1fr}
 .study-guide::before{content:"";position:absolute;inset:0 auto 0 50%;width:1px;background:#ffffff40}
-.study-guide.stacked::before{inset:50% 0 auto;height:1px;width:auto}
+.stacked .study-guide::before{inset:50% 0 auto;height:1px;width:auto}
 .study-guide span{
  align-self:start;justify-self:center;margin-top:max(12px,env(safe-area-inset-top));
  padding:5px 12px;background:#18172299;border:1px solid #ffffff30;border-radius:20px;
@@ -26,4 +26,61 @@
  .study-guide span{justify-self:start;margin:6px 8px;font-size:11px;padding:3px 8px}
  body main.comparing{top:calc(var(--studio-top) + 54px)}
  body:not(.panel-open) main.comparing{bottom:calc(var(--bottom) + 56px)}
+}
+
+#study-stage{position:absolute;inset:0;overflow:hidden;touch-action:none}
+main.independent:not(.stacked) #study-stage{left:50%}
+main.independent.stacked #study-stage{top:50%}
+#surface-workspace{position:absolute;top:0;left:0;border:0;width:50%;height:100%;background:transparent}
+main.stacked #surface-workspace{width:100%;height:50%}
+.study-guide{z-index:6}
+.study-guide span{max-width:65%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#study-link{
+ position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);
+ width:46px;height:46px;padding:0;min-height:0;display:grid;place-items:center;
+ border-radius:50%;pointer-events:auto;touch-action:manipulation;cursor:pointer;
+ background:linear-gradient(145deg,#ffffff32,#ffffff06),#1d172778;
+ color:white;border:1px solid #ffffff68;box-shadow:inset 0 1px 1px #ffffff4a,0 4px 16px #10081938;
+ -webkit-backdrop-filter:blur(18px) saturate(150%);backdrop-filter:blur(18px) saturate(150%);
+ transition:background .16s ease,box-shadow .16s ease
+}
+#study-link svg{width:22px;height:22px;pointer-events:none}
+#study-link[aria-pressed=false]{background:#181421ad;border-style:dashed}
+#study-link:hover,#study-link:focus-visible{box-shadow:0 0 0 3px #ffffff42,0 3px 12px #0003}
+#study-link:disabled{opacity:.65;cursor:progress}
+#study-link:active svg{transform:scale(.9)}
+.surface-wait{position:absolute;left:25%;top:50%;transform:translate(-50%,-50%);font-size:12px;color:white}
+.stacked .surface-wait{left:50%;top:25%}
+body.surface-child:not(.tools-open) :is(header,#tabs.dock,#inspector){display:none!important}
+body.surface-child .studio-switch{display:none!important}
+body.surface-child:not(.tools-open) main{inset:0!important}
+body.surface-child #surface-tools{
+ position:fixed;z-index:52;bottom:12px;left:12px;border-radius:18px;min-height:36px;
+ padding:0 14px;font-size:12px;font-weight:600;color:white;background:#1714219c;
+ border:1px solid #fff4;backdrop-filter:blur(16px);cursor:pointer
+}
+body.surface-child.tools-open #surface-tools{top:10px;bottom:auto;left:8px}
+body.surface-child.tools-open header{justify-content:flex-end}
+body.surface-child.tools-open #tabs.dock{max-width:calc(100vw - 16px)}
+body.surface-child.tools-open #inspector{max-width:calc(100vw - 12px)}
+body.surface-child.tools-open .toolbar.glass{margin-left:auto}
+body:has(main.independent) #tabs.dock{left:75%;max-width:49%;transform:translateX(-50%)}
+body.panel-open:has(main.independent) #tabs.dock{left:calc((100vw - var(--studio-width)) * .75);max-width:calc((100vw - var(--studio-width)) * .49)}
+@media(max-width:900px),(max-height:519px){
+ body:has(main.independent) #tabs.dock,body.panel-open:has(main.independent) #tabs.dock{
+  left:var(--left);right:var(--right);transform:none;max-width:min(410px,calc(100vw - 16px));margin:auto
+ }
+ body.surface-child.tools-open #inspector.glass{inset:auto 6px 62px;width:auto;height:calc(100dvh - 130px);max-height:60dvh}
+ body.surface-child.tools-open #tabs.dock{overflow-x:auto}
+ body.surface-child.tools-open main{inset:0}
+ #study-link{width:40px;height:40px}
+}
+
+body.lab-open main.comparing #study-stage :is(#leader,#muscle-readout):not([hidden]){display:block!important}
+body.surface-child.tools-open main{pointer-events:none}
+body.surface-child.tools-open header .toolbar{margin-left:auto}
+body.surface-child #tabs.dock button{min-width:42px}
+@media(max-width:360px){
+ body.surface-child.tools-open #tabs.dock{display:flex;justify-content:flex-start}
+ body.surface-child.tools-open #tabs.dock button[data-tool]{flex:0 0 auto;width:auto;padding-inline:5px}
 }

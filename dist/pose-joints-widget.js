@@ -315,16 +315,24 @@ export function nativeJointsWidget(stage,api){
    return;
   }
   for(const [key,pair] of points)if(!Object.hasOwn(positions,key)){
-   pair.hit.remove();pair.dot.remove();points.delete(key);
+   pair.hit.remove();pair.dot.remove();pair.other.remove();pair.marker.remove();points.delete(key);
   }
+  const {dx,dy}=api.panes()
   for(const [key,v] of Object.entries(positions)){
    if(!points.has(key)){
     const hit=svg('circle',{class:'pose-grab',r:18,'data-j':key,role:'button','aria-label':key,tabindex:0});
     const dot=svg('circle',{class:'pose-dot',r:6,'aria-hidden':'true'});
     hit.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();api.select(key)}};
-    tips.append(hit,dot);points.set(key,{hit,dot});
+    const other=hit.cloneNode(false),marker=dot.cloneNode(false)
+    other.onkeydown=hit.onkeydown
+    tips.append(hit,dot,other,marker);points.set(key,{hit,dot,other,marker});
    }
-   const {hit,dot}=points.get(key),p=api.project(v);
+   const {hit,dot,other,marker}=points.get(key),p=api.project(v);
+   other.style.display=marker.style.display=dx||dy?'':'none'
+   if(dx||dy){
+    set(other,{cx:p.x+dx,cy:p.y+dy,'aria-pressed':key===selected})
+    set(marker,{cx:p.x+dx,cy:p.y+dy});marker.classList.toggle('active',key===selected)
+   }
    set(hit,{cx:p.x,cy:p.y,'aria-pressed':key===selected});
    set(dot,{cx:p.x,cy:p.y});dot.classList.toggle('active',key===selected);
   }

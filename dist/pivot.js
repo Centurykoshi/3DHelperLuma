@@ -77,5 +77,10 @@ export function rotationControl(scene,slot,refresh,reveal){
   }
   if(rotated)floor.position.y=ground
  }
- return {group,attach,reset,update,close:()=>open(false)}
+ return {group,attach,reset,update,values:()=>inputs.map(n=>Number(n.value)),
+  restore(values){
+   if(model)bounds.setFromObject(model,true).getCenter(group.anchor)
+   inputs.forEach((n,i)=>{n.value=values[i];n.nextSibling.textContent=values[i]+'°'})
+   apply()
+  },close:()=>open(false)}
 }
