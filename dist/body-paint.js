@@ -197,9 +197,9 @@ export function bodyPainter({stage,canvas,material,read,redraw,books}){
  }
  function update(kind){
   if(kind!=='status'){
-   if(!data.strokes.length){
-    if(map){map.dispose();map=null;material.needsUpdate=true}
-   }else{
+   // Keep a warm shader and empty spatial index after undo or clear.
+   // Changing shader variants would invalidate Three's cached uniform list.
+   if(map||data.strokes.length||enabled){
     if(!map){
      map=atlas()
      for(const [key,uniform] of Object.entries(map.uniforms)){
@@ -225,7 +225,7 @@ export function bodyPainter({stage,canvas,material,read,redraw,books}){
   if(name===next)return
   finish();grid=null
   data?.listeners.delete(update)
-  if(map){map.dispose();map=null;material.needsUpdate=true}
+  if(map){map.dispose();map=null;material.dispose();material.needsUpdate=true}
   name=next;data=null;enabled=false;refresh=()=>{}
   if(name){
    if(!books.has(name))books.set(name,book(name))
@@ -366,7 +366,7 @@ export function bodyPainter({stage,canvas,material,read,redraw,books}){
   }
   const pressed=(b,value)=>b.setAttribute('aria-pressed',String(value))
   const root=make(panel,'div','body-paint')
-  const toggle=button(root,'Paint Mode',()=>{finish();enabled=!enabled;sync();show()})
+  const toggle=button(root,'Paint Mode',()=>{finish();enabled=!enabled;if(enabled&&!map)update('all');sync();show()})
   toggle.className='paint-toggle'
   toggle.insertAdjacentHTML('afterbegin','<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="M9 13 19 3a1.8 1.8 0 0 1 2 2L12 16M9 13c-5 0-3 6-7 7 7 2 11-1 10-4z"/></svg>')
   const content=make(root,'div','paint-content')

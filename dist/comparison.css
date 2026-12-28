@@ -98,3 +98,6 @@ body.lab-open main.comparing #study-stage :is(#leader,#muscle-readout):not([hidd
 #study-stage.painting :is(#main-donor-joints,#digit-joints,.pose-handles){display:none!important}
 #study-stage.painting canvas{cursor:crosshair;touch-action:none}
 .paint-cursor{position:absolute;top:0;left:0;z-index:5;pointer-events:none;box-sizing:border-box;border:1px solid white;border-radius:50%;box-shadow:0 0 0 1px #0009,inset 0 0 0 1px #0004;will-change:transform}
+
+#panel .body-paint button[aria-pressed=true]:not(:disabled):hover{background:linear-gradient(145deg,#fff,#eee);color:#161616}
+#panel .body-paint button:disabled{opacity:.43}
