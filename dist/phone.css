@@ -1,0 +1,66 @@
+/* Body workspace. Keep canvas hit tests and rendering on the same visible rectangle. */
+:root {
+ --studio-edge:8px;
+ --tools-bottom:calc(var(--bottom) + 58px);
+ --sheet-height:clamp(168px,30dvh,300px);
+}
+body>header {justify-content:space-between;align-items:flex-start}
+body nav.studio-switch,body>header .toolbar.glass {
+ flex-direction:row;width:auto;min-width:0;gap:1px;padding:3px;
+}
+body nav.studio-switch img {width:26px;height:26px;margin:0 6px 0 3px}
+body nav.studio-switch img+*::before,body>header [data-tip]::after {display:none}
+body nav.studio-switch :is(a,button,span[aria-current]),body>header .toolbar.glass button:is(#reset,#undo,#save,#camera){
+ width:42px;height:42px;
+}
+body>header .toolbar.glass button#save {border-color:transparent;background:#ffffff16}
+body>header .toolbar.glass :is(.undo-label,#view-label){display:none}
+body>header #view-picker {
+ top:56px;right:0;width:min(340px,calc(100vw - var(--left) - var(--right)));
+ max-height:calc(100dvh - var(--studio-top) - 64px - var(--bottom));overflow:auto
+}
+body.view-open #inspector,body.view-open #tabs.dock {visibility:hidden}
+body #tabs.dock,body.panel-open #tabs.dock {
+ bottom:var(--bottom);left:var(--left);right:var(--right);margin:auto;transform:none;
+ width:auto;max-width:410px;display:grid;grid-template-columns:repeat(2,1fr) 1.52fr 1fr 1fr 1.6fr;
+ gap:1px;padding:3px;box-shadow:var(--studio-reflect);border-radius:16px;
+}
+body #tabs.dock button[data-tool] {
+ width:100%;min-width:0;min-height:44px;padding:3px 0;gap:3px;
+ font-size:clamp(9px,2.85vw,11px);line-height:1.15;border-radius:12px;
+}
+body #tabs.dock button[data-tool][aria-expanded=true] {
+ background:var(--studio-selected);color:#171c24;text-shadow:none;
+}
+body #tabs.dock button[data-tool][aria-expanded=true] svg {filter:none}
+body #tabs.dock button[data-tool][aria-expanded=true]::after {display:none}
+body #inspector.glass {
+ inset:auto var(--right) var(--tools-bottom) var(--left);margin:auto;
+ width:auto;max-width:480px;height:var(--sheet-height);max-height:none;border-radius:18px;
+}
+body #inspector .inspector-head {min-height:48px;padding:3px 5px 3px 15px}
+body #dismiss.sidebar-toggle {width:42px;height:42px}
+body>#dismiss.sidebar-toggle[aria-expanded=false] {display:none}
+body #panel section {padding:8px 12px 12px;gap:8px}
+body #panel button.disclosure {min-height:42px}
+body.panel-open main {inset:var(--studio-top) 0 calc(var(--tools-bottom) + var(--sheet-height))}
+@media(max-width:370px){
+ body nav.studio-switch img {display:none}
+}
+@media(orientation:portrait){
+ body #dismiss svg {transform:rotate(90deg)}
+}
+@media(orientation:landscape){
+ body:has(>main) {--panel-width:clamp(242px,35vw,310px)}
+ body #inspector.glass {
+  inset:calc(var(--studio-top) + 56px) var(--right) var(--tools-bottom) auto;
+  width:var(--panel-width);height:auto
+ }
+ body.panel-open main {inset:var(--studio-top) calc(var(--panel-width) + var(--right) + 6px) calc(var(--bottom) + 52px) 0}
+}
+@media(orientation:portrait) and (max-height:740px){
+ body.panel-open main {top:calc(var(--studio-top) + 36px)}
+}
+@media(orientation:landscape){
+ body:not(.panel-open) main {bottom:calc(var(--bottom) + 52px)}
+}
