@@ -51,36 +51,15 @@ main.stacked #surface-workspace{width:100%;height:50%}
 #study-link:active svg{transform:scale(.9)}
 .surface-wait{position:absolute;left:25%;top:50%;transform:translate(-50%,-50%);font-size:12px;color:white}
 .stacked .surface-wait{left:50%;top:25%}
-body.surface-child:not(.tools-open) :is(header,#tabs.dock,#inspector){display:none!important}
-body.surface-child .studio-switch{display:none!important}
-body.surface-child:not(.tools-open) main{inset:0!important}
-body.surface-child #surface-tools{
- position:fixed;z-index:52;bottom:12px;left:12px;border-radius:18px;min-height:36px;
- padding:0 14px;font-size:12px;font-weight:600;color:white;background:#1714219c;
- border:1px solid #fff4;backdrop-filter:blur(16px);cursor:pointer
-}
-body.surface-child.tools-open #surface-tools{top:10px;bottom:auto;left:8px}
-body.surface-child.tools-open header{justify-content:flex-end}
-body.surface-child.tools-open #tabs.dock{max-width:calc(100vw - 16px)}
-body.surface-child.tools-open #inspector{max-width:calc(100vw - 12px)}
-body.surface-child.tools-open .toolbar.glass{margin-left:auto}
-body:has(main.independent) #tabs.dock{left:75%;max-width:49%;transform:translateX(-50%)}
-body.panel-open:has(main.independent) #tabs.dock{left:calc((100vw - var(--studio-width)) * .75);max-width:calc((100vw - var(--studio-width)) * .49)}
+body.surface-child :is(#tabs.dock,.studio-switch,header .toolbar){display:none!important}
+body.surface-child header{pointer-events:none}
+body.surface-child #view-picker{pointer-events:auto}
+body.surface-child main{inset:0!important}
+body.surface-child #inspector.glass{max-width:calc(100vw - 12px);bottom:72px;max-height:calc(100dvh - 126px)}
+main.independent .study-guide span{pointer-events:auto;cursor:pointer;transition:background .15s,border-color .15s}
+main.independent .study-guide span.editing{background:#125fabbb;border-color:#a6d6ff;box-shadow:0 0 0 2px #65baff36}
 @media(max-width:900px),(max-height:519px){
- body:has(main.independent) #tabs.dock,body.panel-open:has(main.independent) #tabs.dock{
-  left:var(--left);right:var(--right);transform:none;max-width:min(410px,calc(100vw - 16px));margin:auto
- }
- body.surface-child.tools-open #inspector.glass{inset:auto 6px 62px;width:auto;height:calc(100dvh - 130px);max-height:60dvh}
- body.surface-child.tools-open #tabs.dock{overflow-x:auto}
- body.surface-child.tools-open main{inset:0}
  #study-link{width:40px;height:40px}
+ body.surface-child #inspector.glass{inset:auto 6px 64px;width:auto;height:auto;max-height:calc(100dvh - 112px)}
 }
-
 body.lab-open main.comparing #study-stage :is(#leader,#muscle-readout):not([hidden]){display:block!important}
-body.surface-child.tools-open main{pointer-events:none}
-body.surface-child.tools-open header .toolbar{margin-left:auto}
-body.surface-child #tabs.dock button{min-width:42px}
-@media(max-width:360px){
- body.surface-child.tools-open #tabs.dock{display:flex;justify-content:flex-start}
- body.surface-child.tools-open #tabs.dock button[data-tool]{flex:0 0 auto;width:auto;padding-inline:5px}
-}

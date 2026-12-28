@@ -122,7 +122,24 @@ function layoutPanes(w,h){
   paintLink()
  }
 }
+let surfaceSelected=false
+function selectStudyPane(left){
+ if(!independent||left&&(!independent.workspace||independent.style.visibility!=='visible'))return
+ const changed=surfaceSelected!==left
+ surfaceSelected=left
+ leftTitle.classList.toggle('editing',left)
+ rightTitle.classList.toggle('editing',!left)
+ if(!changed)return
+ if(left){cameraMenu(false);showInspector(false)}
+ else independent.workspace?.dismiss()
+ syncDock()
+}
+stageNode.addEventListener('pointerdown',()=>selectStudyPane(false),true)
+leftTitle.onclick=()=>selectStudyPane(true)
+rightTitle.onclick=()=>selectStudyPane(false)
 function closeIndependent(){
+ if(surfaceSelected)selectStudyPane(false)
+ rightTitle.classList.remove('editing')
  independent?.remove()
  independent=null
  pendingSurface.hidden=true
@@ -169,6 +186,10 @@ linkButton.onclick=()=>{
  peer.src='./index.html?study=surface'
  peer.style.visibility='hidden';independent=peer
  shell.classList.add('independent')
+ peer.selectPane=()=>{if(independent===peer)selectStudyPane(true)}
+ peer.refreshDock=()=>{if(independent===peer&&surfaceSelected)syncDock()}
+ peer.exitStudy=()=>{if(independent===peer)compareToggle()}
+ selectStudyPane(false)
  pendingSurface.hidden=false
  shell.insertBefore(peer,splitGuide)
  resize()
@@ -184,9 +205,12 @@ async function initSurface(){
  if(s.character)library.adopt(s.character)
  if(human())lastFigure=subject
  showInspector(false)
- const edit=el(document.body,'button','Tools','glass')
- edit.id='surface-tools'
- edit.onclick=()=>{document.body.classList.toggle('tools-open');showInspector(document.body.classList.contains('tools-open'));ui()}
+ host.workspace={
+  state:()=>({tab,open:!inspector.hidden}),
+  tool:name=>toolButtons.find(b=>b.dataset.tool===name)?.click(),
+  dismiss:()=>{cameraMenu(false);showInspector(false)}
+ }
+ document.addEventListener('pointerdown',()=>host.selectPane(),true)
  await load()
  if(!host.isConnected)return
  if(ready!==subject)throw Error("Independent subject did not load")
@@ -2118,9 +2142,10 @@ function restorePoseDrawerScroll(scroll){
  inspector.scrollTop=anchor?inspector.scrollTop+anchor.getBoundingClientRect().top-scroll.y:scroll.top
 }
 function syncDock(){
+ const active=surfaceSelected?independent.workspace.state():{tab,open:!inspector.hidden}
  for(const b of toolButtons){
-  const current=b.dataset.tool===tab
-  b.dataset.current=String(current);b.setAttribute('aria-expanded',String(current&&!inspector.hidden))
+  const current=b.dataset.tool===active.tab
+  b.dataset.current=String(current);b.setAttribute('aria-expanded',String(current&&active.open))
   if(current)b.setAttribute('aria-current','true');else b.removeAttribute('aria-current')
  }
  $('#tool-title').textContent=tab==='Asaro'?'Asaro Head':tab;syncResetActions()
@@ -2128,11 +2153,7 @@ function syncDock(){
 function showInspector(open,returnFocus=false){
  if(!open)rotation.close()
  inspector.hidden=!open;document.body.classList.toggle('panel-open',open);syncDock()
- if(embedded){
-  document.body.classList.toggle('tools-open',open)
-  const tools=$('#surface-tools')
-  if(tools)tools.textContent=open?'Done':'Tools'
- }
+
  if(returnFocus)toolButtons.find(b=>b.dataset.tool===tab)?.focus({preventScroll:true})
 }
 function cameraMenu(open,returnFocus=false){
@@ -2142,6 +2163,7 @@ function cameraMenu(open,returnFocus=false){
 }
 let lastFigure='Female'
 for(const b of toolButtons)b.addEventListener('click',()=>{
+ if(surfaceSelected){independent.workspace.tool(b.dataset.tool);return}
  const next=b.dataset.tool,open=inspector.hidden||tab!==next||next==='Asaro'&&subject!==planeSubject||next==='Expression'&&subject!=='Expression'
  if(next!=='Pose'&&!comparing&&studyPending)endMuscleStudy()
  if(human())lastFigure=subject
@@ -2419,9 +2441,8 @@ function ui(){
  document.body.classList.toggle('lab-open',tab==='Perspective')
  if(embedded){
   window.frameElement?.studyLabel?.(study?'Muscles':human()?'Surface':subject)
-  document.body.classList.toggle('tools-open',!inspector.hidden)
-  const edit=$('#surface-tools')
-  if(edit)edit.textContent=inspector.hidden?'Tools':'Done'
+  const exit=btn(panel,'Exit Study Mode',()=>window.frameElement?.exitStudy(),true,'Exit Study Mode')
+  exit.id='compare-mode'
  }else{
   const action=btn(panel,comparing?'Exit Study Mode':'Study Mode',compareToggle,comparing,'Compare two views')
   action.id='compare-mode'
@@ -3840,13 +3861,27 @@ function currentResetUndo(action){
  return entry&&equalResetState(entry.after,action.read())?entry:null
 }
 function syncResetActions(){
+ if(surfaceSelected){
+  for(const id of ['#undo','#reset']){
+   const from=independent.contentDocument.querySelector(id),to=$(id)
+   to.disabled=from.disabled;to.title=from.title;to.dataset.tip=from.dataset.tip
+   to.setAttribute('aria-label',from.getAttribute('aria-label'))
+  }
+  return
+ }
  const action=getResetAction(),reset=$('#reset'),undoButton=$('#undo')
  reset.dataset.tip=action.label;reset.title=action.hint;reset.setAttribute('aria-label',action.label)
  reset.disabled=!readyForReset(action)
  const undoLabel=action.key==='pose'?'Undo last pose change':'Undo '+action.label.toLowerCase()
  undoButton.dataset.tip=undoLabel;undoButton.title=undoLabel;undoButton.setAttribute('aria-label',undoLabel)
  undoButton.disabled=!readyForReset(action)||(action.key==='pose'?!undo.length:!currentResetUndo(action))
+ if(embedded)window.frameElement?.refreshDock?.()
 }
+for(const id of ['#undo','#reset','#camera'])$(id).addEventListener('click',e=>{
+ if(!surfaceSelected)return
+ e.stopImmediatePropagation()
+ independent.contentDocument.querySelector(id).click()
+},true)
 $('#undo').onclick=()=>{
  const action=getResetAction()
  if(!readyForReset(action))return
