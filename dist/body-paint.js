@@ -199,8 +199,9 @@ export function bodyPainter({stage,canvas,material,read,redraw,books}){
   if(kind!=='status'){
    // Keep a warm shader and empty spatial index after undo or clear.
    // Changing shader variants would invalidate Three's cached uniform list.
-   if(map||data.strokes.length||enabled){
+   if(map||data.strokes.length){
     if(!map){
+     material.dispose()
      map=atlas()
      for(const [key,uniform] of Object.entries(map.uniforms)){
       if(sharedUniforms[key]){
@@ -366,7 +367,7 @@ export function bodyPainter({stage,canvas,material,read,redraw,books}){
   }
   const pressed=(b,value)=>b.setAttribute('aria-pressed',String(value))
   const root=make(panel,'div','body-paint')
-  const toggle=button(root,'Paint Mode',()=>{finish();enabled=!enabled;if(enabled&&!map)update('all');sync();show()})
+  const toggle=button(root,'Paint Mode',()=>{finish();enabled=!enabled;sync();show()})
   toggle.className='paint-toggle'
   toggle.insertAdjacentHTML('afterbegin','<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="M9 13 19 3a1.8 1.8 0 0 1 2 2L12 16M9 13c-5 0-3 6-7 7 7 2 11-1 10-4z"/></svg>')
   const content=make(root,'div','paint-content')
