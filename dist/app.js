@@ -87,6 +87,57 @@ const sphere=new T.Mesh(new T.SphereGeometry(35,48,32),new T.ShaderMaterial({sid
 }`}))
 scene.add(sphere)
 let surfaceLost=false,returnFrames=0
+// Both panes draw the same deformed mesh with one camera and one set of controls.
+let comparing=false, resumeMuscles=false
+const panes={w:1,h:1,dx:0,dy:0}
+const splitGuide=el(canvas.parentNode,'div','','study-guide')
+splitGuide.hidden=true
+el(splitGuide,'span','Surface')
+el(splitGuide,'span','Muscles')
+function layoutPanes(w,h){
+ const paired=comparing&&!!study,stacked=paired&&h>w
+ const dx=paired&&!stacked?w/2:0,dy=stacked?h/2:0
+ Object.assign(panes,{w:w-dx,h:h-dy,dx,dy})
+ splitGuide.hidden=!paired
+ splitGuide.classList.toggle('stacked',stacked)
+ canvas.parentNode.classList.toggle('comparing',paired)
+}
+function compareToggle(){
+ if(comparing){
+  if(!resumeMuscles)return endMuscleStudy()
+  comparing=resumeMuscles=false
+  resize();ui();return
+ }
+ if(studyPending||!model||detecting||ready!==subject)return
+ resumeMuscles=!!study
+ comparing=true
+ if(study){resize();ui()}
+ else beginMuscleStudy()
+}
+function drawPair(){
+ const {w,h,dx,dy}=panes
+ const root=study.volume.root,visible=root.visible,material=model.material
+ const clothes=textile.visible,lower=lowerMaterial.visible
+ // Scissor confines the renderer's automatic clear to each pane.
+ r.setScissorTest(true)
+ try{
+  root.visible=false
+  model.material=mat
+  textile.visible=lowerMaterial.visible=true
+  r.setViewport(0,dy,w,h);r.setScissor(0,dy,w,h)
+  r.render(scene,cam)
+  root.visible=visible
+  model.material=material
+  textile.visible=clothes;lowerMaterial.visible=lower
+  r.setViewport(dx,0,w,h);r.setScissor(dx,0,w,h)
+  r.render(scene,cam)
+ }finally{
+  root.visible=visible;model.material=material
+  textile.visible=clothes;lowerMaterial.visible=lower
+  r.setScissorTest(false)
+  r.setViewport(0,0,w+dx,h+dy)
+ }
+}
 function resize(){
  const {clientWidth:w,clientHeight:h}=canvas.parentNode
  if(!w||!h||surfaceLost)return
@@ -94,7 +145,8 @@ function resize(){
  if(r.getPixelRatio()!==ratio)r.setPixelRatio(ratio)
  // Even setting an unchanged canvas size can clear its drawing buffer.
  if(canvas.width!==Math.floor(w*ratio)||canvas.height!==Math.floor(h*ratio))r.setSize(w,h,false)
- stageAspect=w/h;projectCamera();if(frame==='Match')matchCamera();dirty=true
+ layoutPanes(w,h)
+ stageAspect=panes.w/panes.h;projectCamera();if(frame==='Match')matchCamera();dirty=true
 }
 function refreshBodySurface(){
  if(document.hidden||surfaceLost)return
@@ -755,14 +807,14 @@ function positionLabel(){
  mesh.updateWorldMatrix(true,false)
  p.applyMatrix4(mesh.matrixWorld).project(cam)
  if(Math.max(Math.abs(p.x),Math.abs(p.y),Math.abs(p.z))>1)return
- const W=canvas.clientWidth,H=canvas.clientHeight,x=(p.x+1)*W/2,y=(1-p.y)*H/2
+ const W=canvas.clientWidth,H=canvas.clientHeight,x=panes.dx+(p.x+1)*panes.w/2,y=panes.dy+(1-p.y)*panes.h/2
  label.hidden=line.hidden=false
  const w=label.offsetWidth,h=label.offsetHeight,right=x<W/2
  const desktop=globalThis.matchMedia?.('(min-width:701px) and (min-height:480px)').matches
- const inset=desktop?96:8
+ const inset=comparing?panes.dx+8:desktop?96:8
  const limit=desktop&&!inspector.hidden?Math.max(inset+w,inspector.getBoundingClientRect().left-10):W-8
  const left=Math.max(inset,Math.min(limit-w,right?x+48:x-48-w))
- const top=Math.max(H>420?72:6,Math.min(H-h-(H>420?78:6),y+(y>H/2?-1:1)*44-h/2))
+ const top=Math.max(panes.dy+6,H>420?72:6,Math.min(H-h-(H>420?78:6),y+(y>H/2?-1:1)*44-h/2))
  label.style.left=left+'px';label.style.top=top+'px'
  const dx=left+w/2-x,dy=top+h/2-y
  Object.assign(line.style,{left:x+'px',top:y+'px',width:Math.hypot(dx,dy)*Math.max(0,1-Math.min(w/2/Math.abs(dx),h/2/Math.abs(dy)))+'px',transform:'rotate('+Math.atan2(dy,dx)+'rad)'})
@@ -839,6 +891,7 @@ function zoomToShin(){
  ctrl.update();dirty=true;ui()
 }
 function releaseStudySource(){
+ if(comparing){comparing=resumeMuscles=false;resize()}
  studyPending?.anchorRequest?.abort()
  studyPending?.fallbackRequest?.abort()
  if(!study)return
@@ -1316,6 +1369,7 @@ async function beginMuscleStudy(){
   }
   if(studyPending!==stage)return
   studyPending=null
+  if(comparing)resize()
   overlay();refreshMuscleReadout();ui();focusStudy()
   // The thigh is mounted and rendered first. Optional parts are independent.
   const state=study
@@ -1572,7 +1626,7 @@ function refreshFlankControls(state){
 function studyUI(){
  section('Anatomy')
  const pending=!!studyPending
- const toggle=btn(box,pending?'Cancel loading':'Muscles',poseLocked()?endMuscleStudy:beginMuscleStudy,!!study)
+ const toggle=btn(box,pending?'Cancel loading':comparing?'Return to surface':'Muscles',poseLocked()?endMuscleStudy:beginMuscleStudy,!!study)
  toggle.id='study-toggle';toggle.setAttribute('aria-pressed',String(!!study))
  if(detecting)toggle.disabled=true
 
@@ -1976,7 +2030,7 @@ function cameraMenu(open,returnFocus=false){
 let lastFigure='Female'
 for(const b of toolButtons)b.addEventListener('click',()=>{
  const next=b.dataset.tool,open=inspector.hidden||tab!==next||next==='Asaro'&&subject!==planeSubject||next==='Expression'&&subject!=='Expression'
- if(next!=='Pose'&&(studyPending?.anchorRequest||studyPending?.fallbackRequest))endMuscleStudy()
+ if(next!=='Pose'&&(comparing||studyPending?.anchorRequest||studyPending?.fallbackRequest))endMuscleStudy()
  if(human())lastFigure=subject
  if(next==='Pose'&&subject==='Expression')switchTo(lastFigure)
  if(next==='Expression'&&subject!=='Expression'){
@@ -2045,6 +2099,9 @@ function renderStudio(){
  const authored=lightRoom(renderLights())
  if(useClothRoom())subjectRoomWeight.value.setRGB(1,1,1)
  else subjectRoomWeight.value.copy(authored)
+ if(comparing&&study){
+  lab?.hide();drawPair();return
+ }
  if(lab&&(tab==='Perspective'||lab.targets().length||lab.emptyMain()&&['Lights','Studio'].includes(tab))){
   lab.render(tab==='Perspective',['Perspective','Lights','Studio'].includes(tab))
  }else{
@@ -3144,7 +3201,8 @@ const mainJoints=nativeJointsWidget(main,{
   syncResetActions()
  }
 })
-function screen(v){let p=v.clone().applyMatrix4(rotation.group.matrixWorld).project(cam);return {x:(1+p.x)*canvas.clientWidth/2,y:(1-p.y)*canvas.clientHeight/2}}
+const pairedDots=new Map()
+function screen(v){let p=v.clone().applyMatrix4(rotation.group.matrixWorld).project(cam);return {x:(1+p.x)*panes.w/2,y:(1-p.y)*panes.h/2}}
 function markers(){
  mainJoints.update()
  const active=tab=='Pose'&&handles&&!poseEditBlocked()&&!(detecting&&human()),widget=nativeJointsAllowed()&&handles
@@ -3160,11 +3218,22 @@ function markers(){
   line.setAttribute('x1',u.x);line.setAttribute('y1',u.y);line.setAttribute('x2',v.x);line.setAttribute('y2',v.y)
  })
  }else bones.innerHTML=''
+ for(const [k,b] of pairedDots)if(!comparing||!ps[k]){b.remove();pairedDots.delete(k)}
  for(let k in dots)if(!ps[k]){dots[k].remove();delete dots[k]}
  for(let [k,v] of Object.entries(ps)){
  let b=dots[k]
  if(!b){b=dots[k]=el(layer,'button');b.title=k;b.setAttribute('aria-label',k);b.dataset.j=k}
  let p=screen(v);b.style.left=p.x+'px';b.style.top=p.y+'px';b.className='pin'+(joint==k?' picked':'')
+ b.hidden=comparing&&(p.x<0||p.y<0||p.x>panes.w||p.y>panes.h)
+ if(comparing){
+  let other=pairedDots.get(k)
+  if(!other){
+   other=el(layer,'button');other.dataset.j=k;other.dataset.pane='muscles'
+   other.setAttribute('aria-label',k+' (muscles)');pairedDots.set(k,other)
+  }
+  other.hidden=b.hidden;other.className=b.className
+  other.style.left=(p.x+panes.dx)+'px';other.style.top=(p.y+panes.dy)+'px'
+ }
  }
  $('#hint').hidden=!active||widget||!Object.keys(ps).length
  $('#hint').textContent=study&&subject==='Female'&&joint==='L elbow'
@@ -3261,7 +3330,8 @@ main.addEventListener('pointerdown',e=>{
  }
  if(tab!=='Pose'||!e.isPrimary||e.button!==0||ready!==subject||drag||detecting&&human())return
  if(study&&(!layer.contains(e.target)||!e.target.dataset?.j))return
- const rect=main.getBoundingClientRect(),x=e.clientX-rect.left,y=e.clientY-rect.top,j=pick(e,x,y)
+ const rect=main.getBoundingClientRect(),x=e.clientX-rect.left,y=e.clientY-rect.top,paired=e.target.dataset.pane==='muscles',
+  j=pick(e,x-(paired?panes.dx:0),y-(paired?panes.dy:0))
  if(!j)return
  const p=viewportPositions()[j]
  if(!p)return
@@ -3278,7 +3348,7 @@ main.addEventListener('pointerdown',e=>{
  inspector.scrollTop=top
 },true)
 function planePoint(x,y,center){
- ray.setFromCamera({x:2*x/canvas.clientWidth-1,y:1-2*y/canvas.clientHeight},cam)
+ ray.setFromCamera({x:2*x/panes.w-1,y:1-2*y/panes.h},cam)
  const pivot=center.clone().applyMatrix4(rotation.group.matrixWorld)
  return ray.ray.intersectPlane(new T.Plane().setFromNormalAndCoplanarPoint(cam.getWorldDirection(point()),pivot),point()).applyMatrix4(rotation.group.inverse)
 }
@@ -3312,7 +3382,7 @@ function solve(x,y){
  vars=vars.filter(([k])=>!k.endsWith('roll')).map(([k,l,h])=>k.endsWith('reach')?[k,depth>0?30:-55,depth>0?85:-32]:k.endsWith('bend')?[k,0,depth>0?100:12]:[k,l,h])
  if(end)vars.push([prefix+'cross',0,122])
  }
- const ref={...angles},screenGoal=screen(target),scale=canvas.clientHeight/1.25
+ const ref={...angles},screenGoal=screen(target),scale=panes.h/1.25
  // Near straight extension the wrist can reach nearly the same point with
  // many upper-arm spins. A position drag should not use that ambiguity to
  // twist the user's hand; keep deliberate rotation controls independent.
@@ -3468,7 +3538,9 @@ main.addEventListener('pointerup',e=>{
  const b=canvas.getBoundingClientRect()
  if(!b.width||!b.height||e.clientX<b.left||e.clientX>b.right||e.clientY<b.top||e.clientY>b.bottom)return
  cam.updateMatrixWorld();model.updateMatrixWorld(true)
- ray.setFromCamera({x:(e.clientX-b.left)/b.width*2-1,y:1-(e.clientY-b.top)/b.height*2},cam)
+ const px=e.clientX-b.left-panes.dx,py=e.clientY-b.top-panes.dy
+ if(px<0||py<0)return
+ ray.setFromCamera({x:px/panes.w*2-1,y:1-py/panes.h*2},cam)
  const hit=ray.intersectObjects(liveStudyPickables(study),false)[0]
  selectMuscle(hit?.object.userData.id||0,hit)
 })
@@ -3529,6 +3601,12 @@ function photoFile(row){
 }
 let headGesture='Look'
 function poseUI(){
+ if(human()&&ready===subject&&!detecting){
+  const action=btn(panel,studyPending&&comparing?'Cancel Study Mode':comparing?'Exit Study Mode':'Study Mode',compareToggle,comparing,'Compare surface and muscles with a linked pose and camera')
+  action.id='compare-mode'
+  action.disabled=!!studyPending&&!comparing
+  action.setAttribute('aria-pressed',String(comparing))
+ }
  if(poseEditBlocked()){studyUI();return}
  if(!study){section('Subject');options(['Female','Male','Hand','Foot'],subject,switchTo)
   box.id='upload'
@@ -4136,7 +4214,7 @@ function fitMask(mask,params,weights){
 function matchCamera(){
  const a=angles
  if(!a.matched||!figure()||frame!='Match')return
- const fraction=Math.max(1,a.aspect)*Math.min(1,stageAspect/a.aspect),W=canvas.clientWidth,H=canvas.clientHeight
+ const fraction=Math.max(1,a.aspect)*Math.min(1,stageAspect/a.aspect),W=panes.w,H=panes.h
  cam.fov=2*Math.atan(1/(2*a.D*a.scale*fraction))/rad
  const sign=a.inverted?-1:1
  cam.up.set(0,sign,0)
