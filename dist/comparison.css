@@ -15,8 +15,9 @@
 .stacked .study-guide::before{inset:50% 0 auto;height:1px;width:auto}
 .study-guide span{
  align-self:start;justify-self:center;margin-top:max(12px,env(safe-area-inset-top));
- padding:5px 12px;background:#18172299;border:1px solid #ffffff30;border-radius:20px;
- backdrop-filter:blur(14px);
+ padding:5px 12px;background:rgba(24,24,24,.52);color:#fff;border:1px solid #ffffff40;border-radius:20px;
+ -webkit-backdrop-filter:blur(14px) grayscale(1);backdrop-filter:blur(14px) grayscale(1);
+ box-shadow:inset 0 1px 0 #ffffff12,0 2px 6px #00000018;
 }
 #digit-joints{--focus:#0068d6;z-index:2}
 #digit-joints[hidden]{display:none!important}
@@ -56,8 +57,8 @@ body.surface-child header{pointer-events:none}
 body.surface-child #view-picker{pointer-events:auto}
 body.surface-child main{inset:0!important}
 body.surface-child #inspector,body.surface-child .sidebar-toggle{display:none!important}
-main.independent .study-guide span{pointer-events:auto;cursor:pointer;transition:background .15s,border-color .15s}
-main.independent .study-guide span.editing{background:#125fabbb;border-color:#a6d6ff;box-shadow:0 0 0 2px #65baff36}
+main.independent .study-guide span{pointer-events:auto;cursor:pointer;-webkit-tap-highlight-color:transparent;user-select:none;transition:background-color .15s,color .15s,border-color .15s,box-shadow .15s}
+main.independent .study-guide span.editing{background:rgba(255,255,255,.88);color:#171717;border-color:#ffffffeb;box-shadow:inset 0 1px 0 #fff,0 2px 8px #00000022}
 @media(max-width:900px),(max-height:519px){
  #study-link{width:40px;height:40px}
 
