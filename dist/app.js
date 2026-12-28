@@ -1,3 +1,4 @@
+import {bodyPainter} from './body-paint.js?v=1'
 import {sidebar} from './cloth-lab/sidebar.js?v=14'
 import {bodyDetail} from './body-detail.js?v=11'
 import {rotationControl} from './pivot.js?v=63'
@@ -149,6 +150,7 @@ rightTitle.onclick=()=>selectStudyPane(false)
 function closeIndependent(){
  if(surfaceSelected)selectStudyPane(false)
  rightTitle.classList.remove('editing')
+ independent?.workspace?.releasePaint()
  independent?.remove()
  independent=null
  pendingSurface.hidden=true
@@ -174,12 +176,13 @@ function studySnapshot(){
 }
 linkButton.onclick=()=>{
  if(independent){
-  closeIndependent();resize();return
+  closeIndependent();resize();ui();return
  }
  if(!comparing||ready!==subject||studyPending||detecting)return
  const seed=studySnapshot()
  const peer=document.createElement('iframe')
  peer.id='surface-workspace';peer.title='Independent study view'
+ peer.paintBooks=paintBooks
  peer.studyStart=seed
  peer.studyLabel=name=>{if(independent===peer)leftTitle.textContent=name}
  peer.studyReady=()=>{
@@ -205,7 +208,7 @@ linkButton.onclick=()=>{
  selectStudyPane(false)
  pendingSurface.hidden=false
  shell.insertBefore(peer,splitGuide)
- resize()
+ resize();ui()
 }
 async function initSurface(){
  const host=window.frameElement,s=structuredClone(host.studyStart)
@@ -222,6 +225,7 @@ async function initSurface(){
  $('#tabs').remove()
  inspector.remove()
  host.workspace={
+  releasePaint:()=>painter.dispose(),
   inspector,toggle:toggleSidebar,closeCamera:()=>cameraMenu(false),
   state:()=>({tab,open:!inspector.hidden}),
   tool:name=>toolButtons.find(b=>b.dataset.tool===name)?.click(),
@@ -259,6 +263,7 @@ function drawPair(camera){
 }
 let drawnCamera=null,drawnModel=false
 function drawStudio(camera){
+ painter.prepare()
  drawnCamera=camera;drawnModel=!!model?.visible
  if(comparing&&!independent)drawPair(camera)
  else r.render(scene,camera)
@@ -801,7 +806,7 @@ async function loadFigure(){
   planeEdges.scale.setScalar(1.002)
   model.add(planeEdges)
  }
- model.castShadow=model.receiveShadow=true;rotation.attach(model);ready=s;pose();relight();view(figure()?frame:'Full');msg.textContent='';ui()
+ model.castShadow=model.receiveShadow=true;rotation.attach(model);ready=s;painter.select(human()?s:null);pose();relight();view(figure()?frame:'Full');msg.textContent='';ui()
  if(comparing&&human()&&!poseLocked())void beginMuscleStudy()
  }catch(e){
   if(id!==request)return
@@ -2470,6 +2475,7 @@ function ui(){
   action.setAttribute('aria-pressed',String(comparing))
   if(comparing)resize()
  }
+ painter.controls(panel)
  if(tab==='Perspective'){labPanel();syncResetActions();return}
  if(tab==='Expression'){expressionPanel();return}
  if(tab==='Asaro'){headControls();return}
@@ -3339,6 +3345,13 @@ function syncMainWidgetAngles(){
   control.value=val(control.dataset.angle);if(control.nextElementSibling)control.nextElementSibling.value=Math.round(control.value)
  }
 }
+const paintBooks=embedded?window.frameElement.paintBooks:new Map()
+const painter=bodyPainter({
+ stage:stageNode,canvas,material:mat,books:paintBooks,redraw:()=>{dirty=true},
+ read:()=>({model,camera:drawnCamera||cam,panes,
+  rows:model&&(detailView.rows(model.geometry)??(model.geometry===lite&&studyStockReturn?studyStockReturn.rows:base)),
+  available:human()&&ready===subject&&!detecting&&['Pose','Lights','Studio'].includes(tab)&&(!poseLocked()||comparing&&!independent)})
+})
 const mainJoints=nativeJointsWidget(main,{
  panes:()=>panes,allowed:nativeJointsAllowed,visible:()=>handles&&!document.body.classList.contains('view-open'),
  read:()=>angles,owner:()=>angles,rig:mainWidgetRig,
@@ -3468,6 +3481,7 @@ main.addEventListener('pointerdown',e=>{
   // orbit, pinch and a press on a real rig handle are never anatomy taps.
   studyGesture.from(e,!drag);return
  }
+ if(stageNode.classList.contains('painting'))return
  if(tab!=='Pose'||!e.isPrimary||e.button!==0||ready!==subject||drag||detecting&&human())return
  if(study&&!e.target.hasAttribute('data-native-head'))return
  const rect=main.getBoundingClientRect(),x=e.clientX-rect.left,y=e.clientY-rect.top,j=pick(e,x>=panes.w?x-panes.dx:x,y>=panes.h?y-panes.dy:y)
