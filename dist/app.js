@@ -1,4 +1,4 @@
-import {sidebar} from './cloth-lab/sidebar.js?v=13'
+import {sidebar} from './cloth-lab/sidebar.js?v=14'
 import {bodyDetail} from './body-detail.js?v=11'
 import {rotationControl} from './pivot.js?v=63'
 import {nativeJointsWidget} from './pose-joints-widget.js?v=7-linked'
@@ -40,7 +40,8 @@ let rightFlankReady=null
 const addonCache=new Map()
 import {samplePatellarGuide} from './motion-guide.js?v=1'
 import {sampleMedialGlide,medialGlideAxis} from './medial-contact.js?v=1'
-const $=s=>document.querySelector(s),canvas=$('canvas'),msg=$('#status'),panel=$('#panel'),rad=Math.PI/180
+const inspector=document.querySelector('#inspector')
+const $=s=>/^#(study-|quick|tool-title|lighting-preset-picker|mirror-pose|book|upload|panel)/.test(s)?inspector.querySelector(s):document.querySelector(s),canvas=$('canvas'),msg=$('#status'),panel=$('#panel'),rad=Math.PI/180
 let tab='Pose',subject='Female',mode='Clay',frame='Full',clay='#e6d5bc',skin='#b97d5b',suit='#28333e',bg='#5a3030',bounce=55,rough=65,metal=0,exposure=110,selected=0,lights,model,base,request=0,dirty=true,detector,photo='',note='',angles={}
 const human=()=>['Female','Male'].includes(subject)
 let customModel=null
@@ -89,7 +90,7 @@ scene.add(sphere)
 let surfaceLost=false,returnFrames=0
 // Linked studies share a single scene and draw twice. Only an unlocked surface
 // allocates its own workspace. The right-hand scene remains authoritative.
-const shell=$('main'),stageNode=$('#study-stage')
+const shell=$('main'),stageNode=document.querySelector('#study-stage')
 const embedded=window.frameElement?.id==='surface-workspace'&&!!window.frameElement?.studyStart
 let comparing=false,resumeMuscles=false,independent=null
 const panes={w:1,h:1,dx:0,dy:0}
@@ -130,8 +131,16 @@ function selectStudyPane(left){
  leftTitle.classList.toggle('editing',left)
  rightTitle.classList.toggle('editing',!left)
  if(!changed)return
- if(left){cameraMenu(false);showInspector(false)}
- else independent.workspace?.dismiss()
+ const peer=independent.workspace
+ const open=left?!inspector.hidden:peer.state().open
+ cameraMenu(false)
+ peer.closeCamera()
+ const current=left?peer.inspector:inspector
+ current.hidden=!open
+ bindSidebar(current,left?peer.toggle:toggleSidebar)
+ if(left)inspector.hidden=true
+ else peer.inspector.hidden=true
+ document.body.classList.toggle('panel-open',open)
  syncDock()
 }
 stageNode.addEventListener('pointerdown',()=>selectStudyPane(false),true)
@@ -187,7 +196,11 @@ linkButton.onclick=()=>{
  peer.style.visibility='hidden';independent=peer
  shell.classList.add('independent')
  peer.selectPane=()=>{if(independent===peer)selectStudyPane(true)}
- peer.refreshDock=()=>{if(independent===peer&&surfaceSelected)syncDock()}
+ peer.refreshDock=()=>{
+  if(independent!==peer||!surfaceSelected)return
+  document.body.classList.toggle('panel-open',peer.workspace.state().open)
+  syncDock()
+ }
  peer.exitStudy=()=>{if(independent===peer)compareToggle()}
  selectStudyPane(false)
  pendingSurface.hidden=false
@@ -205,10 +218,14 @@ async function initSurface(){
  if(s.character)library.adopt(s.character)
  if(human())lastFigure=subject
  showInspector(false)
+ // The outer window owns all navigation and mounts only the active inspector.
+ $('#tabs').remove()
+ inspector.remove()
  host.workspace={
+  inspector,toggle:toggleSidebar,closeCamera:()=>cameraMenu(false),
   state:()=>({tab,open:!inspector.hidden}),
   tool:name=>toolButtons.find(b=>b.dataset.tool===name)?.click(),
-  dismiss:()=>{cameraMenu(false);showInspector(false)}
+  dismiss:()=>showInspector(false)
  }
  document.addEventListener('pointerdown',()=>host.selectPane(),true)
  await load()
@@ -2119,7 +2136,7 @@ function layerUI(clothing,textile,patterns,legs){
 }
 
 // Presentation only: closing the inspector never exits a tool or resets a pose.
-const inspector=$('#inspector'),toolButtons=[...$('#tabs').querySelectorAll('[data-tool]')]
+const toolButtons=[...$('#tabs').querySelectorAll('[data-tool]')]
 const viewPicker=$('#view-picker'),cameraButton=$('#camera')
 function readPoseDrawerScroll(button){
  if(tab!=='Pose'||inspector.hidden)return null
@@ -2179,12 +2196,14 @@ for(const b of toolButtons)b.addEventListener('click',()=>{
   switchTo(planeSubject)
  }
  cameraMenu(false);tab=next;syncClothStudioView();showInspector(open);inspector.scrollTop=0;ui()
- if(open)$('#dismiss').focus({preventScroll:true})
+ if(open)inspector.querySelector('#dismiss')?.focus({preventScroll:true})
 })
-sidebar(inspector,inspector.querySelector('.inspector-head'),open=>{
+function toggleSidebar(open){
  cameraMenu(false)
  showInspector(open)
-},$('#dismiss'))
+}
+const bindSidebar=embedded?null:sidebar(inspector,inspector.querySelector('.inspector-head'),toggleSidebar,$('#dismiss'))
+if(embedded)$('#dismiss').remove()
 cameraButton.onclick=()=>{const open=viewPicker.hidden;cameraMenu(open);if(open)($('#lenses .active')||$('#views .active'))?.focus({preventScroll:true})}
 viewPicker.addEventListener('click',e=>{if(e.target.closest('button'))cameraMenu(false,true)})
 document.addEventListener('pointerdown',e=>{if(!viewPicker.hidden&&!viewPicker.contains(e.target)&&!cameraButton.contains(e.target))cameraMenu(false)})
@@ -2192,6 +2211,7 @@ document.addEventListener('keydown',e=>{
  if(e.key!=='Escape'||$('dialog[open]'))return
  if(!viewPicker.hidden){cameraMenu(false,true);e.preventDefault()}
  else if($('#turn-tools')){rotation.close();cameraButton.focus();e.preventDefault()}
+ else if(surfaceSelected){independent.workspace.dismiss();e.preventDefault()}
  else if(!inspector.hidden){showInspector(false,true);e.preventDefault()}
 })
 // Small adapter between the studio rig and the optional experimental workspace.

@@ -27,7 +27,20 @@ export function sidebar(panel,heading,change,button=document.createElement('butt
   button.focus({preventScroll:true})
  }
  sync()
- new MutationObserver(sync).observe(panel,{attributes:true,attributeFilter:['hidden']})
+ const observer=new MutationObserver(sync)
+ const watch=()=>observer.observe(panel,{attributes:true,attributeFilter:['hidden']})
+ watch()
+ // Keep the same toggle and scroll listener when switching study subjects.
+ return (next,onChange)=>{
+  observer.disconnect()
+  panel.removeEventListener('scroll',trackScroll)
+  panel.replaceWith(next)
+  panel=next
+  change=onChange
+  panel.querySelector('.inspector-head').append(home)
+  panel.addEventListener('scroll',trackScroll,{passive:true})
+  trackScroll();watch();sync()
+ }
 }
 function mountCloth(){
  const app=document.querySelector('#app')
