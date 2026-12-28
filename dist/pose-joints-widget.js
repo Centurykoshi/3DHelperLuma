@@ -67,6 +67,10 @@ export function nativeJointsWidget(stage,api){
  editor.append(node('p','hint','Click a joint point to show its controls. Drag to move it with the native rig; arcs rotate the active joint.'),tabs,items,notice,rows);
  const remembered=mainJointGroups.map(g=>g[1][0]);
  let chosen=null,picked=null,rendered=[],drag=null,range=null,empty=null,controls=[];
+ // One editor and one gesture owner. Both SVG viewports use pane-local coordinates.
+ function makePane(name){
+ const view=svg('svg',{'aria-label':name,overflow:'hidden'});
+ overlay.append(view);
  const dots=markers.map(m=>{
   const bone=svg('line',{class:'pose-bone','aria-hidden':'true'}),dot=svg('circle',{class:'pose-dot',r:6,'aria-hidden':'true'});
   const hit=svg('circle',{class:'pose-grab',r:18,role:'button',tabindex:0,'aria-label':m.name,'data-main-joint':m.key});
@@ -85,9 +89,24 @@ export function nativeJointsWidget(stage,api){
    grip=svg('path',{class:'grip'}),head=svg('path',{class:'head'}),label=svg('text'),hit=svg('path',{class:'pose-grab',role:'slider',tabindex:0});
   g.append(ring,back,front,grip,head,label,hit);return {g,ring,back,front,grip,head,label,hit};
  });
- overlay.append(...dots.map(d=>d.bone),...shapes.map(x=>x.g),...dots.map(d=>d.hit),...dots.map(d=>d.dot));
+ view.append(...dots.map(d=>d.bone),...shapes.map(x=>x.g),...dots.map(d=>d.hit),...dots.map(d=>d.dot));
+ shapes.forEach((m,i)=>{
+  m.hit.onpointerdown=e=>begin(e,null,nearestAxis(e));
+  m.label.onpointerdown=e=>begin(e,null,rendered[i]);
+  m.hit.onkeydown=e=>{
+   const a=rendered[i]?.a;if(!a||!keys.has(e.key))return;e.preventDefault();startRange(a,'keyboard');applyRange(a,e.key);
+  };
+  m.hit.onkeyup=e=>{if(keys.has(e.key)&&range?.kind==='keyboard')stopRange(true)};
+  m.hit.onblur=()=>{if(range?.kind==='keyboard')stopRange(true)};
+ });
+ return {view,dots,shapes};
+ }
+ const primary=makePane('Body'),secondary=makePane('Muscles');
+ const dots=primary.dots;
  const active=()=>api.allowed()&&api.visible();
- const screen=e=>{const r=overlay.getBoundingClientRect();return {x:e.clientX-r.left,y:e.clientY-r.top}};
+ const screen=e=>{const r=overlay.getBoundingClientRect(),p=api.panes();
+  const second=drag?drag.second:secondary.view.contains(e.target);
+  return {x:e.clientX-r.left-(second?p.dx:0),y:e.clientY-r.top-(second?p.dy:0)}};
  const nearestMarker=e=>{
   const p=screen(e);
   return dots.filter(m=>m.key!=='Head'&&m.p?.z<1).reduce((best,m)=>{
@@ -139,7 +158,7 @@ export function nativeJointsWidget(stage,api){
   if(!active()||drag||api.busy()||!e.isPrimary||e.button!==0||(!m&&!r))return;
   e.preventDefault();e.stopPropagation();stopRange(false);overlay.setPointerCapture(e.pointerId);api.orbit(false);
   const before={...api.read()},spec=mainJointTrack(m?.drag??chosen);
-  drag={id:e.pointerId,owner:api.owner(),before,last:before,from:screen(e),m,r,spec,changed:false};
+  drag={second:secondary.view.contains(e.target),id:e.pointerId,owner:api.owner(),before,last:before,from:screen(e),m,r,spec,changed:false};
   drag.anchor=r?pointAlong(r.line,r.t):api.project(api.rig(before)[spec.tip]);
   if(r)drag.t=r.t;else select(m.select,m.key);
  }
@@ -190,15 +209,6 @@ export function nativeJointsWidget(stage,api){
    e.preventDefault();e.stopPropagation();stop(false);stopRange(false);select(null,null);api.focusReturn();
   }
  },true);
- shapes.forEach((m,i)=>{
-  m.hit.onpointerdown=e=>begin(e,null,nearestAxis(e));
-  m.label.onpointerdown=e=>begin(e,null,rendered[i]);
-  m.hit.onkeydown=e=>{
-   const a=rendered[i]?.a;if(!a||!keys.has(e.key))return;e.preventDefault();startRange(a,'keyboard');applyRange(a,e.key);
-  };
-  m.hit.onkeyup=e=>{if(keys.has(e.key)&&range?.kind==='keyboard')stopRange(true)};
-  m.hit.onblur=()=>{if(range?.kind==='keyboard')stopRange(true)};
- });
  function press(text,selected,click){
   const b=node('button','',text);b.type='button';b.setAttribute('aria-pressed',String(selected));b.onclick=click;return b;
  }
@@ -242,47 +252,84 @@ export function nativeJointsWidget(stage,api){
   sync();if(!active())return;
   overlay.removeAttribute('hidden');
   const now=api.read(),rig=api.rig(now),eye=api.eye();
-  for(const m of dots){
+  const {w,h,dx,dy}=api.panes(),paired=!!(dx||dy);
+  const views=paired?[primary,secondary]:[primary];
+  secondary.view.toggleAttribute('hidden',!paired);
+  for(const pane of views){
+   const second=pane===secondary;
+   set(pane.view,{x:second?dx:0,y:second?dy:0,width:w,height:h});
+   for(const m of pane.dots){
    const v=rig[m.key],parent=rig[m.parent];if(!v)continue;
    const p=api.project(v);m.p=p;set(m.dot,{cx:p.x,cy:p.y});set(m.hit,{cx:p.x,cy:p.y,'aria-pressed':m.key===picked});
    m.dot.classList.toggle('active',m.key===picked);
    const hidden=api.behind(v,rig,eye);m.dot.classList.toggle('behind',hidden);m.bone.classList.toggle('behind',hidden);m.bone.toggleAttribute('hidden',!parent);
    if(parent){const q=api.project(parent);set(m.bone,{x1:q.x,y1:q.y,x2:p.x,y2:p.y});}
   }
+  }
   const spec=mainJointTrack(chosen??''),axes=spec?.axes??[];
   if(chosen?.endsWith(' knee'))axes.unshift({...mainJointTrack(chosen[0]+' hip').axes[2],name:'Swing',twist:false});
   rendered=[];
-  shapes.forEach((m,i)=>{
+  primary.shapes.forEach((_,i)=>{
+   const copies=views.map(pane=>pane.shapes[i]);
+   const hide=()=>copies.forEach(m=>m.g.setAttribute("hidden",""));
    const a=axes[i],current=a?value(a,now):0;
-   if(!a||cap(a,current)!==current||(drag&&drag.r?.a.key!==a.key)){m.g.setAttribute('hidden','');return;}
+   if(!a||cap(a,current)!==current||(drag&&drag.r?.a.key!==a.key)){hide();return;}
    const f=follower(spec,a,rig,eye,chosen.startsWith('L ')),count=Math.ceil((a.max-a.min)/4)+1;
    const samples=Array.from({length:count},(_,j)=>{
     const v=MathUtils.lerp(a.min,a.max,j/(count-1));return f.sample(api.rig(angle(a,now,v)),v-current);
    });
    const line=samples.map(api.project),t=(current-a.min)/(a.max-a.min)*(line.length-1);
-   if(line.some(p=>!Number.isFinite(p.x)||!Number.isFinite(p.y))){m.g.setAttribute('hidden','');return;}
+   if(line.some(p=>!Number.isFinite(p.x)||!Number.isFinite(p.y))){hide();return;}
    const sides=[gripSide(line,t,1,!!f.ring),gripSide(line,t,-1,!!f.ring)].map(usableGrip);
    if(t>(line.length-1)/2)sides.reverse();
    if(sides[0].length<2&&sides[1].length>=2)sides.reverse();
    const [first,second]=sides;
-   if(first.length<2){m.g.setAttribute('hidden','');return;}
+   if(first.length<2){hide();return;}
    const tip=first.at(-1),d=directionAt(first);
-   if(!Number.isFinite(d.x+d.y)){m.g.setAttribute('hidden','');return;}
+   if(!Number.isFinite(d.x+d.y)){hide();return;}
    const grips=second.length>1&&apart(tip,second.at(-1))>24?[first,second]:[first];
    const hidden=samples.map(p=>!!f.ring&&eye.clone().sub(f.ring.center).dot(p.clone().sub(f.ring.center))<0||api.behind(p,rig,eye));
    const pieces=b=>line.slice(1).map((v,j)=>((hidden[j]&&hidden[j+1])===b?pathOf([line[j],v]):'')).join('');
-   m.g.removeAttribute('hidden');set(m.g,{class:'pose-arc axis-'+a.color});
    const ring=f.ring?.points.map(api.project);
-   set(m.ring,{d:ring?.every(p=>Number.isFinite(p.x)&&Number.isFinite(p.y))?pathOf(ring):''});set(m.front,{d:pieces(false)});set(m.back,{d:pieces(true)});
+   const front=pieces(false),back=pieces(true);
+   for(const m of copies){
+   m.g.removeAttribute('hidden');set(m.g,{class:'pose-arc axis-'+a.color});
+   set(m.ring,{d:ring?.every(p=>Number.isFinite(p.x)&&Number.isFinite(p.y))?pathOf(ring):''});set(m.front,{d:front});set(m.back,{d:back});
    set(m.grip,{d:grips.map(pathOf).join('')});set(m.head,{d:grips.map(headOf).join('')});
    set(m.hit,{d:pathOf(line),'aria-label':a.name,'aria-valuemin':a.min,'aria-valuemax':a.max,'aria-valuenow':Math.round(current),'data-joint-axis':a.key});
    set(m.label,{x:tip.x+d.x*18,y:tip.y+d.y*18,'text-anchor':Math.abs(d.x)<.5?'middle':d.x>0?'start':'end'});
    m.label.textContent=a.name+(drag?' '+Math.round(current)+'°':'');
+   }
    rendered[i]={a,line,t};
   });
   refreshRows();
  }
- return {panel,update,active,sync,clear,selectHead,
+ // Standalone hands and feet have digit controls instead of the full body axes.
+ const tips=svg('svg',{id:'digit-joints',class:'pose-handles',hidden:'','aria-label':'Digits'});
+ stage.append(tips);
+ const points=new Map();
+ function digits(positions,selected){
+  tips.toggleAttribute('hidden',!positions);
+  if(!positions){
+   if(points.size){tips.replaceChildren();points.clear();}
+   return;
+  }
+  for(const [key,pair] of points)if(!Object.hasOwn(positions,key)){
+   pair.hit.remove();pair.dot.remove();points.delete(key);
+  }
+  for(const [key,v] of Object.entries(positions)){
+   if(!points.has(key)){
+    const hit=svg('circle',{class:'pose-grab',r:18,'data-j':key,role:'button','aria-label':key,tabindex:0});
+    const dot=svg('circle',{class:'pose-dot',r:6,'aria-hidden':'true'});
+    hit.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();api.select(key)}};
+    tips.append(hit,dot);points.set(key,{hit,dot});
+   }
+   const {hit,dot}=points.get(key),p=api.project(v);
+   set(hit,{cx:p.x,cy:p.y,'aria-pressed':key===selected});
+   set(dot,{cx:p.x,cy:p.y});dot.classList.toggle('active',key===selected);
+  }
+ }
+ return {panel,update,active,sync,clear,selectHead,digits,
   owns:el=>overlay.contains(el)&&!el.closest('[data-native-head]'),
   cancel(){stop(false);stopRange(false)}};
 }

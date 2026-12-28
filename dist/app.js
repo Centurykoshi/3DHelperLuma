@@ -1,7 +1,7 @@
 import {sidebar} from './cloth-lab/sidebar.js?v=13'
 import {bodyDetail} from './body-detail.js?v=10'
 import {rotationControl} from './pivot.js?v=62'
-import {nativeJointsWidget} from './pose-joints-widget.js?v=5-stock-head'
+import {nativeJointsWidget} from './pose-joints-widget.js?v=6-linked'
 import {anatomyPose,sculptSurface} from './anatomy-detail.js?v=1'
 import {studioReflection,lightRoom} from './reflection.js?v=54-cloth-actual'
 import {CLOTH_STUDIO as LEGACY_CLOTH_STUDIO,CLOTH_BACKDROP,studioRoomSettings,clothLightingFill,nativeLabToneMapping,direction as clothDirection,directionAngles,labInputAngles,wrapLabAzimuth} from './cloth-studio-light.js?v=2-actual'
@@ -1636,9 +1636,9 @@ function studyUI(){
    'Muscles follow the figure as you pose it.'))
   return
  }
- el(box,'small','Tap a colored structure to name it. Use the sliders or drag a joint handle to pose. Drag the canvas to orbit.')
+ el(box,'small','Tap a colored structure to name it. Drag a blue joint to pose or select it to show rotation arcs. Drag the canvas to orbit.')
  if(study.subject==='Female'&&!study.atlasActive){
-  el(box,'small','Left forearm: select the left elbow and use Bend (0°–45°) under Joint angles, or choose Rotate and drag the elbow sideways. Move repositions the arm.').id='study-left-elbow-tip'
+  el(box,'small','Left forearm: select the blue left elbow and adjust Bend (0°–45°) in Joints. Move repositions the arm.').id='study-left-elbow-tip'
   el(box,'small','With other joints at Rest, add Reach (±15°) to Bend, or use Left hand → Twist (±8°) with Bend at 24°–36°. Reach and Palm twist together aren’t supported yet.')
  }
  if(photo&&compareAmount)el(box,'small','The photo overlay is hidden until Muscle Study is off.')
@@ -3110,9 +3110,8 @@ function controls(j){
  if(j.endsWith('knee'))l.unshift(['knee',0,135])
  l.push(['turnout',-47,85]);a.push(['shrug',-10,22]);return (/hip|knee|foot/.test(j)?l:a).map(([k,...r])=>[s+k,...r])
 }
-const layer=$('#pins'),main=$('main'),ray=new T.Raycaster()
-let dots={},drag=null
-const bones=$('#bones')
+const main=$('main'),ray=new T.Raycaster()
+let drag=null
 const rotation=rotationControl(scene,$('#rotation-slot'),()=>{dirty=true;r.shadowMap.needsUpdate=true},section=>{
  cameraMenu(false)
  showInspector(true)
@@ -3128,7 +3127,7 @@ rotationButton.addEventListener('click',()=>{
   requestAnimationFrame(()=>close.focus({preventScroll:true}))
  }
 })
-const nativeJointsAllowed=()=>tab==='Pose'&&human()&&ready===subject&&!poseLocked()&&!detecting&&(frame!=='Match'||!!angles.matched)
+const nativeJointsAllowed=()=>tab==='Pose'&&human()&&ready===subject&&!poseEditBlocked()&&!detecting
 function mainWidgetRig(values){
  const held=angles
  try{
@@ -3146,7 +3145,7 @@ function mainWidgetRig(values){
 }
 function mainWidgetProject(v){
  const p=v.clone().applyMatrix4(rotation.group.matrixWorld).project(cam)
- return {x:(1+p.x)*canvas.clientWidth/2,y:(1-p.y)*canvas.clientHeight/2,z:p.z}
+ return {x:(1+p.x)*panes.w/2,y:(1-p.y)*panes.h/2,z:p.z}
 }
 function mainWidgetBehind(p,rig,eye){
  // Occlusion highlights only: near-body silhouette follows Main's own
@@ -3174,7 +3173,7 @@ function syncMainWidgetAngles(){
  }
 }
 const mainJoints=nativeJointsWidget(main,{
- allowed:nativeJointsAllowed,visible:()=>handles&&!document.body.classList.contains('view-open'),
+ panes:()=>panes,allowed:nativeJointsAllowed,visible:()=>handles&&!document.body.classList.contains('view-open'),
  read:()=>angles,owner:()=>angles,rig:mainWidgetRig,
  project:mainWidgetProject,eye:()=>cam.position.clone().applyMatrix4(rotation.group.inverse),behind:mainWidgetBehind,
  dirty:()=>{dirty=true},busy:()=>!!drag,orbit:enabled=>{ctrl.enabled=enabled},
@@ -3201,44 +3200,15 @@ const mainJoints=nativeJointsWidget(main,{
   syncResetActions()
  }
 })
-const pairedDots=new Map()
 function screen(v){let p=v.clone().applyMatrix4(rotation.group.matrixWorld).project(cam);return {x:(1+p.x)*panes.w/2,y:(1-p.y)*panes.h/2}}
 function markers(){
  mainJoints.update()
- const active=tab=='Pose'&&handles&&!poseEditBlocked()&&!(detecting&&human()),widget=nativeJointsAllowed()&&handles
- const ps=active&&!widget?viewportPositions():{}
  rotation.update(tab!=='Lights',floor)
  rotationButton.disabled=ready!==subject||!model||poseEditBlocked()
- if(active&&ps.Chest){
- let pairs=[['Head','Chest'],['Chest','Waist'],['Waist','Pelvis']]
- for(let side of ['L ','R '])for(let line of [['Chest',side+'shoulder',side+'elbow',side+'hand'],['Pelvis',side+'hip',side+'knee',side+'foot']])for(let i=1;i<line.length;i++)pairs.push([line[i-1],line[i]])
- pairs.forEach(([a,b],i)=>{
-  const u=screen(ps[a]),v=screen(ps[b])
-  const line=bones.children[i]||bones.appendChild(document.createElementNS('http://www.w3.org/2000/svg','line'))
-  line.setAttribute('x1',u.x);line.setAttribute('y1',u.y);line.setAttribute('x2',v.x);line.setAttribute('y2',v.y)
- })
- }else bones.innerHTML=''
- for(const [k,b] of pairedDots)if(!comparing||!ps[k]){b.remove();pairedDots.delete(k)}
- for(let k in dots)if(!ps[k]){dots[k].remove();delete dots[k]}
- for(let [k,v] of Object.entries(ps)){
- let b=dots[k]
- if(!b){b=dots[k]=el(layer,'button');b.title=k;b.setAttribute('aria-label',k);b.dataset.j=k}
- let p=screen(v);b.style.left=p.x+'px';b.style.top=p.y+'px';b.className='pin'+(joint==k?' picked':'')
- b.hidden=comparing&&(p.x<0||p.y<0||p.x>panes.w||p.y>panes.h)
- if(comparing){
-  let other=pairedDots.get(k)
-  if(!other){
-   other=el(layer,'button');other.dataset.j=k;other.dataset.pane='muscles'
-   other.setAttribute('aria-label',k+' (muscles)');pairedDots.set(k,other)
-  }
-  other.hidden=b.hidden;other.className=b.className
-  other.style.left=(p.x+panes.dx)+'px';other.style.top=(p.y+panes.dy)+'px'
- }
- }
- $('#hint').hidden=!active||widget||!Object.keys(ps).length
- $('#hint').textContent=study&&subject==='Female'&&joint==='L elbow'
-  ?'Left elbow · Bend slider or Rotate + drag sideways'
-  :joint+' · '+(study?'Drag the joint handle':modeTool=='Move'?'Drag the body':'Drag to rotate')
+ const digits=tab==='Pose'&&part()&&handles&&ready===subject&&!document.body.classList.contains('view-open')
+ mainJoints.digits(digits?viewportPositions():null,joint)
+ $('#hint').hidden=!digits
+ if(digits)$('#hint').textContent=joint+' · Drag the blue point'
 }
 function remember(){rememberNativePose(angles)}
 function rememberNativePose(anglesToSave){
@@ -3329,9 +3299,8 @@ main.addEventListener('pointerdown',e=>{
   studyGesture.from(e,!drag);return
  }
  if(tab!=='Pose'||!e.isPrimary||e.button!==0||ready!==subject||drag||detecting&&human())return
- if(study&&(!layer.contains(e.target)||!e.target.dataset?.j))return
- const rect=main.getBoundingClientRect(),x=e.clientX-rect.left,y=e.clientY-rect.top,paired=e.target.dataset.pane==='muscles',
-  j=pick(e,x-(paired?panes.dx:0),y-(paired?panes.dy:0))
+ if(study&&!e.target.hasAttribute('data-native-head'))return
+ const rect=main.getBoundingClientRect(),x=e.clientX-rect.left,y=e.clientY-rect.top,j=pick(e,x,y)
  if(!j)return
  const p=viewportPositions()[j]
  if(!p)return

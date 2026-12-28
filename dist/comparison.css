@@ -18,7 +18,10 @@
  padding:5px 12px;background:#18172299;border:1px solid #ffffff30;border-radius:20px;
  backdrop-filter:blur(14px);
 }
-.comparing #bones,.comparing #hint{display:none}
+#digit-joints{--focus:#0068d6;z-index:2}
+#digit-joints[hidden]{display:none!important}
+#main-donor-joints > svg{overflow:hidden}
+.pose-handles .pose-dot,.pose-handles .pose-bone{pointer-events:none}
 @media (max-width:700px),(max-height:479px){
  .study-guide span{justify-self:start;margin:6px 8px;font-size:11px;padding:3px 8px}
  body main.comparing{top:calc(var(--studio-top) + 54px)}
