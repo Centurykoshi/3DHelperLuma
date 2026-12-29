@@ -19,7 +19,7 @@ globalThis.Worker=class{
  terminate(){this.w.terminate()}
 }
 let shown=0,pose={},t=0
-const controller=bodyDetail({eligible:()=>true,snapshot:()=>pose,create:(idx,n)=>({idx,n,dispose(){}}),show(g,{positions,normals}){
+const controller=bodyDetail({eligible:()=>true,snapshot:()=>({angles:pose,shape:null}),create:(idx,n)=>({idx,n,dispose(){}}),show(g,{positions,normals}){
  assert.equal(g.n,169362);assert.equal(positions.length,3*g.n)
  assert(positions.every(Number.isFinite)&&normals.every(Number.isFinite))
  assert.equal(controller.rows(g).length,g.n*5)
@@ -48,3 +48,4 @@ for(const key of ['Female','Male']){
 }
 controller.schedule('Female');controller.schedule('Male');controller.clear()
 console.log('PASS latest pose, both figures, early export and cancellation')
+

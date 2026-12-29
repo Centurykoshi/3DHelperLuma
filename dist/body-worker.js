@@ -1,5 +1,5 @@
 import {Vector3} from './three.js'
-import {bodyField} from './body-types.js?v=115'
+import {bodyField} from './body-types.js?v=116'
 
 // Structured cloning sends numeric coordinates, not Vector3 methods.
 function buildShape([values,rig,...axes]){

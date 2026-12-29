@@ -1,6 +1,6 @@
 // Shape the already posed skin in bone-local frames. The same surface drives
 // both the atlas binding and the garment sampler. Never mutate the rest data.
-export const fields=['Height','Head size','Shoulders','Chest','Waist','Hips','Arm length','Leg length','Torso length','Muscle','Body fat','Forearm balance','Shin balance']
+export const fields=['Height','Head size','Shoulders','Chest','Waist','Hips','Arm length','Leg length','Torso length','Muscle','Body fat','Forearm balance','Shin balance','Pelvis width']
 export const standard=()=>fields.map(()=>0)
 const shared={
  Average:standard(), Slim:[0,0,-24,-35,-45,-20,0,8,0,-30,-40],
@@ -24,7 +24,7 @@ const limited=v=>Math.max(-.22,Math.min(.32,v))
 export const headRatio=a=>(1+a[0]*.0011)*(1+a[1]*.0012)
 
 export function bodyField(values,rig,offset,side,front,hipAxis){
- const [height,head,shoulder,chest,waist,hips,arms,legs,torso,muscle,fat,armSplit=0,legSplit=0]=values.map(v=>v/100)
+ const [height,head,shoulder,chest,waist,hips,arms,legs,torso,muscle,fat,armSplit=0,legSplit=0,pelvisWidth=0]=values.map(v=>v/100)
  const scale=1+height*.11,leg=legs*.115,arm=arms*.105
  const center=k=>rig[k].clone().sub(offset)
  const skull=center('Head'),rib=center('Chest'),pelvis=center('Pelvis')
@@ -87,6 +87,11 @@ export function bodyField(values,rig,offset,side,front,hipAxis){
     v.addScaledVector(delta.subVectors(b.knee,b.hip),-.075*legSplit*lower*smooth((.502-y)/.233))
     v.addScaledVector(delta.subVectors(b.foot,b.knee),.075*legSplit*lower*smooth((.269-y)/.221))
    }
+  }
+  // Move hip sockets laterally without changing the depth or radius of the thighs.
+  if(pelvisWidth){
+   const band=(1-w)*smooth(Math.abs(x)/.047)*smooth((.615-y)/.115)*smooth((y-.269)/.21)
+   v.addScaledVector(hipAxis,sign*.012*pelvisWidth*band)
   }
   v.addScaledVector(rise,upper+(1-upper)*w)
   v.y+=lift

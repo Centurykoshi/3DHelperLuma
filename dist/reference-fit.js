@@ -25,7 +25,7 @@ export function fitBuild({body,measure,solve,target,weights,partial,face,headSpa
  const supported=(a,b)=>pairs.some(([i,j])=>i===a&&j===b||i===a+1&&j===b+1)
  const keys=[]
  if(seen(0)&&seen(1))keys.push(2)
- if(seen(6)&&seen(7))keys.push(5)
+ if(seen(6)&&seen(7))keys.push(13)
  if(supported(0,6))keys.push(8)
  if(supported(0,2)||supported(2,4))keys.push(6)
  if(supported(0,2)&&supported(2,4))keys.push(11)
@@ -33,6 +33,7 @@ export function fitBuild({body,measure,solve,target,weights,partial,face,headSpa
  if(!partial&&supported(6,8)&&supported(8,10))keys.push(12)
  const faceHeight=face?.pts?.[10]&&face.pts[152]?Math.hypot(face.pts[10][0]-face.pts[152][0],face.pts[10][1]-face.pts[152][1]):0
  if(faceHeight>.035&&faceHeight<.65)keys.push(1)
+ if(!keys.length)return
  const baseline=body.slice()
  function cost(){
   const pts=measure()
@@ -41,8 +42,13 @@ export function fitBuild({body,measure,solve,target,weights,partial,face,headSpa
    const trust=Math.min(weights[i],weights[j],1)*Math.min(1,expected/.085)
    return trust*Math.asinh((actual-expected)/.025)*.025
   })
-  if(keys.includes(1))r.push(.6*bound(headSpan()-faceHeight,-.04,.04))
-  for(const k of keys)r.push((body[k]-baseline[k])*(k>=11?.00013:.0001))
+  if(keys.includes(1)){
+   // A visible face spans far fewer pixels than the torso. Account for
+   // that shorter span and limit the influence of very small detections.
+   const trust=bound(faceHeight/.075,.4,1)
+   r.push(1.55*trust*bound(headSpan()-faceHeight,-.04,.04))
+  }
+  for(const k of keys)r.push((body[k]-baseline[k])*(k===1?.000055:k>=11?.00013:.0001))
   return r
  }
  for(let iter=0;iter<4;iter++){
@@ -64,13 +70,13 @@ export function fitBuild({body,measure,solve,target,weights,partial,face,headSpa
 }
 export function quality(points,target,w,source,overlap){
  const pairs=observed(target,w)
- let err=0,total=0,confidence=0,count=0
+ let err=0,total=0
+ const confidence=source.reduce((sum,v)=>sum+bound(v,0,1),0)/source.length
  for(let i=0;i<w.length;i++)if(w[i]>0){
   const t=Math.min(1,w[i])
   err+=t*distance(points[i],target[i]);total+=t
-  confidence+=source[i];count++
  }
  const lengths=pairs.map(([i,j])=>Math.abs(distance(points[i],points[j])/distance(target[i],target[j])-1))
  const pct=v=>Number.isFinite(v)?(v*100).toFixed(1)+'%':'Unavailable'
- return [['Joint error',pct(err/total)],['Silhouette overlap',pct(overlap)],['Segment length error',pct(lengths.reduce((a,b)=>a+b,0)/lengths.length)],['Detection confidence',pct(confidence/count)]]
+ return [['Joint error',pct(err/total)],['Silhouette overlap',pct(overlap)],['Segment length error',pct(lengths.reduce((a,b)=>a+b,0)/lengths.length)],['Detection confidence',pct(confidence)]]
 }
