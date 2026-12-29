@@ -344,7 +344,7 @@ const originalStudioBank=()=>[
 ]
 let lightingPreset=studioPreset,clothStudio=studioRoomSettings(),studioExposure=100
 let recalledClothStudio=false,worldStudioBounce=55,worldStudioExposure=110
-let authoredStudioFallback=originalStudioBank(),authoredStudioBackdrop=originalStudioBackdrop
+let authoredStudioFallback=originalStudioBank()
 const isStudioPreset=()=>lightingPreset===studioPreset
 // Only an identifiable older saved rig can still opt into the Lab renderer.
 const isClothStudio=()=>isStudioPreset()&&recalledClothStudio
@@ -435,7 +435,7 @@ function preset(n){
  previousViewTab=null
  if(isStudioPreset()){
   clothStudio=studioRoomSettings();studioExposure=100
-  authoredStudioFallback=originalStudioBank();authoredStudioBackdrop=originalStudioBackdrop
+  authoredStudioFallback=originalStudioBank()
   lights=originalStudioBank()
   bg=originalStudioBackdrop
  }else{
@@ -583,7 +583,7 @@ function syncStudio(){
 function shade(){
  syncStudio()
  const labRoom=useClothRoom()
- const c=new T.Color(protectedStudio()?authoredStudioBackdrop:bg)
+ const c=new T.Color(bg)
  document.body.classList.toggle('light-stage',.2126*c.r+.7152*c.g+.0722*c.b>.32)
  sphere.material.uniforms.col.value.copy(c)
  sphere.visible=!labRoom;scene.background=labRoom?c:null
@@ -598,13 +598,13 @@ function shade(){
   syncClothRoom()
  }else{
   clothBounceLight.visible=false
-  const fillBounce=ordinaryStudio()?worldStudioBounce:bounce
+  const fillBounce=isStudioPreset()?(isClothStudio()?clothStudio.bounce:worldStudioBounce):bounce
   reflectedFill.value.copy(c).multiplyScalar(fillBounce/55*.65)
   hemi.color.set('#e7ecff').multiplyScalar(.36).add(c.clone().multiplyScalar(fillBounce/28))
   hemi.groundColor.copy(c).multiplyScalar(fillBounce/10);hemi.intensity=extraLighting[lightingPreset]?.ambient??1
  }
  setMaterialRoom()
- mat.color.set(mode=='Clay'?clay:skin);fabric.color.set(suit);mat.roughness=rough/100;mat.metalness=metal/100;r.toneMappingExposure=(labRoom?studioExposure:ordinaryStudio()?worldStudioExposure:exposure)/100
+ mat.color.set(mode=='Clay'?clay:skin);fabric.color.set(suit);mat.roughness=rough/100;mat.metalness=metal/100;r.toneMappingExposure=(isClothStudio()?studioExposure:isStudioPreset()?worldStudioExposure:exposure)/100
  if(customModel)customModel.surface(library.get(ready)?.clay?mat:null)
  else if(model)model.material=model.geometry.userData.faceMaterials||(study?studyGhost:mat)
  const showCloth=!study
@@ -2186,7 +2186,7 @@ function layerUI(clothing,textile,patterns,legs){
 const toolButtons=[...$('#tabs').querySelectorAll('[data-tool]')]
 const viewPicker=$('#view-picker'),cameraButton=$('#camera')
 function readPoseDrawerScroll(button){
- if(tab!=='Pose'||inspector.hidden)return null
+ if(!['Pose','Anatomy'].includes(tab)||inspector.hidden)return null
  const quick=$('#quick'),r=inspector.getBoundingClientRect(),q=quick?.getBoundingClientRect()
  // Anchor a visible Quick poses section so status messages changing height
  // above it don't move the controls. Outside that section preserve pixels.
@@ -2196,7 +2196,7 @@ function readPoseDrawerScroll(button){
   y:anchor?anchor.getBoundingClientRect().top:undefined}
 }
 function restorePoseDrawerScroll(scroll){
- if(!scroll||tab!=='Pose'||inspector.hidden)return
+ if(!scroll||!['Pose','Anatomy'].includes(tab)||inspector.hidden)return
  const target=scroll.key===undefined?null:
   Array.from(panel.querySelectorAll('[data-quick-pose]')).find(node=>node.dataset.quickPose===scroll.key)
  const anchor=target||(scroll.section?$('#quick'):null)
@@ -2232,6 +2232,7 @@ for(const b of toolButtons)b.addEventListener('click',()=>{
  if(['Asaro','Expression'].includes(next)&&!comparing&&studyPending)endMuscleStudy()
  if(human())lastFigure=subject
  if(comparing&&next!==tab&&['Asaro','Expression'].includes(next))resumeMuscles=false
+ if(next==='Anatomy'&&!human())switchTo(lastFigure)
  if(next==='Pose'&&(subject==='Expression'||subject===planeSubject))switchTo(lastFigure)
  if(next==='Expression'&&subject!=='Expression'){
   if(poseLocked())endMuscleStudy()
@@ -2467,7 +2468,6 @@ function lightingLibrary(){
      clothStudio=studioRoomSettings(isClothStudio()?item.clothStudio:item.worldStudio??item.clothStudio)
      if(!isClothStudio())worldStudioBounce=clothStudio.bounce
      authoredStudioFallback=isClothStudio()?originalStudioBank():copy
-     authoredStudioBackdrop=isClothStudio()?originalStudioBackdrop:item.bg
     }
    }
    previousViewTab=null
@@ -2509,7 +2509,7 @@ function lightingPresetPicker(current){
   }
  }
 }
-let refreshTools=()=>{},pinAnatomy=false
+let refreshTools=()=>{}
 function environmentFields(){
  color('Backdrop',bg,x=>bg=x)
  let palette=row();for(let c of ['#25262b','#736864','#bcb6aa','#637766','#445f87','#5a3030','#923d79']){let b=btn(palette,'',()=>{bg=c;shade();ui()},false,c);b.className='swatch';b.style.background=c;b.setAttribute('aria-label',c)}
@@ -2537,7 +2537,12 @@ function ui(){
   action.setAttribute('aria-pressed',String(comparing))
   if(comparing)resize()
  }
- if(pinAnatomy&&human()&&ready===subject&&tab!=='Pose'&&!comparing)studyUI()
+ if(tab==='Anatomy'){
+  if(human()&&ready===subject)studyUI()
+  else el(panel,'small','Loading figure…')
+  syncResetActions()
+  return
+ }
  painter.controls(panel)
  if(tab==='Perspective'){labPanel();syncResetActions();return}
  if(tab==='Expression'){expressionPanel();return}
@@ -3981,7 +3986,7 @@ function photoFile(row){
 }
 let headGesture='Look'
 function poseUI(){
- if(poseEditBlocked()){studyUI();return}
+ if(poseEditBlocked()){el(panel,'small','Loading muscles…');return}
  if(!study||comparing){section('Subject');options(['Female','Male','Hand','Foot'],subject,switchTo)
   box.id='upload'
   library.panel(box,photoFile);options(['Sphere','Cube','Ring','Cylinder'],subject,switchTo)
@@ -3993,7 +3998,7 @@ function poseUI(){
  if(subject===planeSubject){headControls();return}
  if(!figure()&&!part()||ready!=subject)return
  if(detecting&&human())return
- if(figure()){if(human()){bodyPanel();if(handKit&&(!study||comparing))gestureControls();studyUI()}section('Pose editing')}
+ if(figure()){if(human()){bodyPanel();if(handKit&&(!study||comparing))gestureControls();if(embedded||comparing)studyUI()}section('Pose editing')}
  if(handStudy&&hand()){
   section('Hand')
   options(['Right','Left'],angles.leftHand?'Left':'Right',side=>{remember();angles.leftHand=side==='Left';pose()})
@@ -4815,6 +4820,19 @@ if(!embedded){
    btn(title,'×',()=>{environment(false);keys.Environment.focus()},false,'Close environment')
    box=env
    environmentFields()
+   env.oninput=()=>{
+    if(tab!=='Studio')return
+    const other=panel.querySelector('.swatch')?.closest('section')
+    if(!other)return
+    const fields=other.querySelectorAll('input')
+    env.querySelectorAll('input').forEach((input,i)=>{
+     if(fields[i])fields[i].value=input.value
+    })
+    const values=other.querySelectorAll('code,output')
+    env.querySelectorAll('code,output').forEach((output,i)=>{
+     if(values[i])values[i].textContent=output.textContent
+    })
+   }
   }finally{box=original}
  }
  function focusStudio(){
@@ -4853,28 +4871,18 @@ if(!embedded){
   if(e.key==='Escape'&&body.classList.contains('focused')){e.stopImmediatePropagation();focusStudio();return}
   if(e.key==='Tab'&&!e.shiftKey&&(body.classList.contains('focused')||e.target===body||e.target===canvas||e.target.matches('button:focus:not(:focus-visible)'))){e.preventDefault();focusStudio()}
  },true)
- const anat=action(dock,'Anatomy','Anatomy',()=>{
-  if(!human()){
-   if(tab!=='Pose')poseTab.click()
-   if(!human())switchTo(lastFigure)
-  }
-  pinAnatomy=inspector.hidden||!pinAnatomy||libraryOpen
-  libraryOpen=false
-  showInspector(true)
-  ui();inspector.scrollTop=0
- },true)
+ const anat=toolButtons.find(b=>b.dataset.tool==='Anatomy')
+ anat.innerHTML=icon('Anatomy')+'Anatomy'
  poseTab.after(anat)
  const lib=action(dock,'Library','Library',()=>{
   if(tab!=='Pose'||inspector.hidden)poseTab.click()
   libraryOpen=!libraryOpen
-  pinAnatomy=false
   showInspector(true);ui();inspector.scrollTop=0
  },true)
  toolButtons[1].lastChild.nodeValue='Head'
  for(const b of toolButtons)b.addEventListener('click',()=>{
   if(libraryOpen&&b===poseTab)showInspector(true)
   libraryOpen=false
-  if(studyHead())pinAnatomy=false
   refreshTools()
  })
  const help=el(body,'div','','helpLine')
@@ -4892,20 +4900,19 @@ if(!embedded){
    }
   }
   if(!env.hidden)environment(true)
-  const pinned=pinAnatomy&&human()&&!comparing
-  anat.classList.toggle('chosen',pinned||!!study)
-  anat.setAttribute('aria-pressed',String(pinned))
   lib.classList.toggle('chosen',libraryOpen)
   for(const b of toolButtons)b.classList.toggle('chosen',!libraryOpen&&(b.dataset.tool===tab||b===toolButtons[1]&&tab==='Expression'))
-  if(libraryOpen)$('#tool-title').textContent='Library'
+  if(libraryOpen){
+   $('#tool-title').textContent='Library'
+   poseTab.setAttribute('aria-expanded','false')
+   poseTab.removeAttribute('aria-current')
+  }
+  lib.setAttribute('aria-pressed',String(libraryOpen))
   for(const sec of panel.children){
    const name=sec.dataset.label||sec.querySelector('h3')?.textContent
-   const anatomy=sec.querySelector('#study-toggle')
    sec.classList.toggle('filtered',libraryOpen&&!['Subject','Saved on this device'].includes(name))
-   sec.classList.toggle('priority',!!anatomy&&pinned)
-   if((libraryOpen||anatomy&&pinned)&&sec.classList.contains('folded')&&!sec.classList.contains('filtered'))sec.querySelector('.disclosure')?.click()
+   if(libraryOpen&&sec.classList.contains('folded')&&!sec.classList.contains('filtered'))sec.querySelector('.disclosure')?.click()
   }
-  const first=panel.querySelector('.priority');if(first&&first!==panel.firstElementChild)panel.prepend(first)
   if(tab==='Asaro'||tab==='Expression'){
    if(!panel.querySelector('.headModes')){
     const row=el(panel,'div','','row headModes');panel.prepend(row)
