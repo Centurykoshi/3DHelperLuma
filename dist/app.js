@@ -7,9 +7,9 @@ import {nativeJointsWidget} from './pose-joints-widget.js?v=7-linked'
 import {anatomyPose,sculptSurface} from './anatomy-detail.js?v=1'
 import {studioReflection,lightRoom} from './reflection.js?v=54-cloth-actual'
 import {CLOTH_STUDIO as LEGACY_CLOTH_STUDIO,CLOTH_BACKDROP,studioRoomSettings,clothLightingFill,nativeLabToneMapping,direction as clothDirection,directionAngles,labInputAngles,wrapLabAzimuth} from './cloth-studio-light.js?v=2-actual'
-import {characters} from './characters.js?v=109'
+import {characters} from './characters.js?v=110-imports'
 import {loadFace,faceState,presets as expressions} from './expression.js?v=41'
-import {createLab} from './experimental.js?v=109-scene'
+import {createLab} from './experimental.js?v=107-body'
 import {raster,refineOutline} from './silhouette.js'
 import {importedHead} from './asaro.js?v=32'
 
@@ -2262,33 +2262,14 @@ function renderStudio(){
  const authored=lightRoom(renderLights())
  if(useClothRoom())subjectRoomWeight.value.setRGB(1,1,1)
  else subjectRoomWeight.value.copy(authored)
- if(lab&&(tab==='Perspective'||lab.targets().length||lab.emptyMain())){
+ if(lab&&(tab==='Perspective'||lab.targets().length||lab.emptyMain()&&['Lights','Studio'].includes(tab))){
   lab.render(tab==='Perspective',['Perspective','Lights','Studio'].includes(tab),panes,drawStudio)
  }else{
   lab?.hide();drawStudio(cam)
  }
 }
-function modelRemoved(){return !!lab?.emptyMain()}
-function presenceChanged(){
- mainJoints.clear()
- rotation.close()
- studyGesture.cancel()
- overlay()
- r.shadowMap.needsUpdate=true
- dirty=true
-}
-function modelControl(){
- if(!model||ready!==subject)return
- const removed=modelRemoved()
- const control=btn(panel,removed?'Restore model':'Remove model',()=>{
-  ensureLab()
-  lab.setRemoved(!removed)
- },false,removed?'Return the model with its pose and body settings':'Remove the main model from the scene. Keep saved bodies, imports and props.')
- control.id='scene-model'
- control.disabled=!!detecting||poseEditBlocked()
-}
 function ensureLab(){
- lab??=createLab({scene,canvas,ui,presenceChanged,reflect:()=>syncStudio(),environment:()=>studioMap,syncLights:()=>{syncClothStudioView();const bank=renderLights();sources.forEach((l,i)=>positionLight(l,bank[i]))},dirty:()=>dirty=true,rig:labRig,snapshot:labSnapshot,
+ lab??=createLab({scene,canvas,ui,reflect:()=>syncStudio(),environment:()=>studioMap,syncLights:()=>{syncClothStudioView();const bank=renderLights();sources.forEach((l,i)=>positionLight(l,bank[i]))},dirty:()=>dirty=true,rig:labRig,snapshot:labSnapshot,
   neutral:()=>({headScale:headRatio(builds[subject]),rows:detailView.rows(model.geometry)??base,indices:model.geometry===lite?subset:null}),
   read:()=>({scene,canvas,r,cam,ctrl,model,floor,sphere,ready,subject,poses,saved,human:human()})})
 }
@@ -2499,15 +2480,13 @@ function ui(){
  }
  painter.controls(panel)
  if(tab==='Perspective'){labPanel();syncResetActions();return}
- if(tab==='Pose'||tab==='Studio'||modelRemoved())modelControl()
- if(modelRemoved()&&['Expression','Asaro'].includes(tab))return
  if(tab==='Expression'){expressionPanel();return}
  if(tab==='Asaro'){headControls();return}
  if(tab=='Studio'){
  section('Subject')
  if(poseLocked()&&!comparing)el(box,'small','Turn off Muscle Study to switch the figure.')
  else{
-  const choose=switchTo
+  const choose=n=>{if(n==subject)return;switchTo(n)}
   options(['Female','Male','Hand','Foot'],subject,choose);library.panel(box,photoFile);options(['Sphere','Cube','Ring','Cylinder'],subject,choose)
   if(subject===planeSubject)headControls()
  }
@@ -3465,7 +3444,7 @@ rotationButton.addEventListener('click',()=>{
   requestAnimationFrame(()=>close.focus({preventScroll:true}))
  }
 })
-const nativeJointsAllowed=()=>!modelRemoved()&&tab==='Pose'&&human()&&ready===subject&&!poseEditBlocked()&&!detecting
+const nativeJointsAllowed=()=>tab==='Pose'&&human()&&ready===subject&&!poseEditBlocked()&&!detecting
 function mainWidgetRig(values){
  const held=angles
  try{
@@ -3515,7 +3494,7 @@ const painter=bodyPainter({
  stage:stageNode,canvas,material:mat,books:paintBooks,redraw:()=>{dirty=true},
  read:()=>({model,camera:drawnCamera||cam,panes,
   rows:model&&(detailView.rows(model.geometry)??(model.geometry===lite&&studyStockReturn?studyStockReturn.rows:base)),
-  available:!modelRemoved()&&human()&&ready===subject&&!detecting&&['Pose','Lights','Studio'].includes(tab)&&(!poseLocked()||comparing&&!independent)})
+  available:human()&&ready===subject&&!detecting&&['Pose','Lights','Studio'].includes(tab)&&(!poseLocked()||comparing&&!independent)})
 })
 const mainJoints=nativeJointsWidget(main,{
  panes:()=>panes,allowed:nativeJointsAllowed,visible:()=>handles&&!document.body.classList.contains('view-open'),
@@ -3548,9 +3527,9 @@ const mainJoints=nativeJointsWidget(main,{
 function screen(v){let p=v.clone().applyMatrix4(rotation.group.matrixWorld).project(cam);return {x:(1+p.x)*panes.w/2,y:(1-p.y)*panes.h/2}}
 function markers(){
  mainJoints.update()
- rotation.update(!modelRemoved()&&tab!=='Lights',floor)
+ rotation.update(tab!=='Lights',floor)
  rotationButton.disabled=ready!==subject||!model||poseEditBlocked()
- const digits=!modelRemoved()&&tab==='Pose'&&part()&&handles&&ready===subject&&!document.body.classList.contains('view-open')
+ const digits=tab==='Pose'&&part()&&handles&&ready===subject&&!document.body.classList.contains('view-open')
  mainJoints.digits(digits?viewportPositions():null,joint)
  $('#hint').hidden=!digits
  if(digits)$('#hint').textContent=joint+' · Drag the blue point'
@@ -3604,7 +3583,7 @@ function undoPose(){
 }
 function refresh(){pose();ui();if(!study&&frame=='Match')view(angles.matched?'Match':'Full')}
 function switchTo(n){
- if(n===subject){if(modelRemoved())lab.setRemoved(false);return}
+ if(n===subject)return
  if(comparing&&poseLocked()){resumeMuscles=false;endMuscleStudy()}
  if(poseLocked())return
  mainJoints.clear()
@@ -3640,7 +3619,7 @@ function pick(e,x,y){
  return list[0][0]
 }
 main.addEventListener('pointerdown',e=>{
- if(modelRemoved()||poseEditBlocked()){studyGesture.cancel();return}
+ if(poseEditBlocked()){studyGesture.cancel();return}
  if(mainJoints.owns(e.target))return
  if(study&&e.target===canvas){
   // The canvas stays with OrbitControls: a short single click names anatomy;
@@ -3930,7 +3909,6 @@ function poseUI(){
    if(note)el(box,'small',note).setAttribute('role','status')
   }
  }
- if(modelRemoved())return
  if(subject===planeSubject){headControls();return}
  if(!figure()&&!part()||ready!=subject)return
  if(detecting&&human())return
@@ -4121,14 +4099,14 @@ $('#save').onclick=async()=>{
   syncStudio();await studioReady
   if(current!==model||ready!==subject)return
  }
- if(!modelRemoved()&&tab!=='Perspective'&&canRefineBody()){
+ if(tab!=='Perspective'&&canRefineBody()){
   if(!detailView.rows(model.geometry)){
    const current=model
    detailView.schedule(subject)
    await Promise.race([detailView.finish(),new Promise(resolve=>setTimeout(resolve,5000))])
    if(current!==model||ready!==subject||queued||drag)return
   }
- }else if(!modelRemoved())pose()
+ }else pose()
  renderStudio();dirty=true
  let outputCanvas=tab==="Perspective"?lab.exportCanvas():canvas
  if(independent){
@@ -4564,7 +4542,7 @@ function matchCamera(){
 }
 function overlay(){
  let o=$('#reference')
- o.hidden=modelRemoved()||!!study||!(photo&&compareAmount&&figure()&&frame=='Match')
+ o.hidden=!!study||!(photo&&compareAmount&&figure()&&frame=='Match')
  if(!o.hidden){if(o.src!=photo)o.src=photo;o.style.opacity=compareAmount/100}
  else o.removeAttribute('src')
 }

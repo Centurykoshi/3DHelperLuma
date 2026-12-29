@@ -257,23 +257,10 @@ export function createLab(api){
   mesh.rotation.order='YXZ';mesh.rotation.x=-Math.PI/2;mesh.renderOrder=2
   root.add(mesh);return {side,mesh}
  })
- let hiddenModel=null,lastRemoved=null,placedRevision=0,resetPlacement=null
+ let hiddenModel=null,placedRevision=0,resetPlacement=null
  let visible=false
  function invalidate(){changed=true;api.dirty()}
  function redraw(){invalidate();api.ui()}
- function setRemoved(removed){
-  hiddenModel=removed?api.read().model?.uuid??null:null
-  scaleGuide.hide()
-  api.presenceChanged()
-  redraw()
- }
- function undoRemoval(){
-  if(!lastRemoved)return
-  const {item,index}=lastRemoved
-  lastRemoved=null
-  root.add(item.node);objects.splice(index,0,item);active=item
-  changePlacement();redraw()
- }
  function detachPlaced(item){
   item.node.removeFromParent()
   const materials=new Set()
@@ -282,13 +269,12 @@ export function createLab(api){
  }
  function forgetPlacedReset(){resetPlacement=null}
  function changePlacement(){forgetPlacedReset();placedRevision++}
- function remove(item,remember=false){
-  if(remember)lastRemoved={item,index:objects.indexOf(item)}
+ function remove(item){
   detachPlaced(item)
   objects.splice(objects.indexOf(item),1);active=objects.at(-1);changePlacement()
  }
  function clearPlacedForReset(){
-  scaleGuide.hide();lastRemoved=null
+  scaleGuide.hide()
   generation++ // A request in flight must not repopulate a freshly reset scene.
   if(!objects.length)return
   resetPlacement={revision:placedRevision,items:objects.splice(0),active}
@@ -308,7 +294,7 @@ export function createLab(api){
  }
  function clear(){
   scaleGuide.hide()
-  hiddenModel=null;lastRemoved=null;generation++;changePlacement();category=choice=0;error=""
+  hiddenModel=null;generation++;changePlacement();category=choice=0;error=""
   while(objects.length)remove(objects.at(-1))
   Object.assign(state,defaults());serial=0;redraw()
  }
@@ -328,7 +314,7 @@ export function createLab(api){
    if(objects.length>1)item.z=-Math.min(150,Math.floor(objects.length/2)*48)
   }
   if(copy)Object.assign(item,{x:clamp(copy.x+(copy.x>0?-30:30),-160,160),y:copy.y,z:copy.z,size:copy.size,turn:copy.turn})
-  if(hiddenModel&&hiddenModel===api.read().model?.uuid&&!objects.length)item.x=0
+  if(hiddenModel&&hiddenModel===api.read().model&&!objects.length)item.x=0
   root.add(node);objects.push(item);active=item;changePlacement();redraw()
   globalThis.requestAnimationFrame?.(()=>{
    const edit=document.getElementById('lab-placement')
@@ -432,14 +418,13 @@ export function createLab(api){
   const note=(p,t)=>el(p,'small',t)
   const toggle=(p,k,label)=>button(p,label,()=>{state[k]=!state[k];redraw()},state[k])
   const main=api.read().model,sceneControls=section('Scene'),controls=row(sceneControls)
-  const hidden=!!main&&hiddenModel===main.uuid
-  button(controls,hidden?'Restore model':'Remove model',()=>setRemoved(!hidden)).disabled=!main||ready!==subject
+  const hidden=!!main&&hiddenModel===main
+  button(controls,hidden?'Restore model':'Hide model',()=>{hiddenModel=hidden?null:main;redraw()}).disabled=!main
   button(controls,'Clear scene',()=>{
    if(objects.length&&!window.confirm('Remove all added figures and objects and hide the main model?'))return
-   lastRemoved=null;generation++;changePlacement();while(objects.length)remove(objects.at(-1))
-   setRemoved(true)
+   generation++;changePlacement();while(objects.length)remove(objects.at(-1))
+   hiddenModel=main;scaleGuide.hide();redraw()
   }).disabled=hidden&&!objects.length&&!loading
-  if(lastRemoved)button(row(sceneControls),'Restore '+lastRemoved.item.name,undoRemoval)
   const proportions=section('Proportions')
   toggle(row(proportions),'heads','Head Proportions').disabled=!human||hidden
   if(!human||hidden)note(proportions,'Show a Female or Male figure to use head proportions.')
@@ -473,14 +458,14 @@ export function createLab(api){
    surfacePanel(edit,active)
    const actions=row(edit);toggle(actions,'fit','Fit scene')
    button(actions,'Duplicate',()=>add(active.type,active.node.geometry.clone(),active.prop,active))
-   button(actions,active.prop?'Remove object':'Remove figure',()=>{remove(active,true);redraw()})
+   button(actions,'Remove',()=>{remove(active);redraw()})
   }
  }
  function render(guides=true,fit=true,viewport,draw){
   const {r,scene,cam,ctrl,canvas,model,floor,human,ready,subject}=api.read()
   const W=viewport?.w??canvas.clientWidth,H=viewport?.h??canvas.clientHeight
   if(!W||!H)return
-  const omit=!!model&&hiddenModel===model.uuid
+  const omit=!!model&&hiddenModel===model&&fit
   const rig=!omit&&human&&ready===subject?api.rig():null
   const px=canvas.width/canvas.clientWidth;visible=true
   if(!grid||grid.userData.spacing!==state.spacing){
@@ -576,7 +561,7 @@ export function createLab(api){
  }
  // Transfer independent buffers and material settings once on unlink.
  function captureStudy(){
-  return {state,serial,hidden:!!hiddenModel&&hiddenModel===api.read().model?.uuid,
+  return {state,serial,hidden:!!hiddenModel&&hiddenModel===api.read().model,
    items:objects.map(({node,...item})=>({...item,id:node.uuid,geometry:node.geometry.toJSON()}))}
  }
  function restoreStudy(snapshot){
@@ -590,11 +575,11 @@ export function createLab(api){
    root.add(node);objects.push({...item,node})
   }
   active=objects.at(-1)
-  hiddenModel=snapshot.hidden?api.read().model?.uuid:null
+  hiddenModel=snapshot.hidden?api.read().model:null
   invalidate()
  }
- return {setRemoved,captureStudy,restoreStudy,panel,render,fitView,restoreFitView,recenterFitView,placedRevision:()=>placedRevision,
-  clearPlacedForReset,restorePlacedAfterReset,forgetPlacedReset,emptyMain:()=>!!hiddenModel&&hiddenModel===api.read().model?.uuid,
+ return {captureStudy,restoreStudy,panel,render,fitView,restoreFitView,recenterFitView,placedRevision:()=>placedRevision,
+  clearPlacedForReset,restorePlacedAfterReset,forgetPlacedReset,emptyMain:()=>!!hiddenModel&&hiddenModel===api.read().model,
   targets:()=>objects.map(o=>({id:o.node.uuid,name:o.name})),
   target(id){
    const item=objects.find(o=>o.node.uuid===id)

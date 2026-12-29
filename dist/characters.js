@@ -11,12 +11,26 @@ async function storage(op,value){
  return new Promise((ok,no)=>{tx.oncomplete=()=>ok(req.result);tx.onabort=tx.onerror=()=>no(tx.error)})
 }
 export function characters({ui,btn,el,current,choose,blocked,update}){
- const records=new Map()
+ const records=new Map(),stored=new Set()
  let notice='',busy=false
- storage('getAll').then(items=>{for(const item of items)if(!['rig-Robot','rig-CesiumMan'].includes(item.id))records.set(item.id,item);if(items.length)ui()}).catch(()=>{notice='Storage unavailable. Imports last for this session.'})
+ storage('getAll').then(items=>{for(const item of items)if(!['rig-Robot','rig-CesiumMan'].includes(item.id)){records.set(item.id,item);stored.add(item.id)}if(items.length)ui()}).catch(()=>{notice='Storage unavailable. Imports last for this session.'})
  async function save(item){
   records.set(item.id,item)
-  try{await storage('put',item)}catch{notice='Could not save to this browser. This change lasts for this session.'}
+  try{await storage('put',item);stored.add(item.id)}catch{notice='Could not save to this browser. This change lasts for this session.'}
+ }
+ async function removeImport(item){
+  if(busy||!records.has(item.id))return
+  if(!confirm('Remove “'+item.name+'” from Luma in this browser? Your original file is unchanged.'))return
+  busy=true;notice='Removing model…';ui()
+  try{
+   try{await storage('delete',item.id)}
+   catch(error){if(stored.has(item.id))throw error}
+   stored.delete(item.id)
+   records.delete(item.id)
+   notice='Removed “'+item.name+'”.'
+   if(current()===item.id)choose('Female')
+  }catch{notice='Could not remove this model from browser storage. Try again.'}
+  finally{busy=false;ui()}
  }
  async function prepare(item){
   const {openModel}=await import('./model-viewer.js?v=55')
@@ -49,23 +63,20 @@ export function characters({ui,btn,el,current,choose,blocked,update}){
   pick.disabled=busy
   const active=records.get(current())
   for(const item of records.values()){
-   const b=btn(row(),item.name,()=>choose(item.id),item===active)
-   b.style.overflowWrap='anywhere';b.style.minWidth='0'
+   const line=row()
+   const b=btn(line,item.name,()=>choose(item.id),item===active)
+   b.style.overflowWrap='anywhere';b.style.flex='1 1 0';b.style.minWidth='0'
+   const remove=btn(line,'Remove',()=>removeImport(item),false,'Remove imported model from this browser')
+   remove.setAttribute('aria-label','Remove imported model '+item.name)
+   remove.style.flex='0 0 auto';remove.disabled=busy
   }
   if(notice)el(box,'small',notice).setAttribute('role','status')
-  if(active){
+  if(active&&!busy){
    el(box,'small','View only · Drag to orbit, scroll to zoom')
    const p=row()
    for(const style of ['Original','Clay'])btn(p,style,()=>{active.clay=style==='Clay';update();ui();save(active)},active.clay?style==='Clay':style==='Original')
    const manage=row()
    btn(manage,'Rename',async()=>{const n=prompt('Model name',active.name)?.trim();if(n){active.name=n.slice(0,48);await save(active);update();ui()}})
-   btn(manage,'Delete from device',async()=>{
-    if(!confirm('Remove '+active.name+' from this browser?'))return
-    if(active.id===current())choose('Female')
-    records.delete(active.id)
-    try{await storage('delete',active.id)}catch{notice='Could not update local storage.'}
-    ui()
-   })
   }
  }
  return {panel,adopt:item=>records.set(item.id,item),get:id=>records.get(id),load:id=>prepare(records.get(id))}
