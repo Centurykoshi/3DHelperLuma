@@ -4885,7 +4885,7 @@ if(!embedded){
     }
    }
    if(ready===subject&&part()&&!(hand()&&handStudy)){for(let b of panel.querySelectorAll('[data-quick-pose]'))if(match(b.textContent))btn(fast,b.textContent,()=>b.click())}
-   if(match('save pose import photo')&&human()){const line=el(fast,'div','','modes lower');for(let name of ['Import photo','Save pose'])btn(line,name,()=>{if(name==='Import photo'){chooseMode(true);photoInput.click()};else [...panel.querySelectorAll('button')].find(b=>b.textContent===name)?.click()})}
+   if(match('save pose import photo')&&human()){const line=el(fast,'div','','modes lower');for(let name of ['Import photo','Save pose'])btn(line,name,()=>{if(name==='Import photo'){chooseMode(true);photoInput.click()}else [...panel.querySelectorAll('button')].find(b=>b.textContent===name)?.click()})}
    if(!fast.childElementCount)el(fast,'p','No match. Try Advanced or a different search.')
   }
   if(tab==='Asaro'||tab==='Expression'){const line=el(fast,'div','','modes');for(let i of [1,2])btn(line,i===1?'Planes':'Expression',()=>{if(tab!==toolButtons[i].dataset.tool)toolButtons[i].click()},tab===toolButtons[i].dataset.tool)}
