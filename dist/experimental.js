@@ -5,7 +5,7 @@ import {catalog} from './object-list.js?v=54'
 import * as T from './three.js'
 const V=(...v)=>new T.Vector3(...v), Y=V(0,1,0)
 const rad=Math.PI/180, clamp=(n,a,b)=>Math.max(a,Math.min(b,n))
-const defaults=()=>({lines:12,grid:false,horizon:false,perspective:false,ink:70,spacing:20,rotation:0,fit:true})
+const defaults=()=>({heads:false,lines:12,grid:false,horizon:false,perspective:false,ink:70,spacing:20,rotation:0,fit:true})
 // Project homogeneous world directions. Parallel directions stay finite even
 // when the vanishing point is at infinity or outside the current crop.
 export function guideLines(camera,w,h,rotation,count=12){
@@ -153,126 +153,75 @@ function makeSurface(surface,car){
  return m
 }
 
-// Measure in world coordinates after auto-framing. The reference figure
-// occupies one scene unit, with no inherent conversion to physical length.
-function ruler(api,root,objects){
- const canvas=api.canvas,ray=new T.Raycaster()
- let enabled=false,unit='%',scale=170,groundOnly=false,view=null,down=null,anchors=[]
- let report,undo,clear,hint
- const sheet=backdrop(),overlay=sheet.mesh
+// Use neutral mesh coordinates to identify the skull, chin and soles even
+// when a hand is above the head. Only the main figure sets the scale.
+function headScale(api,root){
+ const overlay=backdrop().mesh
  overlay.material.depthTest=false;overlay.renderOrder=10000;overlay.visible=false
  root.add(overlay)
  const texture=overlay.material.uniforms.ink.value,paper=texture.image,ctx=paper.getContext('2d')
- const active=()=>enabled&&!!view&&document.body.classList.contains('lab-open')
- function format(d){
-  const value=d*(unit==='%'?100:unit==='cm'?scale:scale/2.54)
-  return value.toFixed(value<10?2:1)+(unit==='%'?'%':' '+unit)
- }
- function refresh(points=anchors.map(a=>a.node?a.node.localToWorld(a.local.clone()):a.local)){
-  if(!report)return
-  report.textContent=points.length===2?format(points[0].distanceTo(points[1])):points.length?'Select second point':'Select first point'
-  undo.disabled=clear.disabled=!points.length
-  hint.textContent=points.length===2?'Tap to start again. Drag to orbit.':groundOnly?'Tap the floor plane, even through objects.':'Tap a surface or the floor. Drag to orbit.'
- }
- function reset(){anchors=[];down=null;overlay.visible=false;refresh();api.dirty()}
- function pick(e){
-  const {camera,w,h,dx,dy,model,floor}=view
-  const rect=canvas.getBoundingClientRect()
-  let x=e.clientX-rect.left,y=e.clientY-rect.top
-  if(dx&&x>=w)x-=dx
-  if(dy&&y>=h)y-=dy
-  if(x<0||x>w||y<0||y>h)return
-  ray.setFromCamera({x:2*x/w-1,y:1-2*y/h},camera)
-  const nodes=objects.map(o=>o.node)
-  if(model)nodes.push(model)
-  const hit=groundOnly?null:ray.intersectObjects(nodes,true).find(h=>{
-   if(!h.object.isMesh)return false
-   for(let n=h.object;n&&n!==root;n=n.parent)if(!n.visible)return false
-   return true
-  })
-  if(hit)return {node:hit.object,local:hit.object.worldToLocal(hit.point.clone())}
-  const point=ray.ray.intersectPlane(new T.Plane(Y,-floor.position.y),V())
-  if(point&&point.distanceTo(ray.ray.origin)<camera.far)return {local:point}
- }
- canvas.addEventListener('pointerdown',e=>{
-  down=active()&&e.isPrimary&&e.button===0?{id:e.pointerId,x:e.clientX,y:e.clientY}:null
- },true)
- canvas.addEventListener('pointermove',e=>{
-  if(down&&Math.hypot(e.clientX-down.x,e.clientY-down.y)>5)down=null
- },true)
- canvas.addEventListener('pointercancel',()=>{down=null},true)
- canvas.addEventListener('pointerup',e=>{
-  const start=down;down=null
-  if(!active()||start?.id!==e.pointerId||Math.hypot(e.clientX-start.x,e.clientY-start.y)>5)return
-  const hit=pick(e)
-  if(!hit){if(hint)hint.textContent='No intersection. Aim at a model or below the horizon.';return}
-  if(anchors.length===2)anchors=[]
-  anchors.push(hit);refresh();api.dirty()
- },true)
- function panel(parent,{el,button,row}){
-  const bar=row(parent)
-  button(bar,'Measure',()=>{enabled=!enabled;down=null;api.ui();api.dirty()},enabled)
-  if(!enabled)return
-  button(bar,'Floor only',()=>{groundOnly=!groundOnly;api.ui();api.dirty()},groundOnly)
-  report=el(parent,'output','','measure-result');report.setAttribute('aria-live','polite')
-  hint=el(parent,'small')
-  const choices=row(parent)
-  for(const [key,label] of [['%','Height %'],['cm','cm'],['in','in']])button(choices,label,()=>{unit=key;api.ui();api.dirty()},unit===key)
-  if(unit!=='%'){
-   const line=el(parent,'label','','measure-scale')
-   el(line,'span','1 scene unit (cm)')
-   const input=el(line,'input');Object.assign(input,{type:'number',min:1,max:100000,step:'any',value:scale})
-   input.oninput=()=>{if(input.value&&input.validity.valid){scale=Number(input.value);refresh();api.dirty()}}
-   input.onchange=()=>{input.value=scale}
-   el(parent,'small','Estimated from your scale. One unit is approximately a standing figure.')
-  }else el(parent,'small','100% = one scene unit, about one standing figure.')
-  const edits=row(parent)
-  undo=button(edits,'Undo point',()=>{anchors.pop();refresh();api.dirty()})
-  clear=button(edits,'Clear ruler',reset)
-  refresh()
- }
- function hide(){view=null;overlay.visible=false;down=null;canvas.classList.remove('measuring')}
- function draw(camera,w,h,px,viewport,model,floor){
-  canvas.classList.toggle('measuring',enabled)
-  view={camera,w,h,dx:viewport?.dx,dy:viewport?.dy,model,floor}
-  overlay.visible=false
-  if(!enabled||!anchors.length)return
-  const points=[]
-  for(const a of anchors){
-   if(a.node){
-    let n=a.node
-    while(n&&n!==root&&n!==model)n=n.parent
-    if(!n){reset();return}
-   }
-   points.push(a.node?a.node.localToWorld(a.local.clone()):a.local)
+ const matrix=new T.Matrix4()
+ function hide(){overlay.visible=false}
+ function draw(camera,w,h,px,model){
+  hide()
+  if(!model||w<88||h<60)return
+  const {rows,indices}=api.neutral()
+  const p=model.geometry.attributes.position.array
+  model.updateWorldMatrix(true,false)
+  const m=matrix.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse).multiply(model.matrixWorld).elements
+  let crown=-Infinity,chin=Infinity,top=Infinity,bottom=-Infinity,left=Infinity,right=-Infinity,depth
+  for(let i=0,j=0;j<p.length;i++,j+=3){
+   const k=(indices?indices[i]:i)*5,y0=rows[k+1]
+   const skull=y0>.91&&Math.abs(rows[k])<.09
+   if(skull)crown=Math.max(crown,y0)
+   if(y0>.845&&Math.abs(rows[k])<.018&&rows[k+2]>.07)chin=Math.min(chin,y0)
+   const x=p[j],y=p[j+1],z=p[j+2],d=m[3]*x+m[7]*y+m[11]*z+m[15]
+   if(d<=0)continue
+   const u=(1+(m[0]*x+m[4]*y+m[8]*z+m[12])/d)*w/2
+   left=Math.min(left,u);right=Math.max(right,u)
+   if(!skull&&y0>.065)continue
+   const v=(1-(m[1]*x+m[5]*y+m[9]*z+m[13])/d)*h/2
+   if(skull){if(v<top){top=v;depth=d}}
+   else bottom=Math.max(bottom,v)
   }
-  refresh(points)
-  const projected=points.map(p=>p.clone().project(camera))
-  if(projected.some(p=>Math.abs(p.z)>1))return
-  const [a,b]=projected.map(p=>[(p.x+1)*w/2,(1-p.y)*h/2])
+  // A camera-facing head unit stays stable when the figure nods.
+  const step=(crown-chin)*camera.projectionMatrix.elements[5]*h/(2*depth)
+  if(!(step>0&&bottom>top&&bottom>0&&top<h&&right>0&&left<w))return
+  const count=(bottom-top)/step
+  if(!Number.isFinite(count))return
   const W=Math.round(w*px),H=Math.round(h*px)
   if(paper.width!==W||paper.height!==H){paper.width=W;paper.height=H}
   ctx.setTransform(px,0,0,px,0,0);ctx.clearRect(0,0,w,h)
-  ctx.lineCap='round'
-  if(b){
-   ctx.beginPath();ctx.moveTo(...a);ctx.lineTo(...b)
-   ctx.lineWidth=4;ctx.strokeStyle='#0009';ctx.stroke()
-   ctx.lineWidth=1.6;ctx.strokeStyle='white';ctx.stroke()
+  const side=left>=54||left>=w-right?1:-1
+  const x=side===1?clamp(left-18,36,w-20):clamp(right+18,20,w-36)
+  ctx.lineCap='round';ctx.lineJoin='round'
+  ctx.font='600 12px system-ui, sans-serif';ctx.textBaseline='middle'
+  ctx.textAlign=side===1?'right':'left'
+  function line(a,b,c,d){
+   ctx.beginPath();ctx.moveTo(a,b);ctx.lineTo(c,d)
+   ctx.strokeStyle='rgba(12,17,24,.65)';ctx.lineWidth=3;ctx.stroke()
+   ctx.strokeStyle='#ffe2a6';ctx.lineWidth=1.3;ctx.stroke()
   }
-  for(const pt of b?[a,b]:[a]){
-   ctx.beginPath();ctx.arc(...pt,5,0,Math.PI*2)
-   ctx.fillStyle='white';ctx.fill();ctx.lineWidth=2;ctx.strokeStyle='#151515';ctx.stroke()
+  function tick(y,label,end=false){
+   if(y<0||y>h)return
+   line(x-side*3,y,x+side*(end?17:11),y)
+   if(!label)return
+   ctx.strokeStyle='rgba(12,17,24,.9)';ctx.lineWidth=3
+   ctx.fillStyle=end?'#ffe2a6':'#fff'
+   const cy=clamp(y,9,h-9)
+   ctx.strokeText(label,x-side*8,cy);ctx.fillText(label,x-side*8,cy)
   }
-  if(b){
-   ctx.font='600 13px system-ui';ctx.textAlign='center';ctx.textBaseline='middle'
-   const label=format(points[0].distanceTo(points[1])),half=ctx.measureText(label).width/2+11
-   const x=clamp((a[0]+b[0])/2,half+3,w-half-3),y=clamp((a[1]+b[1])/2-21,16,h-16)
-   ctx.fillStyle='#181818e8';ctx.beginPath();ctx.roundRect(x-half,y-13,half*2,26,13);ctx.fill()
-   ctx.fillStyle='white';ctx.fillText(label,x,y)
+  line(x,Math.max(0,top),x,Math.min(h,bottom))
+  tick(top,'',true)
+  const stride=Math.max(1,Math.ceil(17/step))
+  for(let i=stride;i<count-.05;i+=stride){
+   const y=top+i*step
+   tick(y,bottom-y>=16||bottom>h?String(i):'')
   }
+  tick(bottom,String(Number(count.toFixed(1))),true)
   texture.needsUpdate=true;overlay.visible=true
  }
- return {active,panel,reset,draw,hide}
+ return {draw,hide}
 }
 
 export function createLab(api){
@@ -297,7 +246,7 @@ export function createLab(api){
  }
  let grid,active,fitAnchor,serial=0,changed=true
  const paper=backdrop();root.add(paper.mesh)
- const measure=ruler(api,root,objects)
+ const scaleGuide=headScale(api,root)
  const contacts=['L ','R '].map(side=>{
   const material=new T.ShaderMaterial({
    transparent:true,depthWrite:false,uniforms:{strength:{value:0}},
@@ -325,7 +274,7 @@ export function createLab(api){
   objects.splice(objects.indexOf(item),1);active=objects.at(-1);changePlacement()
  }
  function clearPlacedForReset(){
-  measure.reset()
+  scaleGuide.hide()
   generation++ // A request in flight must not repopulate a freshly reset scene.
   if(!objects.length)return
   resetPlacement={revision:placedRevision,items:objects.splice(0),active}
@@ -344,7 +293,7 @@ export function createLab(api){
   return true
  }
  function clear(){
-  measure.reset()
+  scaleGuide.hide()
   hiddenModel=null;generation++;changePlacement();category=choice=0;error=""
   while(objects.length)remove(objects.at(-1))
   Object.assign(state,defaults());serial=0;redraw()
@@ -474,9 +423,12 @@ export function createLab(api){
   button(controls,'Clear scene',()=>{
    if(objects.length&&!window.confirm('Remove all added figures and objects and hide the main model?'))return
    generation++;changePlacement();while(objects.length)remove(objects.at(-1))
-   hiddenModel=main;measure.reset();redraw()
+   hiddenModel=main;scaleGuide.hide();redraw()
   }).disabled=hidden&&!objects.length&&!loading
-  measure.panel(section('Measurement'),{el,button,row})
+  const proportions=section('Proportions')
+  toggle(row(proportions),'heads','Head Proportions').disabled=!human||hidden
+  if(!human||hidden)note(proportions,'Show a Female or Male figure to use head proportions.')
+  else if(state.heads)note(proportions,'Each mark is one head high. The last number shows the visible height from crown to feet in this view.')
   const ground=section('Perspective floor'),toggles=row(ground)
   toggle(toggles,'grid','Grid')
   toggle(toggles,'horizon','Horizon')
@@ -579,7 +531,8 @@ export function createLab(api){
    camera.updateMatrixWorld()
    if(guides)paper.update(camera,W,H,px,state)
    else paper.mesh.visible=false
-   if(guides)measure.draw(camera,W,H,px,viewport,omit?null:model,floor);else measure.hide()
+   if(guides&&state.heads&&rig)scaleGuide.draw(camera,W,H,px,model)
+   else scaleGuide.hide()
    if(draw)draw(camera);else r.render(scene,camera)
   }finally{
    if(omit)model.visible=prior
@@ -625,7 +578,7 @@ export function createLab(api){
   hiddenModel=snapshot.hidden?api.read().model:null
   invalidate()
  }
- return {measuring:measure.active,captureStudy,restoreStudy,panel,render,fitView,restoreFitView,recenterFitView,placedRevision:()=>placedRevision,
+ return {captureStudy,restoreStudy,panel,render,fitView,restoreFitView,recenterFitView,placedRevision:()=>placedRevision,
   clearPlacedForReset,restorePlacedAfterReset,forgetPlacedReset,emptyMain:()=>!!hiddenModel&&hiddenModel===api.read().model,
   targets:()=>objects.map(o=>({id:o.node.uuid,name:o.name})),
   target(id){
@@ -643,6 +596,6 @@ export function createLab(api){
   reset(){
   if(objects.length&&!window.confirm('Remove all objects and extra figures and reset the guides?'))return false
   clear();return true
- },hide(){measure.hide();fitAnchor=null;if(visible){visible=false;api.read().r.shadowMap.needsUpdate=true;changed=true}},
+ },hide(){scaleGuide.hide();fitAnchor=null;if(visible){visible=false;api.read().r.shadowMap.needsUpdate=true;changed=true}},
  exportCanvas:()=>api.canvas}
 }
