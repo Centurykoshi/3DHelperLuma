@@ -103,3 +103,18 @@ body.atelier #inspector.glass{bottom:69px!important}
 body.atelier.panel-open:not(.focused) main{bottom:47dvh!important}
 body.atelier.panel-open main:not(.comparing) #study-stage{bottom:0!important}
 }
+body.atelier.focused #study-stage :is(.lamp,#beam,#bearing,#hint,#leader,#muscle-readout,.pose-handles,#digit-joints,#main-donor-joints){display:none!important}
+body.atelier .sides{margin-top:17px;margin-right:58px}
+body.atelier .sides button{height:21px}
+body.atelier .sides+.groupTitle{min-height:18px}
+body.atelier .tiles button:hover{background:#44495a!important}
+body.atelier .tiles button.active:hover{background:#494562!important}
+body.atelier.focused .exitFocus{opacity:.35;transition:opacity .15s}
+body.atelier.focused .exitFocus:is(:hover,:focus-visible){opacity:1}
+@media(pointer:coarse){body.atelier.focused .exitFocus{opacity:.7}}
+@media(max-height:840px) and (min-width:701px){
+body.atelier #tabs.dock{bottom:10px!important}
+body.atelier #tabs.dock button{height:48px!important}
+body.atelier .groupTitle{margin:14px 0 8px}
+body.atelier .sides{margin-top:11px}
+}
