@@ -59,7 +59,7 @@ export function characters({ui,btn,el,current,choose,blocked,update}){
    for(const style of ['Original','Clay'])btn(p,style,()=>{active.clay=style==='Clay';update();ui();save(active)},active.clay?style==='Clay':style==='Original')
    const manage=row()
    btn(manage,'Rename',async()=>{const n=prompt('Model name',active.name)?.trim();if(n){active.name=n.slice(0,48);await save(active);update();ui()}})
-   btn(manage,'Remove',async()=>{
+   btn(manage,'Delete from device',async()=>{
     if(!confirm('Remove '+active.name+' from this browser?'))return
     if(active.id===current())choose('Female')
     records.delete(active.id)
