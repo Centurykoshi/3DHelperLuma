@@ -99,6 +99,40 @@ const panes={w:1,h:1,dx:0,dy:0}
 const splitGuide=el(shell,'div','','study-guide')
 splitGuide.hidden=true
 const leftTitle=el(splitGuide,'span','Surface'),rightTitle=el(splitGuide,'span','Muscles')
+// Display choices are independent of the linked pose and camera.
+let paneMuscles=[false,true],labelPane=1
+function panePicker(parent,index){
+ const label=el(parent,'b')
+ const select=el(parent,'select')
+ select.setAttribute('aria-label',(index?'Right':'Left')+' study view')
+ for(const [v,name] of [['body','Normal Body'],['muscles','Muscles']])el(select,'option',name).value=v
+ select.onpointerdown=()=>selectStudyPane(index===0)
+ select.onchange=()=>{
+  const requested=select.value==='muscles'
+  paneMuscles[index]=requested
+  if(index===0&&independent){independent.workspace?.display(requested);return}
+  labelPane=requested?index:1-index
+  syncDisplay()
+ }
+ return {select,label,parent}
+}
+const pickers=[panePicker(leftTitle,0),panePicker(rightTitle,1)]
+function showChoice(i,isBody,loading,blocked,name){
+ const {parent,select,label}=pickers[i]
+ label.hidden=isBody&&!loading
+ label.textContent=loading?'Loading…':name
+ select.hidden=!label.hidden
+ select.disabled=blocked
+ select.value=paneMuscles[i]?'muscles':'body'
+ parent.classList.toggle('picker',!select.hidden)
+}
+function needsAtlas(){return paneMuscles[1]||(!independent&&paneMuscles[0])}
+function syncDisplay(){
+ if(!human()||ready!==subject||detecting)return
+ if(needsAtlas()&&!poseLocked())void beginMuscleStudy()
+ else if(!needsAtlas()&&poseLocked())endMuscleStudy()
+ else {dirty=true;r.shadowMap.needsUpdate=true;ui()}
+}
 const linkButton=el(splitGuide,'button','','glass')
 linkButton.id='study-link'
 const pendingSurface=el(shell,'span','Opening surface…','surface-wait')
@@ -107,7 +141,7 @@ function paintLink(){
  const linked=!independent
  linkButton.setAttribute('aria-pressed',String(linked))
  linkButton.setAttribute('aria-label',linked?'Unlink views':'Link views using the right pose')
- linkButton.title=linked?'Unlink views':'Link views · use '+rightTitle.textContent
+ linkButton.title=linked?'Unlink views':'Link views · use '+(paneMuscles[1]?'Muscles':'Normal Body')
  linkButton.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+
  (linked?'<path d="M10 13a4.5 4.5 0 0 0 6.7.4l3-3a4.5 4.5 0 0 0-6.4-6.4L11.6 5.7M14 11a4.5 4.5 0 0 0-6.7-.4l-3 3a4.5 4.5 0 0 0 6.4 6.4l1.7-1.7"/>':'<path d="M14 4a4.5 4.5 0 0 1 6 6l-3 3M10 20a4.5 4.5 0 0 1-6-6l3-3M3 3l18 18"/>')+'</svg>'
 }
@@ -119,8 +153,9 @@ function layoutPanes(w,h){
  shell.classList.toggle('comparing',comparing)
  shell.classList.toggle('stacked',stacked)
  if(comparing){
-  if(!independent)leftTitle.textContent=human()?'Surface':subject
-  rightTitle.textContent=study?'Muscles':studyPending?'Loading…':subject===planeSubject?'Planes':subject+' · B'
+  const blocked=ready!==subject||!!detecting
+  if(!independent)showChoice(0,human(),!!studyPending&&paneMuscles[0],blocked,subject)
+  showChoice(1,human(),!!studyPending&&paneMuscles[1],blocked,subject===planeSubject?'Planes':subject+' · B')
   linkButton.disabled=!independent&&(!!studyPending||ready!==subject||!!detecting)
   paintLink()
  }
@@ -162,10 +197,12 @@ function compareToggle(){
   closeIndependent()
   comparing=false
   if(!resumeMuscles&&poseLocked())endMuscleStudy()
+  if(resumeMuscles&&human()&&!poseLocked())void beginMuscleStudy()
   resumeMuscles=false;resize();ui();return
  }
  if(embedded||studyPending||!model||detecting||ready!==subject)return
  resumeMuscles=!!study
+ paneMuscles=[false,true];labelPane=1
  comparing=true
  if(human()&&!study)beginMuscleStudy()
  resize();ui()
@@ -177,7 +214,7 @@ function studySnapshot(){
 }
 linkButton.onclick=()=>{
  if(independent){
-  closeIndependent();resize();ui();return
+  closeIndependent();resize();ui();syncDisplay();return
  }
  if(!comparing||ready!==subject||studyPending||detecting)return
  const seed=studySnapshot()
@@ -185,10 +222,15 @@ linkButton.onclick=()=>{
  peer.id='surface-workspace';peer.title='Independent study view'
  peer.paintBooks=paintBooks
  peer.studyStart=seed
- peer.studyLabel=name=>{if(independent===peer)leftTitle.textContent=name}
+ peer.studyLabel=(name,isBody,active,loading,blocked)=>{
+  if(independent!==peer)return
+  if(peer.style.visibility==='visible'&&isBody&&!blocked)paneMuscles[0]=active||loading
+  showChoice(0,isBody,loading,blocked||peer.style.visibility!=='visible',name)
+ }
  peer.studyReady=()=>{
   if(independent!==peer)return
   pendingSurface.hidden=true;peer.style.visibility='visible'
+  peer.workspace?.display(paneMuscles[0])
  }
  peer.addEventListener('load',()=>{
   if(independent===peer&&peer.studyStart&&peer.contentDocument?.readyState==='complete'){
@@ -209,7 +251,8 @@ linkButton.onclick=()=>{
  selectStudyPane(false)
  pendingSurface.hidden=false
  shell.insertBefore(peer,splitGuide)
- resize();ui()
+ pickers[0].select.disabled=true
+ resize();ui();syncDisplay()
 }
 async function initSurface(){
  const host=window.frameElement,s=structuredClone(host.studyStart)
@@ -226,6 +269,11 @@ async function initSurface(){
  $('#tabs').remove()
  inspector.remove()
  host.workspace={
+  display:want=>{
+   if(want&&human()&&!poseLocked())void beginMuscleStudy()
+   else if(!want&&poseLocked())endMuscleStudy()
+   else ui()
+  },
   releasePaint:()=>painter.dispose(),
   inspector,toggle:toggleSidebar,closeCamera:()=>cameraMenu(false),
   state:()=>({tab,open:!inspector.hidden}),
@@ -283,10 +331,18 @@ function drawPair(camera){
  const clothes=textile.visible,lower=lowerMaterial.visible
  r.setScissorTest(true)
  try{
-  if(root){root.visible=false;model.material=mat;textile.visible=lowerMaterial.visible=true}
+  function display(i){
+   if(!root)return
+   const muscles=paneMuscles[i]
+   root.visible=muscles&&visible
+   model.material=muscles?material:mat
+   textile.visible=muscles?clothes:true
+   lowerMaterial.visible=muscles?lower:true
+  }
+  display(0)
   r.setViewport(0,dy,w,h);r.setScissor(0,dy,w,h)
   withHands(()=>r.render(scene,camera))
-  if(root){root.visible=visible;model.material=material;textile.visible=clothes;lowerMaterial.visible=lower}
+  display(1)
   if(planeEdges)planeEdges.visible=true
   r.setViewport(dx,0,w,h);r.setScissor(dx,0,w,h)
   withHands(()=>r.render(scene,camera))
@@ -849,7 +905,7 @@ async function loadFigure(){
   model.add(planeEdges)
  }
  model.castShadow=model.receiveShadow=true;rotation.attach(model);ready=s;painter.select(human()?s:null);pose();relight();view(figure()?frame:'Full');msg.textContent='';ui()
- if(comparing&&human()&&!poseLocked())void beginMuscleStudy()
+ if(comparing&&needsAtlas()&&human()&&!poseLocked())void beginMuscleStudy()
  }catch(e){
   if(id!==request)return
   if(imported()){subject=ready||'Female';msg.textContent='Could not open this character. Try another GLB.';ui();return}
@@ -955,7 +1011,7 @@ async function estimate(file,restored=false){
    if(human()&&!angles.matched)pose();else if(canRefineBody())detailView.schedule(subject)
    if(!failed||stage!=='decode')msg.textContent=''
    ui()
-   if(comparing&&human()&&!poseLocked())void beginMuscleStudy()
+   if(comparing&&needsAtlas()&&human()&&!poseLocked())void beginMuscleStudy()
   }
  }
 }
@@ -984,7 +1040,9 @@ function positionLabel(){
  mesh.updateWorldMatrix(true,false)
  p.applyMatrix4(mesh.matrixWorld).project(drawnCamera||cam)
  if(Math.max(Math.abs(p.x),Math.abs(p.y),Math.abs(p.z))>1)return
- const W=canvas.clientWidth,H=canvas.clientHeight,x=panes.dx+(p.x+1)*panes.w/2,y=panes.dy+(1-p.y)*panes.h/2
+ const onLeft=comparing&&!independent&&paneMuscles[0]&&(!paneMuscles[1]||labelPane===0)
+ const origin_x=onLeft?0:panes.dx,origin_y=onLeft?0:panes.dy
+ const W=origin_x+panes.w,H=origin_y+panes.h,x=origin_x+(p.x+1)*panes.w/2,y=origin_y+(1-p.y)*panes.h/2
  label.hidden=line.hidden=false
  // Reserve space outside the projected muscle, including at high zoom.
  const bounds=new T.Box3().setFromBufferAttribute(pos)
@@ -993,16 +1051,16 @@ function positionLabel(){
   v.set((i&1?bounds.max:bounds.min).x,(i&2?bounds.max:bounds.min).y,(i&4?bounds.max:bounds.min).z)
    .applyMatrix4(mesh.matrixWorld).project(drawnCamera||cam)
   if(v.z< -1||v.z>1)continue
-  const u=panes.dx+(1+v.x)*panes.w/2,t=panes.dy+(1-v.y)*panes.h/2
+  const u=origin_x+(1+v.x)*panes.w/2,t=origin_y+(1-v.y)*panes.h/2
   minX=Math.min(minX,u);maxX=Math.max(maxX,u);minY=Math.min(minY,t);maxY=Math.max(maxY,t)
  }
  const pad=12
  label.style.maxWidth=Math.min(240,Math.max(68,panes.w*.52))+'px'
  const w=label.offsetWidth,h=label.offsetHeight
- const l=panes.dx+pad,r=Math.max(l,W-pad-w)
- const t=panes.dy+(comparing?46:pad),b=Math.max(t,H-h-(H>460?82:pad))
+ const l=origin_x+pad,r=Math.max(l,W-pad-w)
+ const t=origin_y+(comparing?46:pad),b=Math.max(t,H-h-(H>460?82:pad))
  const gap=Math.min(120,Math.max(64,panes.w*.15)),lift=Math.min(74,panes.h*.14)
- const side=x>panes.dx+panes.w/2?1:-1
+ const side=x>origin_x+panes.w/2?1:-1
  const candidates=[]
  for(const dir of [side,-side]){
   const nx=dir>0?Math.max(maxX+24,x+gap):Math.min(minX-24,x-gap)-w
@@ -1136,6 +1194,7 @@ function confirmStudyRendering(state){
  }
 }
 function failMuscleStudy(message){
+ if(comparing){paneMuscles[1]=false;if(!independent)paneMuscles[0]=false}
  releaseStudySource();study=null;studyPending=null;restoreStockAfterStudy();studyError=message
  if(human()&&!r.getContext().isContextLost())pose()
  studyGesture.cancel();shade();overlay();refreshMuscleReadout();msg.textContent=message
@@ -1822,10 +1881,13 @@ function refreshFlankControls(state){
 function studyUI(){
  section('Anatomy')
  const pending=!!studyPending
- const toggle=btn(box,pending?'Cancel loading':comparing?'Return to surface':'Muscles',poseLocked()?endMuscleStudy:beginMuscleStudy,!!study)
- toggle.id='study-toggle';toggle.setAttribute('aria-pressed',String(!!study))
- if(detecting)toggle.disabled=true
-
+ if(comparing||embedded){
+  el(box,'small','Choose Normal Body or Muscles above each view.')
+ }else{
+  const toggle=btn(box,pending?'Cancel loading':'Muscles',poseLocked()?endMuscleStudy:beginMuscleStudy,!!study)
+  toggle.id='study-toggle';toggle.setAttribute('aria-pressed',String(!!study))
+  if(detecting)toggle.disabled=true
+ }
  if(pending){el(box,'small','Loading the 3D anatomy…');return}
  if(!study){
   el(box,'small',studyError||(detecting?'Finish Photo Match before starting Muscle Study.':
@@ -2527,7 +2589,7 @@ function ui(){
  panel.replaceChildren();dirty=true;syncDock()
  document.body.classList.toggle('lab-open',tab==='Perspective')
  if(embedded){
-  window.frameElement?.studyLabel?.(study?'Muscles':human()?'Surface':subject)
+  window.frameElement?.studyLabel?.(subject,human(),!!study,!!studyPending,ready!==subject||!!detecting)
   const exit=btn(panel,'Exit Study Mode',()=>window.frameElement?.exitStudy(),true,'Exit Study Mode')
   exit.id='compare-mode'
  }else{
@@ -3909,7 +3971,10 @@ main.addEventListener('pointerup',e=>{
  const b=canvas.getBoundingClientRect()
  if(!b.width||!b.height||e.clientX<b.left||e.clientX>b.right||e.clientY<b.top||e.clientY>b.bottom)return
  cam.updateMatrixWorld();model.updateMatrixWorld(true)
- const px=e.clientX-b.left-panes.dx,py=e.clientY-b.top-panes.dy
+ const left=comparing&&!independent&&(panes.dx?e.clientX-b.left<panes.dx:e.clientY-b.top<panes.dy)
+ if(comparing&&!paneMuscles[left?0:1])return
+ labelPane=left?0:1
+ const px=e.clientX-b.left-(left?0:panes.dx),py=e.clientY-b.top-(left?0:panes.dy)
  if(px<0||py<0)return
  ray.setFromCamera({x:px/panes.w*2-1,y:1-py/panes.h*2},drawnCamera||cam)
  const hit=ray.intersectObjects(liveStudyPickables(study),false)[0]
@@ -3998,7 +4063,7 @@ function poseUI(){
  if(subject===planeSubject){headControls();return}
  if(!figure()&&!part()||ready!=subject)return
  if(detecting&&human())return
- if(figure()){if(human()){bodyPanel();if(handKit&&(!study||comparing))gestureControls();if(embedded||comparing)studyUI()}section('Pose editing')}
+ if(figure()){if(human()){bodyPanel();if(handKit&&(!study||comparing))gestureControls();if((embedded||comparing)&&study)studyUI()}section('Pose editing')}
  if(handStudy&&hand()){
   section('Hand')
   options(['Right','Left'],angles.leftHand?'Left':'Right',side=>{remember();angles.leftHand=side==='Left';pose()})

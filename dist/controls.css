@@ -48,3 +48,11 @@ body.atelier.lab-open main #study-stage :is(#leader,#muscle-readout):not([hidden
 .atelier .envTools{left:50px;width:min(295px,calc(100vw - 60px))}
 }
 @media(max-height:540px){.atelier .rail{top:50%!important;left:5px;max-height:60dvh;overflow:auto;scrollbar-width:none}}
+main .study-guide span.picker{pointer-events:auto;position:relative;padding:0;background:#171923d9;border:1px solid #ffffff2b;box-shadow:0 2px 12px #11132135}
+.study-guide span.picker::after{content:"";position:absolute;right:13px;top:44%;width:5px;height:5px;border-right:1.6px solid;border-bottom:1.6px solid;transform:translateY(-50%) rotate(45deg);pointer-events:none}
+.study-guide span.picker select{appearance:none;cursor:pointer;min-height:34px;height:auto;width:auto;max-width:100%;color:inherit;background:transparent;font:550 12px/1.25 var(--studio-face);border:none;border-radius:18px;box-shadow:none;margin:0;padding:7px 30px 7px 13px}
+.study-guide select option{color:white;background:#212430}
+.study-guide span.picker:focus-within{outline:2px solid #c1b8ff;outline-offset:2px}
+.study-guide span b{font-weight:500}
+.study-guide span [hidden]{display:none!important}
+@media(max-width:700px){main .study-guide span.picker{max-width:calc(100% - 16px);justify-self:center}.study-guide span.picker select{font-size:11px;padding-left:10px;padding-right:23px;min-height:30px}.study-guide span.picker::after{right:10px}}
