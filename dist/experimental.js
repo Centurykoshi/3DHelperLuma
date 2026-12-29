@@ -165,7 +165,7 @@ function headScale(api,root){
  function draw(camera,w,h,px,model){
   hide()
   if(!model||w<88||h<60)return
-  const {rows,indices}=api.neutral()
+  const {rows,indices,headScale=1}=api.neutral()
   const p=model.geometry.attributes.position.array
   model.updateWorldMatrix(true,false)
   const m=matrix.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse).multiply(model.matrixWorld).elements
@@ -185,7 +185,7 @@ function headScale(api,root){
    else bottom=Math.max(bottom,v)
   }
   // A camera-facing head unit stays stable when the figure nods.
-  const step=(crown-chin)*camera.projectionMatrix.elements[5]*h/(2*depth)
+  const step=(crown-chin)*headScale*camera.projectionMatrix.elements[5]*h/(2*depth)
   if(!(step>0&&bottom>top&&bottom>0&&top<h&&right>0&&left<w))return
   const count=(bottom-top)/step
   if(!Number.isFinite(count))return

@@ -1,3 +1,4 @@
+import {fields,presets,standard,bodyField,headRatio} from './body-types.js?v=107'
 import {bodyPainter} from './body-paint.js?v=105-filters'
 import {sidebar} from './cloth-lab/sidebar.js?v=14'
 import {bodyDetail} from './body-detail.js?v=11'
@@ -8,7 +9,7 @@ import {studioReflection,lightRoom} from './reflection.js?v=54-cloth-actual'
 import {CLOTH_STUDIO as LEGACY_CLOTH_STUDIO,CLOTH_BACKDROP,studioRoomSettings,clothLightingFill,nativeLabToneMapping,direction as clothDirection,directionAngles,labInputAngles,wrapLabAzimuth} from './cloth-studio-light.js?v=2-actual'
 import {characters} from './characters.js?v=56'
 import {loadFace,faceState,presets as expressions} from './expression.js?v=41'
-import {createLab} from './experimental.js?v=106-heads'
+import {createLab} from './experimental.js?v=107-body'
 import {raster,refineOutline} from './silhouette.js'
 import {importedHead} from './asaro.js?v=32'
 
@@ -170,7 +171,7 @@ function compareToggle(){
  resize();ui()
 }
 function studySnapshot(){
- return structuredClone({character:imported()?library.get(subject):null,tab,subject,angles,frame,handles,joint,modeTool,headPose,planeMode,showEdges,faceState,
+ return structuredClone({builds,character:imported()?library.get(subject):null,tab,subject,angles,frame,handles,joint,modeTool,headPose,planeMode,showEdges,faceState,
   studio:studioResetState(),lights:lightResetState(),clothStudio,recalledClothStudio,clothing,pants,
   camera:perspectiveResetState(),rotation:rotation.values(),lab:lab?.captureStudy()})
 }
@@ -215,7 +216,7 @@ async function initSurface(){
  delete host.studyStart
  document.body.classList.add('surface-child')
  ;({tab,subject,angles,frame,handles,joint,modeTool,planeMode,showEdges,clothStudio,recalledClothStudio}=s)
- Object.assign(headPose,s.headPose);Object.assign(faceState,s.faceState)
+ Object.assign(builds,s.builds);Object.assign(headPose,s.headPose);Object.assign(faceState,s.faceState)
  Object.assign(clothing,s.clothing);Object.assign(pants,s.pants)
  lightingPreset=s.studio.preset
  if(s.character)library.adopt(s.character)
@@ -2221,7 +2222,7 @@ document.addEventListener('keydown',e=>{
 })
 // Small adapter between the studio rig and the optional experimental workspace.
 function labRig(){
- const points=viewportPositions(),offset=bodyOffset()
+ const points=viewportPositions(true),offset=bodyOffset()
  const face=v=>pelvic(torso(head(v)))
  const axes=fn=>{const o=fn(point());return [X,Y,Z].map(v=>fn(v.clone()).sub(o).normalize())}
  points.hipFrame=axes(pelvic)
@@ -2241,6 +2242,7 @@ function labRig(){
   points[key+'toe']=footPoint(b.ankle.clone().add(point(b.a*.014,-.026,.107)))
   points[key+'ankleAxis']=footPoint(b.ankle.clone().addScaledVector(X,.03)).sub(footPoint(b.ankle.clone())).normalize()
  }
+ shapeJoints(points)
  for(const [name,v] of Object.entries(points))if(v.isVector3&&!/palm|ankleAxis/.test(name))v.applyMatrix4(rotation.group.matrixWorld)
  return points
 }
@@ -2250,7 +2252,7 @@ function labSnapshot(preset){
   angles={...(preset||original)}
   const geometry=new T.BufferGeometry(),p=new Float32Array(full.attributes.position.array.length)
   geometry.setIndex(full.index.clone());geometry.setAttribute('position',new T.BufferAttribute(p,3))
-  writePoseVertices(p,null);easeShoulders(geometry,p);geometry.computeVertexNormals();geometry.computeBoundingSphere()
+  writePoseVertices(p,null);shapeSkin(p,base);easeShoulders(geometry,p);geometry.computeVertexNormals();geometry.computeBoundingSphere()
   return geometry
  }finally{angles=original}
 }
@@ -2268,7 +2270,7 @@ function renderStudio(){
 }
 function ensureLab(){
  lab??=createLab({scene,canvas,ui,reflect:()=>syncStudio(),environment:()=>studioMap,syncLights:()=>{syncClothStudioView();const bank=renderLights();sources.forEach((l,i)=>positionLight(l,bank[i]))},dirty:()=>dirty=true,rig:labRig,snapshot:labSnapshot,
-  neutral:()=>({rows:base,indices:model.geometry===lite?subset:null}),
+  neutral:()=>({headScale:headRatio(builds[subject]),rows:detailView.rows(model.geometry)??base,indices:model.geometry===lite?subset:null}),
   read:()=>({scene,canvas,r,cam,ctrl,model,floor,sphere,ready,subject,poses,saved,human:human()})})
 }
 function labPanel(){
@@ -3221,6 +3223,7 @@ const detailView=bodyDetail({
   p.array.set(positions);p.needsUpdate=true
   if(!g.attributes.normal)g.setAttribute('normal',new T.BufferAttribute(normals,3))
   else{g.attributes.normal.array.set(normals);g.attributes.normal.needsUpdate=true}
+  if(activeBuild()){shapeSkin(p.array,detailView.rows(g),null,g);g.computeVertexNormals()}
   g.computeBoundingBox();g.computeBoundingSphere()
   model.geometry=g
   if(study?.atlasActive)updateLiveCheRaAfterPose()
@@ -3239,13 +3242,81 @@ function pose(preview=false){
  // Use the exact stock drag surface, then refine the full mesh on settle.
  const detail=!reduced&&human()&&!anatomyPaused()?anatomyPose(subject,angles):null
  writePoseVertices(p,reduced?subset:null,detail)
- if(human())easeShoulders(g,p)
+ if(human()){shapeSkin(p,base,reduced?subset:null);easeShoulders(g,p)}
  g.attributes.position.needsUpdate=true;g.computeVertexNormals();g.computeBoundingSphere();updateCloth()
  if(!preview){g.computeBoundingBox();floor.position.y=angles.matched&&human()?g.boundingBox.min.y-.002:-.004}
  updateLiveCheRaAfterPose()
  for(const done of studyPoseWaiters)done()
 }
-function positions(){
+const builds={Female:standard(),Male:standard()}
+let customizeBody=false
+function activeBuild(){return ready===subject&&human()&&builds[subject].some(Boolean)}
+function makeBodyField(){
+ const origin=pelvic(torso(point()))
+ const axis=v=>pelvic(torso(v)).sub(origin).normalize()
+ const rig=rawPositions(),shift=manualHeadOffset()
+ if(shift)rig.Head=pelvic(torso(head(point(0,.932,.044)).add(shift))).add(bodyOffset())
+ return bodyField(builds[subject],rig,bodyOffset(),axis(point(1,0,0)),axis(point(0,0,1)),
+  pelvic(point(1,0,0)).sub(pelvic(point())).normalize())
+}
+function shapeSkin(p,rows,indices,g){
+ if(!activeBuild())return
+ const deform=makeBodyField(),v=point()
+ for(let j=0;j<p.length;j+=3){
+  const k=5*(indices?indices[j/3]:j/3)
+  deform(v.fromArray(p,j),rows[k],rows[k+1],rows[k+3]).toArray(p,j)
+ }
+ // Relax the deltoid after widening the raised arm, before skin binding.
+ if(g)easeShoulders(g,p,rows)
+}
+const jointHeights={Pelvis:.502,Waist:.598,Chest:.719,Head:.932,shoulder:.786,elbow:.635,hand:.51,
+ hip:.502,knee:.269,foot:.048,toe:.022,tip:.42,'Joints neck':.825}
+function shapeJoints(ps){
+ if(!activeBuild())return ps
+ const deform=makeBodyField(),offset=bodyOffset()
+ for(const [name,v] of Object.entries(ps)){
+  const key=name.replace(/^[LR] /,''),y=jointHeights[key]
+  if(y===undefined)continue
+  deform(v.sub(offset),name.startsWith('R ')?-1:1,y,['shoulder','elbow','hand','tip'].includes(key)?1:0).add(offset)
+ }
+ return ps
+}
+function positions(){return shapeJoints(rawPositions())}
+function rememberBuild(){
+ undo.push({build:builds[subject].slice(),pose:JSON.stringify(angles)})
+ if(undo.length>40)undo.shift()
+ syncResetActions()
+}
+function bodyPanel(){
+ section('Body type')
+ const picker=el(box,'select')
+ picker.id='body-type';picker.setAttribute('aria-label','Body type')
+ const list=presets[subject]
+ for(const name of Object.keys(list))el(picker,'option',name)
+ const custom=el(picker,'option','Custom');custom.disabled=true
+ const sync=()=>picker.value=Object.keys(list).find(n=>list[n].every((v,i)=>v===builds[subject][i]))||'Custom'
+ sync()
+ function choose(name){
+  rememberBuild();builds[subject]=list[name].slice();refresh()
+ }
+ picker.onchange=()=>choose(picker.value)
+ const buttons=row()
+ const edit=btn(buttons,'Customize',()=>{customizeBody=!customizeBody;ui()},customizeBody)
+ edit.setAttribute('aria-expanded',String(customizeBody))
+ btn(buttons,'Reset body',()=>choose('Average'))
+ if(!customizeBody)return
+ fields.forEach((name,i)=>{
+  let started=false
+  slider(name,builds[subject][i],-100,100,value=>{
+   if(!started){rememberBuild();started=true}
+   builds[subject][i]=value;sync();slidePose()
+  })
+  const input=box.lastElementChild.querySelector('input')
+  input.setAttribute('aria-label',name)
+  input.onchange=input.onblur=()=>{started=false}
+ })
+}
+function rawPositions(){
  if(ready!=subject)return {}
  if(subject.startsWith("rig-"))return {}
  if(part())return Object.fromEntries(dn.map((n,i)=>[n,digit(tips[i].clone(),i,1)]))
@@ -3266,10 +3337,10 @@ function positions(){
  }
  return obj
 }
-function viewportPositions(){
- const p=positions(),offset=p.Head&&!subject.startsWith("rig-")&&manualHeadOffset()
+function viewportPositions(raw=false){
+ const p=rawPositions(),offset=p.Head&&!subject.startsWith("rig-")&&manualHeadOffset()
  if(offset)p.Head=pelvic(torso(head(point(0,.932,.044)).add(offset))).add(bodyOffset())
- return p
+ return raw?p:shapeJoints(p)
 }
 function controls(j){
  if(part())return [[j+' curl',-45,hand()?90:55],[j+' tip',-20,85],[j+' spread',-24,24]]
@@ -3306,7 +3377,7 @@ function mainWidgetRig(values){
  const held=angles
  try{
   angles=values
-  const ps=viewportPositions()
+  const ps=viewportPositions(true)
   ps.Pelvis=pelvic(point(0,.502,.002)).add(bodyOffset())
   ps['Joints neck']=pelvic(torso(point(0,.825,0))).add(bodyOffset())
   // The existing native leg also supplies the foot endpoint used by the other workspace.
@@ -3314,7 +3385,7 @@ function mainWidgetRig(values){
    const b=bind(side)
    ps[side+' toe']=pelvic(shiftTrunk(leg(b.ankle.clone().add(point(b.a*.014,-.026,.107)),b,side,1,1,1),.03)).add(bodyOffset())
   }
-  return ps
+  return shapeJoints(ps)
  }finally{angles=held}
 }
 function mainWidgetProject(v){
@@ -3427,6 +3498,7 @@ function undoPose(){
  mainJoints.cancel()
  if(!undo.length){msg.textContent='No earlier pose';setTimeout(()=>msg.textContent='',1200);return}
  const previous=undo.pop()
+ if(previous.build){builds[subject]=previous.build;angles=JSON.parse(previous.pose);refresh();return}
  if(typeof previous==='string'){angles=JSON.parse(previous);refresh();return}
  if(previous.resetPose!==undefined){
   angles=JSON.parse(previous.resetPose)
@@ -3703,12 +3775,13 @@ const poses={Rest:{},Reach:{'L lift':112,'L bend':8,'R bend':22,'R lift':-8,Turn
 const storeKey='luma-poses-2'
 try{saved=JSON.parse(localStorage.getItem(storeKey)||'[]')}catch{}
 function persist(){try{localStorage.setItem(storeKey,JSON.stringify(saved))}catch{alert('Storage blocked. This pose is available only for this session.')}}
-function apply(a,quickButton){
+function apply(a,quickButton,build){
  if(poseEditBlocked())return
  mainJoints.cancel()
  const scroll=quickButton?readPoseDrawerScroll(quickButton):null
  const structuresOpen=scroll&&$('#study-structures')?.open
- remember();angles={...a};refresh();if(!study)view(a.matched?'Match':'Full')
+ if(build){rememberBuild();builds[subject]=build.slice()}else remember()
+ angles={...a};refresh();if(!study)view(a.matched?'Match':'Full')
  if(structuresOpen){const details=$('#study-structures');if(details)details.open=true}
  restorePoseDrawerScroll(scroll)
 }
@@ -3767,7 +3840,7 @@ function poseUI(){
  if(subject===planeSubject){headControls();return}
  if(!figure()&&!part()||ready!=subject)return
  if(detecting&&human())return
- if(figure()){if(human())studyUI();section('Pose editing')}
+ if(figure()){if(human()){bodyPanel();studyUI()}section('Pose editing')}
  const editingSection=figure()?row():box
  if(figure())btn(editingSection,'Mirror pose',mirrorPose,false,'Swap the left and right sides of this pose without moving the camera').id='mirror-pose'
  if(figure()&&!/hand|elbow|shoulder/.test(joint)){el(box,'small',study?'Drag a joint handle to pose it. Tap the muscle to name it and drag the canvas to orbit.':'Tap the waist, chest or a limb to pose it. Drag empty space to orbit.');let line=row();btn(line,'Quick poses',()=>$('#quick').scrollIntoView({block:'start'}));btn(line,'Saved',()=>$('#book').scrollIntoView({block:'start'}))}
@@ -3800,7 +3873,7 @@ function poseUI(){
  let input=box.lastChild.querySelector('input');input.dataset.angle=k;input.onpointerdown=remember
  }
  p=row();btn(p,'Reset joint',()=>{remember();for(let [k] of controls(joint))delete angles[k];if(/hand|elbow|shoulder/.test(joint)){for(let a of ['depth','neutral','cross'])delete angles[joint[0]+' '+a]}refresh()})
- if(figure())p=editingSection;btn(p,'Save pose',()=>{let n=prompt('Name this pose',(library.get(subject)?.name||subject)+' '+(saved.length+1));if(n?.trim()){saved.push({n:n.trim(),subject,a:{...angles}});persist();ui()}})
+ if(figure())p=editingSection;btn(p,'Save pose',()=>{let n=prompt('Name this pose',(library.get(subject)?.name||subject)+' '+(saved.length+1));if(n?.trim()){saved.push({n:n.trim(),subject,build:builds[subject]?.slice(),a:{...angles}});persist();ui()}})
  section('Quick poses');box.id='quick';p=row();p.className='grid'
  if(figure())for(let [n,a] of Object.entries(poses))btn(p,n,e=>apply(a,e.currentTarget)).dataset.quickPose=n
  else for(let [name,bend,spread] of (hand()?[['Open',0,0],['Fan',0,9],['Fist',75,0],['Point',72,0]]:[['Rest',0,0],['Spread',0,6],['Curl',38,0]]))btn(p,name,e=>{
@@ -3810,7 +3883,7 @@ function poseUI(){
  }
  section('Saved on this device');box.id='book'
  let count=0;for(let item of saved)if(item.subject==subject||figure()&&['Male','Female'].includes(item.subject)){
- count++;let line=row();btn(line,item.n,()=>apply(item.a));btn(line,'Delete',()=>{if(confirm('Delete '+item.n+'?')){saved.splice(saved.indexOf(item),1);persist();ui()}}).style.flex='0'
+ count++;let line=row();btn(line,item.n,()=>apply(item.a,null,item.subject===subject?item.build:null));btn(line,'Delete',()=>{if(confirm('Delete '+item.n+'?')){saved.splice(saved.indexOf(item),1);persist();ui()}}).style.flex='0'
  }
  if(!count)el(box,'small','Save a pose to reuse it here.')
 }
