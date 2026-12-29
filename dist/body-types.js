@@ -1,6 +1,6 @@
 // Shape the already posed skin in bone-local frames. The same surface drives
 // both the atlas binding and the garment sampler. Never mutate the rest data.
-export const fields=['Height','Head size','Shoulders','Chest','Waist','Hips','Arm length','Leg length','Torso length','Muscle','Body fat']
+export const fields=['Height','Head size','Shoulders','Chest','Waist','Hips','Arm length','Leg length','Torso length','Muscle','Body fat','Forearm balance','Shin balance']
 export const standard=()=>fields.map(()=>0)
 const shared={
  Average:standard(), Slim:[0,0,-24,-35,-45,-20,0,8,0,-30,-40],
@@ -17,13 +17,14 @@ export const presets={
  Heavyset:[0,0,20,30,60,30,0,0,0,10,90],
  Stocky:[-46,8,44,28,34,18,-14,-26,0,40,32]}
 }
+for(const list of Object.values(presets))for(const v of Object.values(list))while(v.length<fields.length)v.push(0)
 const smooth=t=>t<=0?0:t>=1?1:t*t*(3-2*t)
 const bell=(v,mid,r)=>smooth(1-Math.abs(v-mid)/r)
 const limited=v=>Math.max(-.22,Math.min(.32,v))
 export const headRatio=a=>(1+a[0]*.0011)*(1+a[1]*.0012)
 
 export function bodyField(values,rig,offset,side,front,hipAxis){
- const [height,head,shoulder,chest,waist,hips,arms,legs,torso,muscle,fat]=values.map(v=>v/100)
+ const [height,head,shoulder,chest,waist,hips,arms,legs,torso,muscle,fat,armSplit=0,legSplit=0]=values.map(v=>v/100)
  const scale=1+height*.11,leg=legs*.115,arm=arms*.105
  const center=k=>rig[k].clone().sub(offset)
  const skull=center('Head'),rib=center('Chest'),pelvis=center('Pelvis')
@@ -32,7 +33,7 @@ export function bodyField(values,rig,offset,side,front,hipAxis){
   arm:center(s+'shoulder'),elbow:center(s+'elbow'),hand:center(s+'hand'),
   hip:center(s+'hip'),knee:center(s+'knee'),foot:center(s+'foot')
  }))
- const lift=leg*Math.max(...limbs.map(l=>l.hip.y-l.foot.y))
+ const lift=Math.max(...limbs.map(l=>leg*(l.hip.y-l.foot.y)+.075*legSplit*(2*l.knee.y-l.hip.y-l.foot.y)))
  const blend=skull.clone(),axis=skull.clone(),delta=skull.clone(),lateral=skull.clone()
  function segment(p,a,b){
   axis.subVectors(b,a)
@@ -69,6 +70,11 @@ export function bodyField(values,rig,offset,side,front,hipAxis){
    v.addScaledVector(side,sign*w*(.016*shoulder+.006*muscle+.009*fat))
    v.addScaledVector(delta.copy(b.elbow).lerp(b.hand,smooth((.64-y)/.139)).sub(b.arm),
     arm*w*smooth((.79-y)/.16))
+   if(armSplit){
+    const upper=smooth((.79-y)/.16),lower=smooth((.64-y)/.13)
+    v.addScaledVector(delta.subVectors(b.elbow,b.arm),-.075*armSplit*w*upper)
+    v.addScaledVector(delta.subVectors(b.hand,b.elbow),.075*armSplit*w*lower)
+   }
   }
   if(lower){
    const bulge=limited(muscle*(.2*bell(y,.397,.145)+.17*bell(y,.18,.104))+.14*fat+.065*hips*bell(y,.445,.133))
@@ -77,6 +83,10 @@ export function bodyField(values,rig,offset,side,front,hipAxis){
    v.addScaledVector(hipAxis,sign*lower*(.009*hips+.006*fat)*smooth((y-.22)/.2))
    v.addScaledVector(delta.copy(b.knee).lerp(b.foot,smooth((.269-y)/.221)).sub(b.hip),
     leg*lower*smooth((.502-y)/.233))
+   if(legSplit){
+    v.addScaledVector(delta.subVectors(b.knee,b.hip),-.075*legSplit*lower*smooth((.502-y)/.233))
+    v.addScaledVector(delta.subVectors(b.foot,b.knee),.075*legSplit*lower*smooth((.269-y)/.221))
+   }
   }
   v.addScaledVector(rise,upper+(1-upper)*w)
   v.y+=lift

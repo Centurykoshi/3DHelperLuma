@@ -1,7 +1,7 @@
-import {fields,presets,standard,bodyField,headRatio} from './body-types.js?v=107'
+import {fields,presets,standard,bodyField,headRatio} from './body-types.js?v=115'
 import {bodyPainter} from './body-paint.js?v=105-filters'
 import {sidebar} from './cloth-lab/sidebar.js?v=14'
-import {bodyDetail} from './body-detail.js?v=108'
+import {bodyDetail} from './body-detail.js?v=115'
 import {rotationControl} from './pivot.js?v=63'
 import {nativeJointsWidget} from './pose-joints-widget.js?v=7-linked'
 import {anatomyPose,sculptSurface} from './anatomy-detail.js?v=1'
@@ -10,7 +10,8 @@ import {CLOTH_STUDIO as LEGACY_CLOTH_STUDIO,CLOTH_BACKDROP,studioRoomSettings,cl
 import {characters} from './characters.js?v=110-imports'
 import {loadFace,faceState,presets as expressions} from './expression.js?v=41'
 import {createLab} from './experimental.js?v=107-body'
-import {raster,refineOutline} from './silhouette.js'
+import {raster,refineOutline} from './silhouette.js?v=115'
+import {modes,fitBuild,projectJoints,quality} from './reference-fit.js'
 import {importedHead} from './asaro.js?v=32'
 
 import {breastLayer} from './tissue.js?v=3'
@@ -953,6 +954,8 @@ async function estimate(file,restored=false){
  if(!img.naturalWidth||!img.naturalHeight)throw Error('Empty image')
  stage='detect'
  if(human())pose()
+ if(human()&&(latestFile!==file||subject!==referenceSubject||!fitBase))fitBase=builds[subject].slice()
+ referenceSubject=subject;fitQuality=null;appliedBuild=null
  lastPose=null;outlineResult=null;compareAmount=0;overlay()
  if(photo)URL.revokeObjectURL(photo)
  photo=source;source=null;latestFile=file
@@ -3428,7 +3431,7 @@ function savedBodies(){
  try{
   const entries=JSON.parse(localStorage.getItem('luma.builds.'+subject)||'[]')
   if(Array.isArray(entries))return entries.filter(e=>typeof e?.name==='string'&&Array.isArray(e.values)&&
-   e.values.length===fields.length&&e.values.every(v=>Number.isInteger(v)&&Math.abs(v)<=100))
+   [11,fields.length].includes(e.values.length)&&e.values.every(v=>Number.isInteger(v)&&Math.abs(v)<=100)).map(e=>({...e,values:Object.assign(standard(),e.values)}))
  }catch{}
  return []
 }
@@ -3990,7 +3993,7 @@ function apply(a,quickButton,build){
  mainJoints.cancel()
  const scroll=quickButton?readPoseDrawerScroll(quickButton):null
  const structuresOpen=scroll&&$('#study-structures')?.open
- if(build){rememberBuild();builds[subject]=build.slice()}else remember()
+ if(build){rememberBuild();builds[subject]=Object.assign(standard(),build)}else remember()
  angles={...a};refresh();if(!study)view(a.matched?'Match':'Full')
  if(structuresOpen){const details=$('#study-structures');if(details)details.open=true}
  restorePoseDrawerScroll(scroll)
@@ -4048,6 +4051,7 @@ photoInput.onchange=()=>{
 function photoFile(row){
  const pick=btn(row(),'Import photo',()=>photoInput.click(),false,'Import a pose from a photo or paste an image')
  pick.id='import-photo'
+ if(human()&&!photo)modePicker(pick.parentElement.parentElement,false)
 }
 let headGesture='Look'
 function poseUI(){
@@ -4303,6 +4307,16 @@ function solveNormal(J,r,lambda){
 const jointKeys=['L shoulder','R shoulder','L elbow','R elbow','L hand','R hand','L hip','R hip','L knee','R knee','L foot','R foot','Head']
 const fitIds=[11,12,13,14,15,16,23,24,25,26,27,28,0]
 let lastPose,variants=[],compareAmount=0
+let fitMode='Hybrid',fitBase=null,fitQuality=null,referenceSubject='',appliedBuild=null
+const refitFacing=()=>facing==='Auto'?0:facing==='Back'?-1:1
+function refitPhoto(p=lastPose){
+ if(!p||poseLocked()||detecting||subject!==referenceSubject)return
+ try{
+  fitPhoto(p,p.flatPose,refitFacing())
+  ui()
+ }catch(e){console.warn('Refit failed',e);msg.textContent='Could not refit. Check the reference points.'}
+}
+
 function uprightPose(p){
  const q=p.image
  if(p.inverted||q[11].y+q[12].y-q[23].y-q[24].y<.14)return p
@@ -4377,7 +4391,7 @@ let cropMode='Auto'
 function faceResidual(face,res,yaw,elev,D,scale,dx,dy){
  const male=subject==='Male',z=male?-.004:0
  const transform=v=>{
-  pelvic(torso(head(v)));v.y-=.5;return v.applyAxisAngle(Y,yaw).applyAxisAngle(X,elev)
+  const restY=v.y;pelvic(torso(head(v)));if(activeBuild())makeBodyField()(v,0,restY,0);v.y-=.5;return v.applyAxisAngle(Y,yaw).applyAxisAngle(X,elev)
  }
  const project=v=>{let a=transform(v),f=D/(D-a.z);return [a.x*f*scale+dx,-a.y*f*scale+dy]}
  const landmarks=[[1,0,.916,.101,1.25],[33,-.027,.935,.081,1],[263,.027,.935,.081,1],[152,0,.873,.088,.6],[61,-.015,.895,.092,.35],[291,.015,.895,.092,.35]]
@@ -4429,7 +4443,23 @@ function footTargets(p,inside){
 }
 function fitPhoto(p,flat=false,force=0){
  if(poseLocked())return
- p=uprightPose(p);remember();lastPose=p
+ const prior={angles,variants,lastPose,outlineResult,fitQuality,fitBase,appliedBuild,undo:undo.slice(),build:builds[subject]}
+ try{
+  if(human()){
+   rememberBuild()
+   if(!fitBase||appliedBuild&&builds[subject].some((v,i)=>v!==appliedBuild[i]))fitBase=builds[subject].slice()
+   builds[subject]=fitBase.slice()
+  }else remember()
+  fitReference(p,flat,force)
+  appliedBuild=builds[subject]?.slice()
+ }catch(error){
+  if(human())builds[subject]=prior.build
+  ;({angles,variants,lastPose,outlineResult,fitQuality,fitBase,appliedBuild,undo}=prior)
+  pose();throw error
+ }
+}
+function fitReference(p,flat,force){
+ p=uprightPose(p);lastPose=p
  let q=p.image
  const {cropped,hipVisible}=classify(p)
  const partial=cropMode=='Upper body'||(cropMode=='Auto'&&cropped)
@@ -4455,7 +4485,7 @@ function fitPhoto(p,flat=false,force=0){
  const feet=partial||flat?[]:footTargets(p,inside)
  for(const {s} of feet)params.push([s+' ankle',-40,60,38],[s+' toe turn',-25,25,14])
  const targets=fitIds.map(i=>q[i]||{x:0,y:0})
- const weights=fitIds.map(i=>confidence(i)*(i==0?(face?.18:.5):1))
+ const weights=fitIds.map(i=>confidence(i)*(q[i]?.locked?4:q[i]?.edited?2:i==0?(face?.18:.5):1))
  // If both wrists collapse onto one visible hand, trust the better observed arm.
  for(const [i,j] of [[2,3],[4,5]]){
   if(Math.hypot(targets[i].x-targets[j].x,targets[i].y-targets[j].y)<.03){
@@ -4474,7 +4504,7 @@ function fitPhoto(p,flat=false,force=0){
    [11,13,15].every(j=>Number.isFinite(p[j+i]?.z))
  })
  if(overhead)for(const limit of params)if(limit[0].endsWith(' roll')){limit[1]=-95;limit[2]=95}
- const cameraWeights=weights.map((w,i)=>fitIds[i]===0?w:w*w)
+ const cameraWeights=weights.map((w,i)=>Math.min(3,fitIds[i]===0?w:w*w))
  let fit
  function residual(){
   const sk=positions(),yaw=-angles.Yaw*rad,elev=angles.Camera*rad,D=.6/Math.tan(angles.Lens*rad/2)
@@ -4613,8 +4643,13 @@ function fitPhoto(p,flat=false,force=0){
     angles[s+'bend']=92
    }
   }
+  relax(24)
+  let error=norm(residual())
+  results.push({error,pose:{...angles,matched:1,inverted:!!p.inverted,...fit,aspect:p.aspect||.7}})
+ }
+ function relax(n){
   let lambda=.00001
-  for(let iteration=0;iteration<24;iteration++){
+  for(let iteration=0;iteration<n;iteration++){
    let r=residual(),cost=norm(r),orig={...angles}
    let J=params.map(([key])=>{angles[key]+=.25;let z=residual();angles[key]=orig[key];return z.map((x,i)=>(x-r[i])*4)})
    const step=solveNormal(J,r,lambda)
@@ -4622,10 +4657,23 @@ function fitPhoto(p,flat=false,force=0){
    let next=norm(residual())
    if(next>=cost){angles=orig;lambda*=5}else{lambda=Math.max(1e-7,lambda*.55);if(cost-next<1e-9)break}
   }
-  let error=norm(residual())
-  results.push({error,pose:{...angles,matched:1,inverted:!!p.inverted,...fit,aspect:p.aspect||.7}})
  }
  results.sort((a,b)=>a.error-b.error)
+ if(human()&&fitMode!=='Pose only'){
+  angles={...results[0].pose}
+  const measure=()=>{residual();return projectJoints(positions(),jointKeys,{...angles,...fit})}
+  const headSpan=()=>{
+   const deform=makeBodyField()
+   const v=(y,z)=>deform(pelvic(torso(head(point(0,y,z)))),0,y,0)
+   const [a,b]=projectJoints({a:v(.979,.069),b:v(.873,.088)},['a','b'],{...angles,...fit})
+   return Math.hypot(a.x-b.x,a.y-b.y)
+  }
+  fitBuild({body:builds[subject],measure,solve:solveNormal,target:targets,weights,partial,face,headSpan})
+  for(const row of results){
+   angles={...row.pose};relax(6);row.error=norm(residual());row.pose={...angles,...fit}
+  }
+  results.sort((a,b)=>a.error-b.error)
+ }
  variants=results.map(r=>r.pose)
  angles={...variants[0]}
  // Infer gaze, ankle and wrist orientation only where distal points are visible.
@@ -4653,12 +4701,19 @@ function fitPhoto(p,flat=false,force=0){
     if(!partial&&!feet.some(f=>f.s===side[0]))outlineParams.push([side+'ankle',-40,60])
     if(!p.hands?.[side==='L '?0:1])outlineParams.push([side+'wrist',-65,65])
    }
+   if(fitMode==='Match reference'&&human()){
+    const adjustable=[3,4,10]
+    if(hips)adjustable.push(5)
+    for(const i of adjustable)outlineParams.push(['build:'+i,-100,100])
+   }
    outlineResult=fitMask(p.mask,outlineParams,weights)
   }catch(error){
    angles=first;pose();console.warn('Outline unavailable. Retaining landmark fit.',error)
   }
  }
  variants[0]={...angles}
+ const overlap=outlineResult?.after??(p.mask&&human()?raster(full.attributes.position.array,full.index.array,angles,p.mask).score:null)
+ fitQuality=quality(projectJoints(positions(),jointKeys,angles),targets,weights,fitIds.map(i=>q[i]?.detected??q[i]?.visibility??0),overlap)
  view('Match')
 }
 let outlineResult=null
@@ -4666,26 +4721,40 @@ function fitMask(mask,params,weights){
  const original={...angles},surface=full.attributes.position.array,index=full.index.array
  const before=raster(surface,index,angles,mask).score
  if(before<.23||before>.997)return {before,after:before,original,subject}
- const working={...original}
+ const working={...original},prior=builds[subject]?.slice()
+ const shapeKeys=params.filter(([k])=>k.startsWith('build:')).map(([k])=>[k,+k.slice(6)])
  for(const [k] of params)working[k]??=0
+ for(const [k,i] of shapeKeys)working[k]=prior[i]
+ const sync=()=>{for(const [k,i] of shapeKeys)builds[subject][i]=working[k]}
  angles=working
  const ids=lite?subset:null,tri=lite?lite.index.array:index
  const buffer=new Float32Array((ids?ids.length:surface.length/3)*3)
- const mesh=()=>({xyz:writePoseVertices(buffer,ids),index:tri})
- const sample=list=>writePoseVertices(new Float32Array(list.length*3),ids?list.map(i=>ids[i]):list)
+ function shaped(out,indices){
+  sync()
+  writePoseVertices(out,indices)
+  if(human())shapeSkin(out,base,indices)
+  return out
+ }
+ const mesh=()=>({xyz:shaped(buffer,ids),index:tri})
+ const sample=list=>shaped(new Float32Array(list.length*3),ids?list.map(i=>ids[i]):list)
  const joints=()=>{
+  sync()
   const sk=positions()
   return jointKeys.flatMap(k=>sk[k].toArray())
  }
- refineOutline({mask,a:working,params,weights,joints,solve:solveNormal,mesh,sample})
- pose()
- const after=raster(surface,index,working,mask).score
- if(!(after>before+.001)){
-  angles=original;pose()
-  return {before,after:before,original,subject}
- }
- return {before,after,original,subject}
+ try{
+  refineOutline({mask,a:working,params,weights,joints,solve:solveNormal,mesh,sample})
+  sync()
+  for(const [k,i] of shapeKeys){builds[subject][i]=Math.round(builds[subject][i]);delete working[k]}
+  pose()
+  const after=raster(surface,index,working,mask).score
+  if(after>before+.001)return {before,after,original,originalBuild:prior,finalBuild:builds[subject]?.slice(),subject}
+ }catch(e){if(prior)builds[subject]=prior;throw e}
+ if(prior)builds[subject]=prior
+ angles=original;pose()
+ return {before,after:before,original,subject}
 }
+
 function matchCamera(){
  const a=angles
  if(!a.matched||!figure()||frame!='Match')return
@@ -4704,9 +4773,120 @@ function overlay(){
  if(!o.hidden){if(o.src!=photo)o.src=photo;o.style.opacity=compareAmount/100}
  else o.removeAttribute('src')
 }
+function modePicker(parent,refit){
+ const group=el(parent,'div','','fitPicker')
+ el(group,'strong','Photo fit')
+ const menu=el(group,'select')
+ menu.setAttribute('aria-label','Photo fit')
+ const descriptions=['Match skeletal proportions and keep your physique.','Keep your model’s proportions and match the pose.','Fit the skeleton and visible silhouette when available.']
+ const hint=el(group,'small')
+ for(const m of modes)el(menu,'option',m)
+ menu.value=fitMode
+ const explain=()=>hint.textContent=descriptions[menu.selectedIndex]
+ explain()
+ menu.disabled=!!detecting||poseLocked()
+ menu.onchange=()=>{
+  fitMode=menu.value;explain()
+  if(refit)refitPhoto()
+ }
+}
+function editLandmarks(){
+ if(!lastPose||poseLocked()||detecting)return
+ const dialog=el(document.body,'dialog','','pointEditor')
+ dialog.setAttribute('aria-label','Edit landmarks')
+ const draft=structuredClone(lastPose),q=draft.image,sign=draft.inverted?-1:1
+ const W=Math.min(1,draft.aspect),H=Math.min(1,1/draft.aspect)
+ const top=el(dialog,'div','','editBar')
+ el(top,'strong','Edit landmarks')
+ btn(top,'Cancel',()=>dialog.close())
+ const view=el(dialog,'div','','fitCanvas')
+ view.style.aspectRatio=String(draft.aspect)
+ view.style.width='min(100%, '+(draft.aspect*55)+'dvh)'
+ const img=el(view,'img');img.src=photo;img.draggable=false;img.alt='Pose reference'
+ const svg=document.createElementNS('http://www.w3.org/2000/svg','svg')
+ view.append(svg)
+ const edges=[[11,12],[11,13],[13,15],[12,14],[14,16],[11,23],[12,24],[23,24],[23,25],[25,27],[24,26],[26,28]]
+ const lines=edges.map(()=>{const l=document.createElementNS(svg.namespaceURI,'line');svg.append(l);return l})
+ const legend=el(dialog,'div','','fitLegend')
+ for(const [text,color] of [['Reliable','#67e2ac'],['Uncertain','#ffcc62'],['Missing / obscured','#ff7373']])el(legend,'span',text).style.color=color
+ const bar=el(dialog,'div','','editBar')
+ const picker=el(bar,'select');picker.setAttribute('aria-label','Selected landmark')
+ let selected=11
+ const lock=btn(bar,'Lock',()=>{q[selected].locked=!q[selected].locked;draw()})
+ const undoPoint=btn(bar,'Reset point',()=>{q[selected]={...lastPose.image[selected]};draw()})
+ el(dialog,'small','Drag a point or select it and tap the image. Locked points stay fixed as targets during refitting.')
+ const footer=el(dialog,'div','','editBar')
+ el(footer,'span','')
+ btn(footer,'Refit pose',()=>{
+  for(const i of fitIds)if(q[i].edited&&[15,16].includes(i)&&draft.hands)draft.hands[i-15]=null
+  dialog.close();refitPhoto(draft)
+ },true)
+ const dots=new Map()
+ const px=i=>clamp(.5+sign*q[i].x/W,.012,.988)*100+'%'
+ const py=i=>clamp(.5+sign*q[i].y/H,.012,.988)*100+'%'
+ function draw(){
+  picker.value=String(selected)
+  lock.textContent=q[selected].locked?'Unlock':'Lock'
+  lock.setAttribute('aria-pressed',String(!!q[selected].locked))
+  undoPoint.disabled=!!q[selected].locked
+  for(const [i,b] of dots){
+   const a=q[i],score=Math.abs(a.x)>W/2||Math.abs(a.y)>H/2?0:a.visibility
+   b.style.left=px(i);b.style.top=py(i)
+   b.style.backgroundColor=score>=.72?'#67e2ac':score>=.33?'#ffcc62':'#ff7373'
+   b.classList.toggle('picked',i===selected)
+   b.classList.toggle('fixed',!!a.locked)
+  }
+  edges.forEach(([a,b],i)=>{
+   const line=lines[i]
+   line.setAttribute('x1',px(a));line.setAttribute('y1',py(a))
+   line.setAttribute('x2',px(b));line.setAttribute('y2',py(b))
+   line.style.opacity=Math.min(q[a].visibility,q[b].visibility)>.33?1:.26
+  })
+ }
+ function edit(x,y){
+  const a=q[selected];if(a.locked)return
+  a.detected??=a.visibility
+  a.x=sign*(clamp(x)-.5)*W;a.y=sign*(clamp(y)-.5)*H
+  a.edited=true;a.visibility=1;draw()
+ }
+ function move(e){
+  const rect=view.getBoundingClientRect()
+  edit((e.clientX-rect.left)/rect.width,(e.clientY-rect.top)/rect.height)
+ }
+ fitIds.forEach((i,j)=>{
+  const name=jointKeys[j].replace('L ','Left ').replace('R ','Right ').replace('hand','wrist').replace('foot','ankle').replace('Head','Nose')
+  el(picker,'option',name).value=i
+  const b=btn(view,'',()=>{selected=i;draw()},false,name)
+  b.setAttribute('aria-label',name);b.className='fitDot';dots.set(i,b)
+  b.onpointerdown=e=>{e.stopPropagation();selected=i;b.setPointerCapture(e.pointerId);draw()}
+  b.onpointermove=e=>{if(b.hasPointerCapture(e.pointerId))move(e)}
+  b.onkeydown=e=>{
+   if(!e.key.startsWith('Arrow'))return
+   e.preventDefault();selected=i
+   edit(.5+sign*q[i].x/W+((e.key==='ArrowRight')-(e.key==='ArrowLeft'))/view.clientWidth,.5+sign*q[i].y/H+((e.key==='ArrowDown')-(e.key==='ArrowUp'))/view.clientHeight)
+  }
+ })
+ view.onpointerdown=move
+ picker.onchange=()=>{selected=Number(picker.value);draw()}
+ dialog.onclose=()=>dialog.remove()
+ draw();dialog.showModal()
+}
+
 function fittingControls(){
  if(!photo||!lastPose||!figure())return
  section('Reference match');box.id='reference-fit'
+ if(subject===referenceSubject&&human()){
+  modePicker(box,true)
+  const edits=row()
+  btn(edits,'Edit landmarks',editLandmarks)
+  btn(edits,'Refit pose',()=>refitPhoto())
+  if(fitQuality){
+   const stats=el(box,'div','','fitStats')
+   el(stats,'strong','Last fit')
+   for(const [label,value] of fitQuality){el(stats,'span',label);el(stats,'b',value)}
+   el(stats,'small','Joint error uses the long side of the image. Segment error compares visible projected lengths. Lower errors are better.')
+  }
+ }
  let line=row()
  btn(line,'Match view',()=>{if(!angles.matched){remember();angles={...variants[0]};pose()}view('Match')},frame=='Match')
  btn(line,'Alternate fit',()=>{if(variants.length){remember();let n=variants.findIndex(a=>a.Yaw===angles.Yaw);angles={...variants[(n+1)%variants.length]};refresh();view('Match')}})
@@ -4725,12 +4905,13 @@ function fittingControls(){
    for(const [title,fit] of [['Before outline',result.original],['Refined fit',variants[0]]]){
     btn(buttons,title,()=>{
      if(poseLocked())return
-     remember();angles={...fit};pose();view('Match');ui()
+     if(human()){rememberBuild();builds[subject]=(title==='Before outline'?result.originalBuild:result.finalBuild).slice()}else remember()
+     angles={...fit};pose();view('Match');ui()
     })
    }
   }
  }else if(!lastPose.mask)el(box,'small','No usable outline. Using joint landmarks.')
- options(['Auto','Upper body','Full body'],cropMode,n=>{cropMode=n;fitPhoto(lastPose,lastPose.flatPose,facing=='Auto'?0:facing=='Back'?-1:1)})
+ options(['Auto','Upper body','Full body'],cropMode,n=>{cropMode=n;refitPhoto()})
  if(lastPose.face)el(box,'small','Face tracked · Tap the head to refine turn, chin angle and tilt.')
  const count=lastPose.hands?.filter(Boolean).length||0
  el(box,'small',(angles.partial?'Upper body · Legs at rest':'Full body')+' · '+(count?count+' hand'+(count==1?'':'s')+' tracked':'Wrist estimates only'))

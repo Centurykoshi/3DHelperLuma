@@ -56,3 +56,21 @@ main .study-guide span.picker{pointer-events:auto;position:relative;padding:0;ba
 .study-guide span b{font-weight:500}
 .study-guide span [hidden]{display:none!important}
 @media(max-width:700px){main .study-guide span.picker{max-width:calc(100% - 16px);justify-self:center}.study-guide span.picker select{font-size:11px;padding-left:10px;padding-right:23px;min-height:30px}.study-guide span.picker::after{right:10px}}
+#panel .fitPicker,#panel .fitStats{display:grid;grid-template-columns:1fr minmax(0,1.7fr);align-items:center;gap:7px 10px;font-size:12px}
+#panel .fitPicker small,#panel .fitStats :is(strong,small){grid-column:1/-1;margin:0}
+#panel .fitStats{grid-template-columns:1fr auto;padding:12px;background:#0d10172e;border-radius:12px}
+#panel .fitStats b{text-align:right;font-variant-numeric:tabular-nums}
+dialog.pointEditor{width:min(680px,96vw);max-height:96dvh;padding:16px;background:#191c24;color:white;overflow:auto;border:1px solid #ffffff20;border-radius:18px}
+dialog.pointEditor::backdrop{background:#060911bb}
+.pointEditor .editBar,.fitLegend{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin:9px 0}
+.pointEditor .editBar select{min-width:110px;width:auto;flex:1}
+.pointEditor .editBar button{min-height:34px;font-size:13px}
+.pointEditor .editBar:last-child button{background:#c6bcff;color:#171525}
+.pointEditor .fitLegend{font-size:12px;justify-content:center;gap:15px}
+.pointEditor .fitCanvas{position:relative;display:block;margin:12px auto;touch-action:none;user-select:none}
+.pointEditor .fitCanvas :is(img,svg){position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.pointEditor svg line{stroke:white;stroke-width:2;filter:drop-shadow(0 1px 2px #0008)}
+.pointEditor .fitCanvas button.fitDot{position:absolute;padding:0;width:16px;height:16px;min-height:0;min-width:0;border:2px solid #131722;border-radius:50%;cursor:grab;touch-action:none;transform:translate(-50%,-50%);box-shadow:0 0 0 1px #fffd}
+.pointEditor .fitCanvas .fitDot.picked{outline:2px solid #fff;outline-offset:3px;z-index:3}
+.pointEditor .fitCanvas .fitDot.fixed{border-radius:3px;cursor:pointer}
+.pointEditor .fitDot:before{content:'';position:absolute;inset:-6px}

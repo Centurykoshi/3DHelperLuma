@@ -92,7 +92,7 @@ export function refineOutline({mask,a,params,joints,weights,solve,mesh,sample}){
  let image=render()
  if(image.score<.23||image.score>.997)return
  const keys=params.map(([k,min,max])=>{
-  const radius=k==='dx'||k==='dy'?.022:k==='scale'?a.scale*.045:/Yaw|Camera/.test(k)?5:/bend|knee|lift|reach|open|hip|cross/.test(k)?14:8
+  const radius=k.startsWith('build:')?48:k==='dx'||k==='dy'?.022:k==='scale'?a.scale*.045:/Yaw|Camera/.test(k)?5:/bend|knee|lift|reach|open|hip|cross/.test(k)?14:8
   return {k,min:Math.max(min,start[k]-radius),max:Math.min(max,start[k]+radius),radius}
  })
  const anchor=()=>Array.from(project(joints(),a,mask),(v,j)=>(v-original[j])*weights[j>>1])
