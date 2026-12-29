@@ -1,4 +1,4 @@
-import {bodyPainter} from './body-paint.js?v=4'
+import {bodyPainter} from './body-paint.js?v=105-filters'
 import {sidebar} from './cloth-lab/sidebar.js?v=14'
 import {bodyDetail} from './body-detail.js?v=11'
 import {rotationControl} from './pivot.js?v=63'
@@ -8,7 +8,7 @@ import {studioReflection,lightRoom} from './reflection.js?v=54-cloth-actual'
 import {CLOTH_STUDIO as LEGACY_CLOTH_STUDIO,CLOTH_BACKDROP,studioRoomSettings,clothLightingFill,nativeLabToneMapping,direction as clothDirection,directionAngles,labInputAngles,wrapLabAzimuth} from './cloth-studio-light.js?v=2-actual'
 import {characters} from './characters.js?v=56'
 import {loadFace,faceState,presets as expressions} from './expression.js?v=41'
-import {createLab} from './experimental.js?v=78-linked'
+import {createLab} from './experimental.js?v=105-ruler'
 import {raster,refineOutline} from './silhouette.js'
 import {importedHead} from './asaro.js?v=32'
 
@@ -3475,6 +3475,7 @@ function pick(e,x,y){
 }
 main.addEventListener('pointerdown',e=>{
  if(poseEditBlocked()){studyGesture.cancel();return}
+ if(lab?.measuring()){studyGesture.cancel();return}
  if(mainJoints.owns(e.target))return
  if(study&&e.target===canvas){
   // The canvas stays with OrbitControls: a short single click names anatomy;

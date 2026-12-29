@@ -101,3 +101,12 @@ body.lab-open main.comparing #study-stage :is(#leader,#muscle-readout):not([hidd
 
 #panel .body-paint button[aria-pressed=true]:not(:disabled):hover{background:linear-gradient(145deg,#fff,#eee);color:#161616}
 #panel .body-paint button:disabled{opacity:.43}
+
+#panel .paint-row.paint-brushes{grid-template-columns:repeat(4,minmax(0,1fr))}
+#panel .paint-brushes button{font-size:11px;padding:5px 1px}
+#panel .paint-palette[hidden]{display:none}
+#panel .measure-result{display:block;width:100%;text-align:center;padding:10px 0;color:white;font:600 16px system-ui;font-variant-numeric:tabular-nums}
+#panel .measure-scale{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:10px 0}
+#panel .measure-scale input{max-width:90px;padding:7px;border:1px solid #fff4;border-radius:8px;background:#0003;color:#fff}
+canvas.measuring{cursor:crosshair}
+@media(max-width:370px){#panel .paint-row.paint-brushes{grid-template-columns:repeat(2,minmax(0,1fr))}}

@@ -2,7 +2,7 @@ import * as T from './three.js'
 
 // A stroke is a chain of tapered capsules in the body's undeformed coordinates.
 // Both the interactive and the refined meshes carry these same coordinates.
-const brushes=['Hard','Soft','Airbrush','Pencil','Smudge','Eraser']
+const brushes=['Hard','Soft','Airbrush','Pencil','Smudge','Eraser','Blur','Blend']
 const swatches=['#f7f4ed','#292731','#bc4542','#ef9169','#eec36c','#699c86','#467ddb','#a682cf']
 const v=()=>new T.Vector3()
 const distance=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1],a[2]-b[2])
@@ -21,20 +21,25 @@ void pigment(inout vec4 layer, float amount, vec4 ink){
  float a=(1.-layer.a)*amount;
  layer+=vec4(ink.rgb*step(0.,ink.a),1.)*a;
 }
-vec4 bodyPaint(int layerID){
- ivec3 g=clamp(ivec3(floor((paintXYZ+vec3(.64,.14,.64))*31.25)),ivec3(0),ivec3(39));
+vec4 readPaint(vec3 atPoint,int layerID,vec3 normalRest,int cutoff,out vec4 front,out vec4 mask,out float topOpacity){
+ front=vec4(0.);mask=vec4(0.);topOpacity=0.;
+ float selectedMask=0.;
+ ivec3 g=clamp(ivec3(floor((atPoint+vec3(.64,.14,.64))*31.25)),ivec3(0),ivec3(39));
  int k=g.x+40*g.y+1600*g.z;
  int ptr=int(texelFetch(paintHeads,ivec2(k%256,k/256),0).r);
  vec4 accum=vec4(0.), ink=vec4(0.);
  float strength=0.,groupId=0.;
- vec3 normalRest=normalize(cross(dFdx(paintXYZ),dFdy(paintXYZ)));
+
  float coverage=0.;
  while(ptr>0){
   vec2 link=texelFetch(paintLinks,ivec2(ptr%256,ptr/256),0).rg;
   ptr=int(link.y);
+  if(cutoff>0&&int(link.x)+1>=cutoff)continue;
   int i=int(link.x)*5;
   vec4 opts=markAt(i+3);
-  if(int(opts.z)!=layerID)continue;
+  if((int(opts.z)%2)!=layerID)continue;
+  bool filtering=opts.z>=2.;
+  if(filtering&&(cutoff>0||(selectedMask>0.&&selectedMask!=opts.x)))continue;
   if(opts.x!=groupId){
    if(strength>0.){
     coverage+=(1.-accum.a)*strength*step(0.,ink.a);
@@ -45,15 +50,25 @@ vec4 bodyPaint(int layerID){
   }
   vec4 a=markAt(i),b=markAt(i+1);
   vec3 ab=b.xyz-a.xyz;
-  float f=clamp(dot(paintXYZ-a.xyz,ab)/max(dot(ab,ab),1.e-12),0.,1.);
+  float f=clamp(dot(atPoint-a.xyz,ab)/max(dot(ab,ab),1.e-12),0.,1.);
   vec4 q=mix(a,b,f);
-  float d=length(paintXYZ-q.xyz);
+  float d=length(atPoint-q.xyz);
   if(d>q.w+.001)continue;
   vec4 n=markAt(i+4);
   if(dot(n.xyz,normalRest)<-.12)continue;
   float falloff=1.-smoothstep(min(q.w*opts.y,q.w-.00025),q.w+.00012,d);
   vec4 c=markAt(i+2);
   float power=falloff*abs(c.a)*mix(opts.w,n.w,f);
+  if(filtering){
+   if(power>mask.x){
+    if(selectedMask==0.){
+     front=vec4(accum.rgb,coverage);topOpacity=accum.a;
+     accum=vec4(0.);coverage=0.;selectedMask=opts.x;
+    }
+    mask=vec4(power,q.w*.48,link.x+1.,opts.z>=4.?1.:0.);
+   }
+   continue;
+  }
   if(power>strength){strength=power;ink=c;}
  }
  if(strength>0.&&accum.a<=.999){
@@ -62,6 +77,33 @@ vec4 bodyPaint(int layerID){
  }
  return vec4(accum.rgb,coverage);
 }
+
+// Filter opacity is a mask, never a new pigment. Neighbour samples read
+// only earlier marks, so a later pencil stroke stays sharp over a blur.
+vec4 bodyPaint(int layerID){
+ vec3 dx=dFdx(paintXYZ),dy=dFdy(paintXYZ);
+ vec3 normalRest=normalize(cross(dx,dy));
+ vec4 front,mask;float topOpacity;
+ vec4 base=readPaint(paintXYZ,layerID,normalRest,0,front,mask,topOpacity);
+ if(mask.x<=0.)return base;
+ vec3 u=normalize(dx);
+ vec3 v=cross(normalRest,u);
+ vec4 sum=base*4.;
+ for(int j=0;j<12;j++){
+  float phi=float(j)*2.39996323;
+  float radius=sqrt((float(j)+.5)/12.)*mask.y;
+  vec3 q=paintXYZ+(cos(phi)*u+sin(phi)*v)*radius;
+  vec4 unused,skip;float ignored;
+  sum+=readPaint(q,layerID,normalRest,int(mask.z),unused,skip,ignored);
+ }
+ vec4 filtered=sum/16.;
+ if(mask.w>0.5){
+  // Blend mixes pigments but keeps the original layer coverage.
+  filtered=vec4(sum.rgb*(base.a/max(.00001,sum.a)),base.a);
+ }
+ return vec4(front.rgb,front.a)+mix(base,filtered,mask.x)*(1.-topOpacity);
+}
+
 `
 // Index capsules by small rest-space cells. Unpainted pixels only need a lookup.
 function atlas(){
@@ -77,7 +119,7 @@ function atlas(){
  function append(stroke,a,b,n,opacity,group,color){
   const radius=Math.max(a[3],b[3])+.0002
   marks=grow(marks,count*5+4,uniforms.paintMarks)
-  marks.image.data.set([...a.slice(0,4),...b.slice(0,4),...color,opacity,group,stroke.hard,stroke.layer,a[4],...n,b[4]],count*20)
+  marks.image.data.set([...a.slice(0,4),...b.slice(0,4),...color,opacity,group,stroke.hard,stroke.layer+(stroke.filter||0),a[4],...n,b[4]],count*20)
   const bins=(i,offset)=>[Math.min(a[i],b[i])-radius,Math.max(a[i],b[i])+radius].map(x=>clamp(Math.floor((x+offset)*31.25),0,39))
   const [x,X]=bins(0,.64),[y,Y]=bins(1,.14),[z,Z]=bins(2,.64)
   const cells=heads.image.data
@@ -271,7 +313,7 @@ export function bodyPainter({stage,canvas,material,read,redraw,books}){
  function sampleInk(p){
   for(let j=data.strokes.length-1;j>=0;j--){
    const s=data.strokes[j]
-   if(s===stroke||s.layer!==layer)continue
+   if(s===stroke||s.filter||s.layer!==layer)continue
    for(let i=s.points.length-1;i>=0;i--){
     const q=s.points[i]
     if(distance(p,q)<=q[3]||s.mirror&&distance([-p[0],p[1],p[2]],q)<=q[3])
@@ -325,8 +367,9 @@ export function bodyPainter({stage,canvas,material,read,redraw,books}){
   const picked=(brush===4||e.altKey)?sampleInk(h.xyz):null
   if(e.altKey){if(picked){color='#'+new T.Color(...picked).getHexString();refresh()}return}
   if(brush===4&&!picked)return
+  if(brush>=6&&!data.strokes.some(s=>s.layer===layer&&!s.filter&&s.opacity>0))return
   data.record()
-  stroke={points:[],layer,color:picked?picked.slice():new T.Color(color).toArray(),opacity:(brush===5?-1:brush===2?.22:brush===4?.55:1)*opacity/100,hard:hard/100,flow:brush===2,mirror}
+  stroke={points:[],layer,filter:brush===6?2:brush===7?4:0,color:picked?picked.slice():new T.Color(color).toArray(),opacity:(brush===5?-1:brush===2?.22:brush===4?.55:1)*opacity/100,hard:hard/100,flow:brush===2,mirror}
   data.strokes.push(stroke);id=e.pointerId;canvas.setPointerCapture(id)
   dab(e,h);preview(e)
  },true)
@@ -379,8 +422,9 @@ export function bodyPainter({stage,canvas,material,read,redraw,books}){
     const b=button(layers,label,()=>{layer=i;show()})
     pressed(b,i===layer)
    }
-   make(content,'small','paint-help',layer?'Unlit marks over the surface.':'Body color that responds to light.')
+   make(content,'small','paint-help',brush===6?'Soften paint and its edges on this layer.':brush===7?'Mix nearby paint colors without spreading the outline.':layer?'Unlit marks over the surface.':'Body color that responds to light.')
    const palette=make(content,'div','paint-palette')
+   palette.hidden=brush>=6
    const well=make(palette,'input','');well.type='color';well.setAttribute('aria-label','Paint color')
    well.oninput=()=>{color=well.value;refresh()}
    const colors=swatches.map(c=>{
@@ -389,7 +433,7 @@ export function bodyPainter({stage,canvas,material,read,redraw,books}){
    })
    const group=make(content,'div','paint-row paint-brushes')
    brushes.forEach((label,i)=>{
-    const b=button(group,label,()=>{brush=i;size=[32,56,64,5,42,40][i];hard=[88,12,0,92,28,78][i];show()})
+    const b=button(group,label,()=>{brush=i;size=[32,56,64,5,42,40,54,48][i];hard=[88,12,0,92,28,78,10,22][i];show()})
     pressed(b,i===brush)
    })
    function slider(label,value,min,max,unit,change){
@@ -400,7 +444,7 @@ export function bodyPainter({stage,canvas,material,read,redraw,books}){
     input.oninput=()=>{output.textContent=input.value+unit;change(+input.value)}
    }
    slider('Size',size,2,128,' px',x=>size=x)
-   slider('Opacity',opacity,1,100,'%',x=>opacity=x)
+   slider(brush>=6?'Strength':'Opacity',opacity,1,100,'%',x=>opacity=x)
    slider('Hardness',hard,0,100,'%',x=>hard=x)
    slider('Layer',Math.round(data.alpha[layer]*100),0,100,'%',x=>{data.alpha[layer]=x/100;data.changed('alpha')})
    const row=make(content,'div','paint-row')
