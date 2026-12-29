@@ -13,7 +13,7 @@ import {createLab} from './experimental.js?v=107-body'
 import {raster,refineOutline} from './silhouette.js'
 import {importedHead} from './asaro.js?v=32'
 
-import {breastLayer} from './tissue.js?v=4'
+import {breastLayer} from './tissue.js?v=3'
 import {bindFemale} from './female-bind.js?v=108'
 import {loadAtlas} from './female-atlas.js?v=3'
 import * as T from './three.js'
@@ -1505,10 +1505,11 @@ async function beginMuscleStudy(){
     stage.deform=()=>{
      const g=model.geometry
      deform(g.attributes.position.array,g===full)
-     stage.tissue?.update(g,g===full?base:rows)
+     stage.tissue?.update(g,null,g===full?base:rows)
     }
     if(subject==='Female'){
-     stage.tissue=breastLayer(T,volume.items,parts,muscleInfo)
+     stage.tissue=breastLayer(T,base,volume.items.find(m=>muscleInfo[m.userData.id]?.name.endsWith('Pectoralis major'))?.material)
+     stage.tissue.set(true,84)
      volume.root.add(stage.tissue.mesh)
     }
     stage.deform()
