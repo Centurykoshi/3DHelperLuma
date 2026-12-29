@@ -1,0 +1,50 @@
+.atelier #inspector.gallery #section-toggle:after,.atelier #inspector.gallery #panel,.atelier #panel>.filtered,.atelier #tabs [data-tool=Expression],.atelier .modes[hidden]{display:none!important}
+.atelier #tabs.dock{position:fixed!important;inset:auto auto 20px calc((100% - var(--room))/2)!important;transform:translateX(-50%)!important;display:flex;flex-flow:row nowrap!important;gap:3px!important;padding:6px!important;width:max-content!important;max-width:calc(100% - var(--room) - 24px)!important;overflow:auto;scrollbar-width:none}
+.atelier #tabs.dock button{display:flex;flex-flow:column!important;align-items:center;justify-content:center;margin:0!important;padding:6px 9px!important;min-width:68px!important;flex:1 0 auto!important;height:56px!important;min-height:0!important;font-size:11px!important;gap:5px!important;background:transparent!important;border:none!important;box-shadow:none!important;color:#c5c7d1!important;border-radius:11px}
+.atelier #tabs.dock button:before{display:none}
+.atelier #tabs.dock button.chosen,.atelier .rail button.on{background:#b0a0ff30!important;color:#d2caff!important}
+.atelier #tabs.dock button svg{width:21px;height:21px}
+.atelier .rail{position:fixed;top:50%;left:20px;transform:translateY(-50%);padding:5px;display:grid;gap:4px;z-index:4}
+.atelier :is(.rail) button{border:0!important;box-shadow:none!important;min-height:0;padding:0;font-size:12px;font-weight:500;letter-spacing:0;background:transparent;color:#c7c9d6;cursor:pointer;border-radius:8px;transition:background .15s}
+.atelier .rail button{width:37px;height:37px;display:grid;place-items:center}
+.atelier :is(.rail,#tabs.dock) button:hover{background:#ffffff18!important;color:white!important}
+.atelier .helpLine{position:fixed;bottom:101px;left:calc((100% - var(--room))/2);transform:translateX(-50%);font-size:11px;color:#d2d5e3;pointer-events:none;white-space:nowrap;text-shadow:0 1px 5px #121624}
+.atelier .helpLine b{color:white;font-weight:500}
+body.atelier .helpLine{left:22px;transform:none;bottom:22px}
+@media(max-width:1190px){body.atelier .helpLine{display:none}}
+body.atelier.focused #study-stage :is(.lamp,#beam,#bearing,#hint,#leader,#muscle-readout,.pose-handles,#digit-joints,#main-donor-joints){display:none!important}
+@media(max-height:840px) and (min-width:701px){
+body.atelier #tabs.dock{bottom:10px!important}
+body.atelier #tabs.dock button{height:48px!important}
+}
+body.atelier.focused button.exitFocus{display:block!important;z-index:10;opacity:.7;background:#171924;color:white;padding:8px 14px;border:0;border-radius:9px}
+body.atelier{--room:0px}
+@media(min-width:901px) and (min-height:520px){body.atelier.panel-open{--room:var(--studio-width)}}
+.atelier :is(.rail.glass,#tabs.dock,.envTools.glass){background:#151720ed!important;box-shadow:0 6px 26px #11122230,inset 0 1px #ffffff0d!important;border:none!important;backdrop-filter:blur(18px);border-radius:16px}
+.atelier :is(#panel>.filtered,#tabs.dock [data-tool=Expression]),.atelier:not(.focused) .exitFocus,.atelier.focused :is(.rail,header,#tabs,#inspector,.helpLine,#dismiss,.envTools){display:none!important}
+body.atelier.focused main{inset:0!important}
+.atelier .rail button:disabled{opacity:.36}
+.atelier .envTools{position:fixed;left:78px;top:50%;transform:translateY(-50%);z-index:12;max-height:85dvh;overflow:auto;width:min(295px,calc(100vw - 90px));padding:16px}
+.atelier .envTools:not([hidden]){display:grid;gap:14px}
+.atelier .envHeading{display:flex;align-items:center;justify-content:space-between}
+.atelier .envHeading button{width:30px;min-height:28px;padding:0;background:none;border:0;font-size:19px}
+.atelier .envTools label{display:flex;align-items:center;gap:8px;font-size:13px}
+.atelier .envTools label span{min-width:68px}
+.atelier .envTools label input[type=range]{min-width:0;flex:1}
+.atelier .envTools label output{width:30px}
+.atelier .envTools label i{flex:1}
+.atelier .envTools .swatch{padding:0;min-width:0;min-height:29px;flex:1;border:1px solid #ffffff42;border-radius:8px}
+.atelier .headModes{margin:8px 16px}
+body.atelier.lab-open main #study-stage :is(#leader,#muscle-readout):not([hidden]){display:block!important}
+@media(max-width:900px){
+.atelier #tabs.dock button{min-width:51px!important;padding:4px!important;font-size:10px!important}
+}
+@media(max-width:700px){
+.atelier #tabs.dock{bottom:5px!important;max-width:calc(100% - 8px)!important;gap:0!important;padding:3px!important}
+.atelier #tabs.dock button{min-width:44px!important;font-size:9px!important;padding:2px 4px!important}
+.atelier .rail{left:7px;top:48%;gap:1px;padding:3px}
+.atelier.panel-open .rail{top:29%}
+.atelier .rail button{height:clamp(24px,4vh,31px);width:31px}
+.atelier .envTools{left:50px;width:min(295px,calc(100vw - 60px))}
+}
+@media(max-height:540px){.atelier .rail{top:50%!important;left:5px;max-height:60dvh;overflow:auto;scrollbar-width:none}}
