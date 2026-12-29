@@ -1,7 +1,7 @@
 import {fields,presets,standard,bodyField,headRatio} from './body-types.js?v=107'
 import {bodyPainter} from './body-paint.js?v=105-filters'
 import {sidebar} from './cloth-lab/sidebar.js?v=14'
-import {bodyDetail} from './body-detail.js?v=11'
+import {bodyDetail} from './body-detail.js?v=108'
 import {rotationControl} from './pivot.js?v=63'
 import {nativeJointsWidget} from './pose-joints-widget.js?v=7-linked'
 import {anatomyPose,sculptSurface} from './anatomy-detail.js?v=1'
@@ -14,7 +14,7 @@ import {raster,refineOutline} from './silhouette.js'
 import {importedHead} from './asaro.js?v=32'
 
 import {breastLayer} from './tissue.js?v=2'
-import {bindFemale} from './female-bind.js?v=36-surface'
+import {bindFemale} from './female-bind.js?v=108'
 import {loadAtlas} from './female-atlas.js?v=3'
 import * as T from './three.js'
 import {OrbitControls} from './orbit.js'
@@ -3216,20 +3216,22 @@ for(let j=0;j<p.length;){let k=(indices?indices[j/3]:j/3)*(isDetail?8:5)
 const canRefineBody=()=>human()&&ready===subject&&model&&stockIds&&!detecting
 const detailView=bodyDetail({
  eligible:()=>canRefineBody()&&!queued&&!settle&&!drag,
- snapshot:()=>angles,
+ snapshot:()=>({angles,shape:activeBuild()?bodyFrame():null}),
  create:(index,n)=>geometryForRows(n,index),
  show(g,{positions,normals}){
   const p=g.attributes.position
   p.array.set(positions);p.needsUpdate=true
   if(!g.attributes.normal)g.setAttribute('normal',new T.BufferAttribute(normals,3))
   else{g.attributes.normal.array.set(normals);g.attributes.normal.needsUpdate=true}
-  if(activeBuild()){shapeSkin(p.array,detailView.rows(g),null,g);g.computeVertexNormals()}
   g.computeBoundingBox();g.computeBoundingSphere()
   model.geometry=g
   if(study?.atlasActive)updateLiveCheRaAfterPose()
   r.shadowMap.needsUpdate=true;dirty=true
  }
 })
+// One immutable pre-sculpt surface per geometry. Shape sliders do not change
+// joint angles, so they can reuse the expensive articulated skin.
+const poseCache=new WeakMap()
 function pose(preview=false){
  if(ready!=subject||!model)return
  if(subject.startsWith('rig-')){
@@ -3241,7 +3243,15 @@ function pose(preview=false){
  // The simplified drag triangles are too coarse for the skin refinement.
  // Use the exact stock drag surface, then refine the full mesh on settle.
  const detail=!reduced&&human()&&!anatomyPaused()?anatomyPose(subject,angles):null
- writePoseVertices(p,reduced?subset:null,detail)
+ if(human()&&!detecting){
+  const key=JSON.stringify(angles),cached=poseCache.get(g)
+  if(cached&&cached.rows===base&&cached.key===key)p.set(cached.vertices)
+  else{
+   writePoseVertices(p,reduced?subset:null,detail)
+   const vertices=cached?.vertices??new Float32Array(p.length)
+   vertices.set(p);poseCache.set(g,{rows:base,key,vertices})
+  }
+ }else writePoseVertices(p,reduced?subset:null,detail)
  if(human()){shapeSkin(p,base,reduced?subset:null);easeShoulders(g,p)}
  g.attributes.position.needsUpdate=true;g.computeVertexNormals();g.computeBoundingSphere();updateCloth()
  if(!preview){g.computeBoundingBox();floor.position.y=angles.matched&&human()?g.boundingBox.min.y-.002:-.004}
@@ -3251,13 +3261,14 @@ function pose(preview=false){
 const builds={Female:standard(),Male:standard()}
 let customizeBody=false
 function activeBuild(){return ready===subject&&human()&&builds[subject].some(Boolean)}
-function makeBodyField(){
+function makeBodyField(){return bodyField(...bodyFrame())}
+function bodyFrame(){
  const origin=pelvic(torso(point()))
  const axis=v=>pelvic(torso(v)).sub(origin).normalize()
  const rig=rawPositions(),shift=manualHeadOffset()
  if(shift)rig.Head=pelvic(torso(head(point(0,.932,.044)).add(shift))).add(bodyOffset())
- return bodyField(builds[subject],rig,bodyOffset(),axis(point(1,0,0)),axis(point(0,0,1)),
-  pelvic(point(1,0,0)).sub(pelvic(point())).normalize())
+ return [builds[subject],rig,bodyOffset(),axis(point(1,0,0)),axis(point(0,0,1)),
+  pelvic(point(1,0,0)).sub(pelvic(point())).normalize()]
 }
 function shapeSkin(p,rows,indices,g){
  if(!activeBuild())return
@@ -3287,24 +3298,81 @@ function rememberBuild(){
  if(undo.length>40)undo.shift()
  syncResetActions()
 }
+function savedBodies(){
+ try{
+  const entries=JSON.parse(localStorage.getItem('luma.builds.'+subject)||'[]')
+  if(Array.isArray(entries))return entries.filter(e=>typeof e?.name==='string'&&Array.isArray(e.values)&&
+   e.values.length===fields.length&&e.values.every(v=>Number.isInteger(v)&&Math.abs(v)<=100))
+ }catch{}
+ return []
+}
 function bodyPanel(){
  section('Body type')
  const picker=el(box,'select')
  picker.id='body-type';picker.setAttribute('aria-label','Body type')
- const list=presets[subject]
+ const saved=savedBodies(),list=presets[subject]
+ const matches=values=>values.every((v,i)=>v===builds[subject][i])
  for(const name of Object.keys(list))el(picker,'option',name)
+ if(saved.length){
+  const group=el(picker,'optgroup');group.label='Saved on this device'
+  saved.forEach((entry,i)=>{el(group,'option',entry.name).value='saved-'+i})
+ }
  const custom=el(picker,'option','Custom');custom.disabled=true
- const sync=()=>picker.value=Object.keys(list).find(n=>list[n].every((v,i)=>v===builds[subject][i]))||'Custom'
+ let remove
+ const sync=()=>{
+  const i=saved.findIndex(item=>matches(item.values))
+  picker.value=i>=0?'saved-'+i:Object.keys(list).find(n=>matches(list[n]))||'Custom'
+  if(remove)remove.hidden=i<0
+ }
  sync()
  function choose(name){
-  rememberBuild();builds[subject]=list[name].slice();refresh()
+  const values=list[name]??saved[Number(name.slice(6))]?.values
+  if(!values||matches(values))return
+  rememberBuild();builds[subject]=values.slice();refresh()
  }
  picker.onchange=()=>choose(picker.value)
  const buttons=row()
  const edit=btn(buttons,'Customize',()=>{customizeBody=!customizeBody;ui()},customizeBody)
  edit.setAttribute('aria-expanded',String(customizeBody))
  btn(buttons,'Reset body',()=>choose('Average'))
+ const actions=row(),slot=el(box,'div','','lighting-save-slot')
+ function persistBodies(next){
+  try{localStorage.setItem('luma.builds.'+subject,JSON.stringify(next))}
+  catch{el(slot,'small','Could not save. Check device storage.');return}
+  ui()
+ }
+ const save=btn(actions,'Save body',()=>{
+  slot.replaceChildren()
+  const form=el(slot,'form','','lighting-save-form')
+  const label=el(form,'label','Body name'),input=el(form,'input')
+  input.id=label.htmlFor='body-save-name';input.type='text';input.maxLength=44
+  input.placeholder='e.g. Character A';input.autocomplete='off'
+  const status=el(form,'small','','lighting-save-feedback')
+  status.setAttribute('aria-live','polite')
+  const line=el(form,'div','','row')
+  el(line,'button','Save','active').type='submit'
+  function close(){slot.replaceChildren();save.focus()}
+  btn(line,'Cancel',close).type='button'
+  form.onkeydown=e=>{if(e.key==='Escape'&&!e.isComposing){e.stopPropagation();e.preventDefault();close()}}
+  form.onsubmit=e=>{
+   e.preventDefault()
+   const name=input.value.trim()
+   if(!name){status.textContent='Enter a body name.';input.focus();return}
+   if(saved.some(b=>b.name.toLowerCase()===name.toLowerCase())){
+    status.textContent='That name is in use. Choose another.';return
+   }
+   persistBodies([{name,values:builds[subject].slice()},...saved])
+  }
+  input.focus()
+ })
+ remove=btn(actions,'Delete saved',()=>{
+  const i=Number(picker.value.slice(6))
+  if(picker.value.startsWith('saved-')&&saved[i]&&confirm('Delete saved body “'+saved[i].name+'”?'))
+   persistBodies(saved.filter((_,j)=>j!==i))
+ })
+ sync()
  if(!customizeBody)return
+ el(box,'small','Double-click a slider to reset just that value.')
  fields.forEach((name,i)=>{
   let started=false
   slider(name,builds[subject][i],-100,100,value=>{
@@ -3314,6 +3382,10 @@ function bodyPanel(){
   const input=box.lastElementChild.querySelector('input')
   input.setAttribute('aria-label',name)
   input.onchange=input.onblur=()=>{started=false}
+  input.ondblclick=()=>{
+   if(!builds[subject][i])return
+   input.value=0;input.oninput();started=false
+  }
  })
 }
 function rawPositions(){

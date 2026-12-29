@@ -568,11 +568,12 @@ export async function loadBody(key){
  const {rows,g,n}=canonicalStudyGeometry(b)
  return {rows,g,arm:decodeArm(a,0,a.byteLength,n),legs:decodeLegs(l,0,l.byteLength,n)}
 }
-export function poseBody(source,next){
+export function poseBody(source,next,shape){
  angles=next
  const g=source.g,p=g.attributes.position
  writePoseVertices(p.array,null,angles.matched?null:anatomyPose(subject,angles),source)
  easeShoulders(g,p.array,source.rows)
+ if(shape){shape(p.array,source.rows);easeShoulders(g,p.array,source.rows)}
  if(!p.array.every(Number.isFinite))throw Error('Invalid posed body')
  g.computeVertexNormals()
  return {positions:p.array.slice(),normals:g.attributes.normal.array.slice()}

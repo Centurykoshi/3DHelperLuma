@@ -24,6 +24,16 @@ export function bindFemale(buffer,base,items,stock){
  const uvw=new Float32Array(total*3)
  let p=0
  for(const a of rest)for(const val of a)uvw[p++]=val*scale-Math.floor(val*scale)
+ // Map each structure to its binding cells once. A local edit only needs
+ // new vertices, normals and bounds on structures whose anchors moved.
+ let cursor=0,first=true
+ const affected=rest.map(a=>{
+  const end=cursor+a.length/3
+  const used=Uint16Array.from(new Set(cell.subarray(cursor,end)))
+  cursor=end
+  return used
+ })
+ const moved=new Uint8Array(count),changed=new Uint8Array(cells)
  return function deform(pos,preview){
   if(preview)sample(pos,delta)
   else for(let i=0;i<n;i++){
@@ -36,11 +46,23 @@ export function bindFemale(buffer,base,items,stock){
     const s=anchors[q]*3,w=weights[q]
     x+=delta[s]*w;y+=delta[s+1]*w;z+=delta[s+2]*w
    }
+   moved[i]=nodes[3*i]!==Math.fround(x)||nodes[3*i+1]!==Math.fround(y)||nodes[3*i+2]!==Math.fround(z)
    nodes[3*i]=x;nodes[3*i+1]=y;nodes[3*i+2]=z
+  }
+  for(let i=0;i<cells;i++){
+   let dirty=0
+   for(let j=8*i;j<8*i+8;j++)dirty|=moved[corners[j]]
+   changed[i]=dirty
   }
   let vertex=0
   for(let m=0;m<items.length;m++){
    const g=items[m].geometry,attr=g.attributes.position,out=attr.array,a=rest[m]
+   if(!first){
+    const used=affected[m]
+    let i=0
+    while(i<used.length&&!changed[used[i]])i++
+    if(i===used.length){vertex+=a.length/3;continue}
+   }
    for(let j=0;j<a.length;j+=3,vertex++){
     const u=uvw[vertex*3],v=uvw[vertex*3+1],w=uvw[vertex*3+2],c=8*cell[vertex]
     let x=0,y=0,z=0
@@ -55,6 +77,7 @@ export function bindFemale(buffer,base,items,stock){
    refreshNormals(g,out)
    g.computeBoundingSphere()
   }
+  first=false
  }
 }
 

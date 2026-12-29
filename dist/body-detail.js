@@ -36,7 +36,7 @@ export function bodyDetail({eligible,snapshot,create,show,delay=450}){
   requested=busy||!source
   if(!requested){
    busy=true
-   try{worker.postMessage({id:generation,key,angles:snapshot()})}catch(error){fail(error)}
+   try{worker.postMessage({id:generation,key,...snapshot()})}catch(error){fail(error)}
   }
  }
  function schedule(next){
@@ -46,7 +46,7 @@ export function bodyDetail({eligible,snapshot,create,show,delay=450}){
    clear()
    key=next
    try{
-    const current=worker=new Worker(new URL('./body-worker.js',import.meta.url),{type:'module'})
+    const current=worker=new Worker(new URL('./body-worker.js?v=108',import.meta.url),{type:'module'})
     ready=new Promise(resolve=>{resolveRows=resolve})
     current.onmessage=({data})=>{
      if(worker!==current)return
