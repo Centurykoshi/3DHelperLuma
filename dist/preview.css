@@ -55,7 +55,7 @@ body.atelier.panel-open{--room:calc(var(--drawer) + 16px)}
 .atelier .lower{margin-top:15px}
 .atelier .lightPresets button:before{content:'';width:46px;height:46px;border-radius:50%;background:radial-gradient(circle at var(--dir) 26%,white,var(--tone) 16%,#121422 70%)}
 .atelier .grip{position:fixed;inset:30px var(--room) 30px auto;width:10px;cursor:ew-resize;z-index:8;touch-action:none}
-.atelier:not(.panel-open) .grip,.atelier .exitFocus,.atelier.focused :is(.rail,header,#tabs,#inspector,.angleBox,.helpLine,.grip,#dismiss){display:none!important}
+.atelier:not(.panel-open) .grip,.atelier:not(.focused) .exitFocus,.atelier.focused :is(.rail,header,#tabs,#inspector,.angleBox,.helpLine,.grip,#dismiss){display:none!important}
 body.atelier.focused{--room:0px}
 .atelier.focused .exitFocus{display:block;position:fixed;top:16px;right:16px;opacity:.65}
 @media(max-width:900px){
@@ -118,3 +118,4 @@ body.atelier #tabs.dock button{height:48px!important}
 body.atelier .groupTitle{margin:14px 0 8px}
 body.atelier .sides{margin-top:11px}
 }
+body.atelier.focused button.exitFocus{display:block!important;z-index:10;opacity:.7;background:#171924;color:white;padding:8px 14px;border:0;border-radius:9px}
