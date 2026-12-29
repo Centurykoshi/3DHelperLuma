@@ -8,7 +8,7 @@ import {studioReflection,lightRoom} from './reflection.js?v=54-cloth-actual'
 import {CLOTH_STUDIO as LEGACY_CLOTH_STUDIO,CLOTH_BACKDROP,studioRoomSettings,clothLightingFill,nativeLabToneMapping,direction as clothDirection,directionAngles,labInputAngles,wrapLabAzimuth} from './cloth-studio-light.js?v=2-actual'
 import {characters} from './characters.js?v=56'
 import {loadFace,faceState,presets as expressions} from './expression.js?v=41'
-import {createLab} from './experimental.js?v=105-ruler'
+import {createLab} from './experimental.js?v=106-heads'
 import {raster,refineOutline} from './silhouette.js'
 import {importedHead} from './asaro.js?v=32'
 
@@ -2268,6 +2268,7 @@ function renderStudio(){
 }
 function ensureLab(){
  lab??=createLab({scene,canvas,ui,reflect:()=>syncStudio(),environment:()=>studioMap,syncLights:()=>{syncClothStudioView();const bank=renderLights();sources.forEach((l,i)=>positionLight(l,bank[i]))},dirty:()=>dirty=true,rig:labRig,snapshot:labSnapshot,
+  neutral:()=>({rows:base,indices:model.geometry===lite?subset:null}),
   read:()=>({scene,canvas,r,cam,ctrl,model,floor,sphere,ready,subject,poses,saved,human:human()})})
 }
 function labPanel(){
@@ -3475,7 +3476,6 @@ function pick(e,x,y){
 }
 main.addEventListener('pointerdown',e=>{
  if(poseEditBlocked()){studyGesture.cancel();return}
- if(lab?.measuring()){studyGesture.cancel();return}
  if(mainJoints.owns(e.target))return
  if(study&&e.target===canvas){
   // The canvas stays with OrbitControls: a short single click names anatomy;
