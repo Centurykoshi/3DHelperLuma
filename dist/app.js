@@ -4823,7 +4823,7 @@ if(!embedded){
  q.oninput=()=>{paint();inspector.scrollTop=0}
  document.addEventListener('keydown',e=>{
   if($('dialog[open]')||e.target.matches('textarea,input,select,[contenteditable]'))return
-  if(e.key==='Tab'&&!e.shiftKey&&e.target===body){e.preventDefault();focusStudio()}
+  if(e.key==='Tab'&&!e.shiftKey&&(e.target===body||body.classList.contains('focused')||e.target.matches('button:focus:not(:focus-visible)'))){e.preventDefault();focusStudio()}
   if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'){e.preventDefault();showInspector(true);q.focus();q.select()}
  })
  function more(k){
@@ -4845,7 +4845,7 @@ if(!embedded){
  function paint(){
   const term=q.value.toLowerCase().trim(),match=s=>s.toLowerCase().includes(term)
   const isPose=tab==='Pose',gallery=isPose&&!extra&&!advanced&&!comparing&&(human()||part())&&!poseEditBlocked()&&!detecting
-  const special=extra&&isPose
+  const special=extra&&isPose&&!comparing
   grid.visible=showGrid&&human()&&!body.classList.contains('focused')&&!comparing&&tab!=='Perspective'
   for(let k in keys){let b=keys[k];b.disabled=k==='Mirror'?(!figure()||!isPose||poseEditBlocked()):['Move','Rotate','Rig'].includes(k)&&(!isPose||poseEditBlocked());b.classList.toggle('on',k==='Grid'?grid.visible:k==='Rig'?handles:modeTool===k&&handles)}
   for(let b of dock.children)b.classList.toggle('chosen',special?b===(extra==='Library'?lib:anat):b.dataset.tool===tab)
@@ -4868,7 +4868,7 @@ if(!embedded){
    }
   }
   if(gallery){
-   if(match('Subject Female Male Hand Foot')){block('Subject');let line=el(fast,'div','','modes');for(let n of ['Female','Male','Hand','Foot'])btn(line,n,()=>{q.value='';if(n!==subject)switchTo(n)},subject===n?'yes':false)}
+   if(match('Subject Female Male Hand Foot')){block('Subject');let line=el(fast,'div','','modes');for(let n of ['Female','Male','Hand','Foot'])btn(line,n,()=>{q.value='';if(n!==subject)switchTo(n)},subject===n)}
    if(ready===subject&&human()){
     const list=presets[subject],labels=Object.keys(list)
     cards('Body type',labels,subject==='Female'?16:24,4,labels.indexOf($('#body-type')?.value),(i,k)=>{rememberBuild();builds[subject]=list[k].slice();refresh()},4)
@@ -4885,7 +4885,7 @@ if(!embedded){
     }
    }
    if(ready===subject&&part()&&!(hand()&&handStudy)){for(let b of panel.querySelectorAll('[data-quick-pose]'))if(match(b.textContent))btn(fast,b.textContent,()=>b.click())}
-   if(match('save pose import photo')&&human()){const line=el(fast,'div','','modes lower');for(let name of ['Import photo','Save pose'])btn(line,name,()=>{if(name==='Import photo')photoInput.click();else [...panel.querySelectorAll('button')].find(b=>b.textContent===name)?.click()})}
+   if(match('save pose import photo')&&human()){const line=el(fast,'div','','modes lower');for(let name of ['Import photo','Save pose'])btn(line,name,()=>{if(name==='Import photo'){chooseMode(true);photoInput.click()};else [...panel.querySelectorAll('button')].find(b=>b.textContent===name)?.click()})}
    if(!fast.childElementCount)el(fast,'p','No match. Try Advanced or a different search.')
   }
   if(tab==='Asaro'||tab==='Expression'){const line=el(fast,'div','','modes');for(let i of [1,2])btn(line,i===1?'Planes':'Expression',()=>{if(tab!==toolButtons[i].dataset.tool)toolButtons[i].click()},tab===toolButtons[i].dataset.tool)}

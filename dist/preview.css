@@ -76,3 +76,30 @@ body.atelier.panel-open{--room:0px}
 .atelier .toolbar #save{font-size:0;gap:0;padding:0 8px!important}
 .atelier.focused main #study-stage{bottom:0!important}
 }
+body.atelier main{inset:0!important;right:var(--room)!important}
+body.atelier main:not(.comparing) #study-stage{right:0!important}
+body.atelier nav.studio-switch,body.atelier>header .toolbar.glass{flex-flow:row nowrap!important;width:auto!important;min-width:0}
+body.atelier nav.studio-switch img{margin:0 6px}
+body.atelier nav.studio-switch img+*::before{display:none}
+body.atelier>header .toolbar.glass button#save{display:flex;align-items:center;justify-content:center;flex-direction:row;gap:6px}
+body.atelier>header #view-picker{top:54px;right:0;max-height:calc(100dvh - 105px)}
+body.atelier header [data-tip]::after{top:calc(100% + 10px)!important;left:50%!important;right:auto!important;transform:translateX(-50%)!important}
+body.atelier #inspector .tiles button span{font-size:12px;font-weight:500}
+body.atelier #inspector .tiles.c4 button span{font-size:11px}
+body.atelier .sides{margin-top:0;margin-right:60px}
+body.atelier .sides+.groupTitle{margin-right:0}
+body.atelier .sides+.groupTitle button{position:static;transform:translateX(130px)}
+body.atelier .sides button{width:35px}
+body.atelier #inspector .sides button{font-size:11px}
+body.atelier .fast{position:relative}
+body.atelier .sides+.groupTitle button{position:absolute;right:16px;transform:none}
+body.atelier .angleBox{z-index:4}
+body.atelier .helpLine{left:22px;transform:none;bottom:22px}
+@media(max-width:1190px){body.atelier .helpLine{display:none}}
+@media(max-width:700px){
+body.atelier>header .toolbar.glass button#save{gap:0}
+body.atelier header :is(.studio-switch,.toolbar.glass) :is(button,span[aria-current]){min-width:29px!important;width:30px!important}
+body.atelier #inspector.glass{bottom:69px!important}
+body.atelier.panel-open:not(.focused) main{bottom:47dvh!important}
+body.atelier.panel-open main:not(.comparing) #study-stage{bottom:0!important}
+}
