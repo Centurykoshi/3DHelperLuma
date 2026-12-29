@@ -44,7 +44,7 @@ import {samplePatellarGuide} from './motion-guide.js?v=1'
 import {sampleMedialGlide,medialGlideAxis} from './medial-contact.js?v=1'
 const inspector=document.querySelector('#inspector')
 const $=s=>/^#(study-|quick|tool-title|lighting-preset-picker|mirror-pose|book|upload|panel)/.test(s)?inspector.querySelector(s):document.querySelector(s),canvas=$('canvas'),msg=$('#status'),panel=$('#panel'),rad=Math.PI/180
-let tab='Pose',subject='Female',mode='Clay',frame='Full',clay='#e6d5bc',skin='#b97d5b',suit='#28333e',bg='#5a3030',bounce=55,rough=65,metal=0,exposure=110,selected=0,lights,model,base,request=0,dirty=true,detector,photo='',note='',angles={}
+let tab='Pose',subject='Female',mode='Clay',frame='Full',clay='#e6d5bc',skin='#b97d5b',suit='#28333e',bg='#393f50',bounce=55,rough=65,metal=0,exposure=110,selected=0,lights,model,base,request=0,dirty=true,detector,photo='',note='',angles={}
 const human=()=>['Female','Male'].includes(subject)
 let customModel=null
 const imported=()=>subject.startsWith('rig-'),figure=()=>human()
@@ -338,7 +338,7 @@ function loop(){
 requestAnimationFrame(loop)
 function light(type,color,power,az,el){return {type,color,power,az,el,angle:25,on:true}}
 const studioPreset='Studio'
-const originalStudioBackdrop='#5a3030'
+const originalStudioBackdrop='#393f50'
 const originalStudioBank=()=>[
  light('Sun','#ffe4bf',340,-42,38),light('Direct','#b6d8ff',125,53,15),light('Direct','#ffe3bf',390,152,32)
 ]
@@ -696,7 +696,7 @@ function view(v){
  if(studyHead()){
   const theta=planeViews[v]*rad
   cam.position.set(Math.sin(theta),0,Math.cos(theta))
- }else cam.position.set(v=='Portrait'?.36:0,.045,v=='Back'?-1:1)
+ }else cam.position.set(v=='Portrait'?.36:v==='Full'&&human()?.42:0,.095,v=='Back'?-1:1)
  cam.position.normalize().multiplyScalar(distance).add(ctrl.target);ctrl.update();dirty=true
  }
  overlay();renderCameraMenu()
@@ -2510,6 +2510,7 @@ function lightingPresetPicker(current){
  }
 }
 function ui(){
+ if(!embedded)queueMicrotask(()=>queueMicrotask(()=>window.renderAtelier?.()))
  mainJoints.sync()
  rotation.close()
  panel.replaceChildren();dirty=true;syncDock()
@@ -2551,7 +2552,7 @@ function ui(){
  el(box,'small','Roughness softens the reflected studio. Metallic controls the surface finish.')
  }
  section('Environment');color('Backdrop',bg,x=>bg=x)
- let palette=row();for(let c of ['#25262b','#736864','#bcb6aa','#637766','#445f87','#5a3030','#923d79']){let b=btn(palette,'',()=>{bg=c;shade();ui()},false,c);b.className='swatch';b.style.background=c;b.setAttribute('aria-label',c)}
+ let palette=row();for(let c of ['#25262b','#736864','#bcb6aa','#637766','#445f87','#393f50','#923d79']){let b=btn(palette,'',()=>{bg=c;shade();ui()},false,c);b.className='swatch';b.style.background=c;b.setAttribute('aria-label',c)}
  slider('Bounce',isClothStudio()?clothStudio.bounce:isStudioPreset()?worldStudioBounce:bounce,0,100,x=>{
   if(isClothStudio())clothStudio.bounce=x;else if(isStudioPreset())worldStudioBounce=x;else bounce=x;shade()
  })
@@ -2615,7 +2616,7 @@ function ui(){
  }
 }
 const part=()=>subject==='Hand'||subject==='Foot',hand=()=>subject==='Hand'
-let ready='',digits,joint='Chest',handles=true,undo=[],saved=[],modeTool='Move'
+let ready='',digits,joint='Chest',handles=false,undo=[],saved=[],modeTool='Move'
 const V=T.Vector3,point=(...a)=>new V(...a),val=k=>angles[k]||0,turn=(v,p,axis,t)=>v.sub(p).applyAxisAngle(axis,t*rad).add(p),X=point(1,0,0),Y=point(0,1,0),Z=point(0,0,1)
 const chest=point(0,.58,0),neck=point(0,.85,0)
 let corrections={}
@@ -4769,6 +4770,139 @@ async function restore(){
   const raw=atob(item.src.split(',')[1])
   await estimate(new Blob([Uint8Array.from(raw,x=>x.charCodeAt(0))],{type:'image/jpeg'}),true)
  }
+}
+
+if(!embedded){
+ const body=document.body,dock=$('#tabs'),head=inspector.querySelector('.inspector-head'),poseTab=toolButtons[0]
+ body.classList.add('atelier')
+ const rail=el(body,'div','','rail glass'),wrap=el(inspector,'div','','studioTop'),fast=el(inspector,'div','','fast')
+ head.after(wrap,fast)
+ const brand=el($('.studio-switch'),'strong','LUMA')
+ $('.studio-switch img').after(brand)
+ $('#save').append(' Export')
+ const symbols={
+ Move:'M12 2v20M2 12h20M9 5l3-3 3 3M9 19l3 3 3-3M5 9l-3 3 3 3M19 9l3 3-3 3',
+ Rotate:'M3 10a9 9 0 1 1 2 8M3 4v6h6M9 12h6M12 9v6',
+ Mirror:'M12 2v20M8 6 2 17h6zM16 6l6 11h-6z',
+ Rig:'M10 5a2 2 0 1 0 4 0 2 2 0 1 0-4 0M3 9l9 1 9-1M12 10v5l-5 6m5-6 5 6',
+ Grid:'M3 3h18v18H3zM9 3v18M15 3v18M3 9h18M3 15h18',
+ Focus:'M3 9V3h6m6 0h6v6M3 15v6h6m6 0h6v-6',
+ Anatomy:'M3 17q1-6 4-11l3-2 3 3-2 2-2-1-1 6q3-3 6 0c4-6 9-1 7 3q-6 6-18 0Z',
+ Library:'M3 4h7v7H3zM14 4h7v7h-7zM3 15h7v6H3zM14 15h7v6h-7z',
+ Search:'M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0M15 15l6 6'}
+ function icon(k){return '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.65" aria-hidden="true"><path d="'+symbols[k]+'"/></svg>'}
+ function action(parent,k,title,fn,label=false){let b=btn(parent,'',fn,false,title);b.innerHTML=icon(k)+(label?k:'');b.setAttribute('aria-label',title);return b}
+ const grid=new T.GridHelper(5,50,0x929bb5,0x929bb5)
+ grid.position.y=-.004;grid.material.transparent=true;grid.material.opacity=.16;grid.material.depthWrite=false;scene.add(grid)
+ let showGrid=true,extra='',side='R',advanced=false,expanded=new Set(),priorHandles
+ const keys={}
+ for(const k of ['Move','Rotate','Mirror','Rig','Grid','Focus'])keys[k]=action(rail,k,({Mirror:'Mirror pose',Rig:'Toggle joint handles',Focus:'Focus mode (Tab)',Grid:'Floor grid'})[k]||k,()=>{
+  if(k==='Focus'){focusStudio();return}
+  if(k==='Grid'){showGrid=!showGrid;paint();dirty=true;return}
+  if(k==='Mirror'){mirrorPose();return}
+  mainJoints.cancel()
+  if(k==='Rig')handles=!handles
+  else{modeTool=k;handles=true}
+  ui()
+ })
+ const exit=btn(body,'Exit focus',focusStudio);exit.className='exitFocus'
+ function focusStudio(){
+  if(body.classList.toggle('focused')){priorHandles=handles;handles=false}else handles=priorHandles
+  ui();resize()
+ }
+ const angleBox=el(body,'div','','angleBox')
+ angleBox.innerHTML='<svg viewBox="0 0 74 78"><path d="M37 4 69 20 37 37 5 20Z" fill="#ccd2df"/><path d="M5 20 37 37V73L5 55Z" fill="#969fb6"/><path d="M69 20 37 37V73L69 55Z" fill="#69748b"/><g fill="#20273b" font-weight="600" font-size="9"><text transform="matrix(1 .52 0 1 8 42)">Front</text><text transform="matrix(1 -.52 0 1 42 55)">Right</text><text x="29" y="24">Top</text></g></svg>'
+ function orbit(x,y,z){let distance=cam.position.distanceTo(ctrl.target);cam.position.set(x,y,z).setLength(distance).add(ctrl.target);ctrl.update();dirty=true}
+ for(let [name,...axis] of [['Front',0,0,1],['Right',1,0,0],['Top',0,1,.001],['Back',0,0,-1],['Left',-1,0,0]])btn(angleBox,name==='Left'?'‹':name==='Back'?'›':'',()=>orbit(...axis),false,name+' view').setAttribute('aria-label',name+' view')
+ const modes=el(wrap,'div','','modes')
+ const search=el(wrap,'label','','findTool')
+ search.innerHTML=icon('Search')+'<input type="search" placeholder="Search controls" aria-label="Search controls"><kbd>Ctrl K</kbd>'
+ const q=search.querySelector('input')
+ function chooseMode(v){advanced=v;q.value='';paint();inspector.scrollTop=0}
+ const simple=btn(modes,'Simple',()=>chooseMode(false)),full=btn(modes,'Advanced',()=>chooseMode(true))
+ q.oninput=()=>{paint();inspector.scrollTop=0}
+ document.addEventListener('keydown',e=>{
+  if($('dialog[open]')||e.target.matches('textarea,input,select,[contenteditable]'))return
+  if(e.key==='Tab'&&!e.shiftKey&&e.target===body){e.preventDefault();focusStudio()}
+  if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'){e.preventDefault();showInspector(true);q.focus();q.select()}
+ })
+ function more(k){
+  extra=k;q.value=''
+  if(tab!=='Pose'||inspector.hidden||studyHead())poseTab.click()
+  extra=k;showInspector(true);inspector.scrollTop=0
+  if(k==='Anatomy'&&!human())switchTo(lastFigure)
+  paint()
+ }
+ const anat=action(dock,'Anatomy','Anatomy',()=>more('Anatomy'),true),lib=action(dock,'Library','Library',()=>more('Library'),true)
+ poseTab.after(anat)
+ toolButtons[1].lastChild.nodeValue='Head'
+ toolButtons.forEach(b=>b.addEventListener('click',()=>{if(extra&&b===poseTab)showInspector(true);extra='';q.value='';paint()}))
+ const grip=el(body,'div','','grip')
+ grip.onpointerdown=e=>grip.setPointerCapture(e.pointerId)
+ grip.onpointermove=e=>{if(grip.hasPointerCapture(e.pointerId)){body.style.setProperty('--drawer',Math.min(460,Math.max(294,innerWidth-e.clientX-16))+'px');resize()}}
+ const help=el(body,'div','','helpLine')
+ help.innerHTML='<b>Drag</b> Orbit &nbsp; · &nbsp; <b>Scroll</b> Zoom &nbsp; · &nbsp; <b>Tab</b> Focus'
+ function paint(){
+  const term=q.value.toLowerCase().trim(),match=s=>s.toLowerCase().includes(term)
+  const isPose=tab==='Pose',gallery=isPose&&!extra&&!advanced&&!comparing&&(human()||part())&&!poseEditBlocked()&&!detecting
+  const special=extra&&isPose
+  grid.visible=showGrid&&human()&&!body.classList.contains('focused')&&!comparing&&tab!=='Perspective'
+  for(let k in keys){let b=keys[k];b.disabled=k==='Mirror'?(!figure()||!isPose||poseEditBlocked()):['Move','Rotate','Rig'].includes(k)&&(!isPose||poseEditBlocked());b.classList.toggle('on',k==='Grid'?grid.visible:k==='Rig'?handles:modeTool===k&&handles)}
+  for(let b of dock.children)b.classList.toggle('chosen',special?b===(extra==='Library'?lib:anat):b.dataset.tool===tab)
+  modes.hidden=!isPose||!!special||comparing||(!human()&&!part())||poseEditBlocked()
+  simple.classList.toggle('on',!advanced);full.classList.toggle('on',advanced)
+  $('#tool-title').textContent=special?extra:tab==='Asaro'?'Head':tab
+  inspector.classList.toggle('gallery',gallery)
+  fast.replaceChildren()
+  function block(title){let h=el(fast,'div','','groupTitle');el(h,'strong',title);return h}
+  function cards(title,labels,start,count,selected,fn,cols=3){
+   const entries=labels.map((label,i)=>({label,i})).filter(o=>match(title+' '+o.label))
+   if(!entries.length)return
+   const h=block(title),all=expanded.has(title)||term
+   if(entries.length>count&&!term)btn(h,all?'Show less':'View all',()=>{if(all)expanded.delete(title);else expanded.add(title);paint()})
+   const list=el(fast,'div','','tiles c'+cols)
+   for(let {label,i} of entries.slice(0,all?entries.length:count)){
+    const b=btn(list,'',()=>fn(i,label),selected===i,label),j=start+i
+    el(b,'i').style.backgroundPosition=(j%8*100/7)+'% '+(Math.floor(j/8)*20)+'%'
+    el(b,'span',label)
+   }
+  }
+  if(gallery){
+   if(match('Subject Female Male Hand Foot')){block('Subject');let line=el(fast,'div','','modes');for(let n of ['Female','Male','Hand','Foot'])btn(line,n,()=>{q.value='';if(n!==subject)switchTo(n)},subject===n?'yes':false)}
+   if(ready===subject&&human()){
+    const list=presets[subject],labels=Object.keys(list)
+    cards('Body type',labels,subject==='Female'?16:24,4,labels.indexOf($('#body-type')?.value),(i,k)=>{rememberBuild();builds[subject]=list[k].slice();refresh()},4)
+    cards('Quick poses',Object.keys(poses),0,6,Object.values(poses).findIndex(p=>Object.keys({...p,...angles}).filter(k=>!k.endsWith('gesture')).every(k=>(p[k]||0)===(angles[k]||0))),(i,k)=>apply({...poses[k],...Object.fromEntries(Object.entries(angles).filter(([k])=>k.endsWith('gesture')))}))
+   }
+   if(handKit&&(human()||hand())&&ready===subject){
+    const independentHand=hand()&&handStudy
+    if(independentHand||human()){
+     if(match('hand gestures left right')||handKit.gestures.some(([n])=>match(n))){
+      const row=el(fast,'div','','sides')
+      for(let s of ['L','R'])btn(row,s==='L'?'Left':'Right',()=>{if(independentHand){remember();angles.leftHand=s==='L';refresh()}else{side=s;paint()}},s===(independentHand?(angles.leftHand?'L':'R'):side))
+     }
+     cards('Hand gestures',handKit.gestures.map(([n])=>n),32,independentHand?16:4,independentHand?-1:val(side+' gesture'),i=>{if(independentHand)apply({...handKit.gestures[i][1],leftHand:!!angles.leftHand});else{remember();angles[side+' gesture']=i;dirty=true;r.shadowMap.needsUpdate=true;ui()}},4)
+    }
+   }
+   if(ready===subject&&part()&&!(hand()&&handStudy)){for(let b of panel.querySelectorAll('[data-quick-pose]'))if(match(b.textContent))btn(fast,b.textContent,()=>b.click())}
+   if(match('save pose import photo')&&human()){const line=el(fast,'div','','modes lower');for(let name of ['Import photo','Save pose'])btn(line,name,()=>{if(name==='Import photo')photoInput.click();else [...panel.querySelectorAll('button')].find(b=>b.textContent===name)?.click()})}
+   if(!fast.childElementCount)el(fast,'p','No match. Try Advanced or a different search.')
+  }
+  if(tab==='Asaro'||tab==='Expression'){const line=el(fast,'div','','modes');for(let i of [1,2])btn(line,i===1?'Planes':'Expression',()=>{if(tab!==toolButtons[i].dataset.tool)toolButtons[i].click()},tab===toolButtons[i].dataset.tool)}
+  if(tab==='Lights'&&!term&&!comparing){
+   block('Lighting presets')
+   const line=el(fast,'div','','lightPresets')
+   for(const [i,k] of lightingPresetChoices.slice(0,6).entries()){let b=btn(line,k,()=>{preset(k);ui()},lightingPreset===k);b.style.setProperty('--tone',['#dce5ff','#ffbd99','#cd97ff','#becbda','#fff1ce','#accdff'][i]);b.style.setProperty('--dir',[30,15,85,48,19,103][i]+'%')}
+  }
+  for(let sec of panel.children){
+   const name=sec.dataset.label||sec.querySelector('h2,h3')?.textContent||''
+   let visible=(!special||(extra==='Anatomy'?name==='Anatomy'||sec.id==='compare-mode':['Subject','Saved on this device'].includes(name)))&&match(name+' '+sec.textContent)
+   sec.classList.toggle('filtered',!visible)
+   if(visible&&(term||special)&&sec.classList.contains('folded'))sec.querySelector('button[aria-expanded=false]')?.click()
+  }
+ }
+ window.renderAtelier=paint
+ new ResizeObserver(resize).observe(canvas.parentNode)
 }
 
 preset(studioPreset)
