@@ -243,6 +243,40 @@ async function initSurface(){
  restorePerspectiveResetState(s.camera)
  resize();ui();host.studyReady()
 }
+let handKit,handPending,handStudy,tipPoints
+const fittedHands=new WeakMap()
+async function prepareHands(){
+ if(handKit)return handKit
+ if(!handPending)handPending=Promise.all([import('./handref/luma.js'),import('./handref/wrists.js')])
+  .then(async ([lib,fit])=>({...await lib.loadHands(),gestures:lib.gestures,fit:fit.fitHands}))
+  .catch(error=>{handPending=null;console.warn('HandRef unavailable, using stock hands',error);return null})
+ handKit=await handPending
+ return handKit
+}
+// Rotate the palm in the same local frame as the native wrist controls.
+function wristRotation(s){
+ const b=bind(s)
+ const transform=v=>pelvic(torso(clavicle(arm(v,b,s,1,1,1,1),b,s,1)))
+ const origin=transform(b.wrist.clone())
+ const axis=d=>transform(b.wrist.clone().addScaledVector(d,.001)).sub(origin).normalize()
+ const x=axis(X),z=x.clone().cross(axis(Y)).normalize(),y=z.clone().cross(x)
+ return new T.Quaternion().setFromRotationMatrix(new T.Matrix4().makeBasis(x,y,z))
+}
+function withHands(action){
+ if(!handKit||!human()||ready!==subject||!model||model.material!==mat)return action()
+ const g=model.geometry
+ let fit=fittedHands.get(g)
+ if(fit===undefined){
+  try{fit=handKit.fit(g,detailView.rows(g)??(g===lite&&studyStockReturn?studyStockReturn.rows:base),handKit.low,subject)}
+  catch(error){console.warn('Using original wrist surface',error);fit=null}
+  fittedHands.set(g,fit)
+ }
+ if(!fit)return action()
+ try{
+  model.geometry=fit(angles,wristRotation,1+builds[subject][0]*.0011)
+  return action()
+ }finally{model.geometry=g}
+}
 function drawPair(camera){
  const {w,h,dx,dy}=panes,root=study?.volume.root
  const visible=root?.visible,material=model?.material,edges=planeEdges?.visible
@@ -251,11 +285,11 @@ function drawPair(camera){
  try{
   if(root){root.visible=false;model.material=mat;textile.visible=lowerMaterial.visible=true}
   r.setViewport(0,dy,w,h);r.setScissor(0,dy,w,h)
-  r.render(scene,camera)
+  withHands(()=>r.render(scene,camera))
   if(root){root.visible=visible;model.material=material;textile.visible=clothes;lowerMaterial.visible=lower}
   if(planeEdges)planeEdges.visible=true
   r.setViewport(dx,0,w,h);r.setScissor(dx,0,w,h)
-  r.render(scene,camera)
+  withHands(()=>r.render(scene,camera))
  }finally{
   if(root){root.visible=visible;model.material=material;textile.visible=clothes;lowerMaterial.visible=lower}
   if(planeEdges)planeEdges.visible=edges
@@ -267,7 +301,7 @@ function drawStudio(camera){
  painter.prepare()
  drawnCamera=camera;drawnModel=!!model?.visible
  if(comparing&&!independent)drawPair(camera)
- else r.render(scene,camera)
+ else withHands(()=>r.render(scene,camera))
 }
 function resize(){
  const {clientWidth:w,clientHeight:h}=canvas.parentNode
@@ -767,14 +801,20 @@ async function loadFigure(){
  let id=++request,s=subject
  msg.textContent='Loading '+s.toLowerCase()+'…'
  try{
- let g,nextModel
+ let g,nextModel,nextHand
  if(imported()){
   nextModel=await library.load(s)
   if(id!==request){nextModel.dispose();return}
  }else if(human()){
- const stock=await requestStock(s);if(id!==request)return
+ prepareHands().then(kit=>{
+   if(kit&&id===request&&ready===s){dirty=true;r.shadowMap.needsUpdate=true;if(tab==='Pose')ui()}
+  })
+  const stock=await requestStock(s);if(id!==request)return
  base=stock.rows;stockIds=stock.ids;corrections[s]=stock.arm;legData[s]=stock.legs
  g=geometryForRows(stock.ids.length,stock.indices)
+ }else if(s==='Hand'&&await prepareHands()){
+  if(id!==request)return
+  nextHand=handKit.single();g=nextHand.g
  }else if(part()){
  const [raw,meta]=await Promise.all([fetch('./'+s+'.bin').then(x=>x.arrayBuffer()),fetch('./'+s+'.json').then(x=>x.json())]);if(id!=request)return
  digits=meta;let n=new Uint32Array(raw,0,1)[0];base=new Float32Array(raw,4,n*8)
@@ -794,9 +834,10 @@ async function loadFigure(){
  if(planeEdges){planeEdges.geometry.dispose();planeEdges.material.dispose();planeEdges=null}
  if(model){clearCloth();model.removeFromParent();full?.dispose();lite?.dispose()}
  customModel?.dispose();customModel=nextModel
+ handStudy=nextHand;tipPoints=null
  full=g;lite=null;subset=null
  if(!human())stockIds=null
- if(part())previewBytes(s).then(bytes=>{
+ if(part()&&!handStudy)previewBytes(s).then(bytes=>{
  if(full!=g)return
  let count=new Uint32Array(bytes,0,1)[0];subset=new Uint32Array(bytes,4,count)
  lite=new T.BufferGeometry();lite.setAttribute('position',new T.BufferAttribute(new Float32Array(count*3),3));lite.setIndex(new T.BufferAttribute(new Uint32Array(bytes,4+count*4),1))
@@ -2253,6 +2294,12 @@ function labSnapshot(preset){
   const geometry=new T.BufferGeometry(),p=new Float32Array(full.attributes.position.array.length)
   geometry.setIndex(full.index.clone());geometry.setAttribute('position',new T.BufferAttribute(p,3))
   writePoseVertices(p,null);shapeSkin(p,base);easeShoulders(geometry,p);geometry.computeVertexNormals();geometry.computeBoundingSphere()
+  if(handKit&&human()){
+   const fit=handKit.fit(geometry,base,handKit.low,subject)
+   const snapshot=fit(angles,wristRotation,1+builds[subject][0]*.0011).clone()
+   geometry.dispose()
+   return snapshot
+  }
   return geometry
  }finally{angles=original}
 }
@@ -3238,6 +3285,12 @@ function pose(preview=false){
   dirty=true;r.shadowMap.needsUpdate=true;floor.position.y=-.004;return
  }
  dirty=true;model.position.copy(human()?bodyOffset():point());model.updateMatrixWorld();if(!human()&&!part()){floor.position.y=-.004;if(subject===planeSubject)orientHead();else if(subject==='Expression')moveExpression();return}
+ if(handStudy&&hand()){
+  tipPoints=handStudy.update(angles)
+  floor.position.y=Math.min(-.004,full.boundingBox.min.y-.003)
+  r.shadowMap.needsUpdate=true
+  return
+ }
  detailView.schedule(canRefineBody()?subject:null)
  let reduced=!!(preview&&lite),g=model.geometry=reduced?lite:full,p=g.attributes.position.array
  // The simplified drag triangles are too coarse for the skin refinement.
@@ -3391,6 +3444,7 @@ function bodyPanel(){
 function rawPositions(){
  if(ready!=subject)return {}
  if(subject.startsWith("rig-"))return {}
+ if(handStudy&&hand())return tipPoints??{}
  if(part())return Object.fromEntries(dn.map((n,i)=>[n,digit(tips[i].clone(),i,1)]))
  if(!human())return {}
  let obj={Pelvis:point(0,.515,0),Waist:torso(point(0,.598,.066),smooth((.598-.51)/.225)),Chest:torso(point(0,.719,.065),smooth((.719-.51)/.225)),Head:torso(head(point(0,.932,.044)))}
@@ -3415,6 +3469,9 @@ function viewportPositions(raw=false){
  return raw?p:shapeJoints(p)
 }
 function controls(j){
+ if(handStudy&&hand())return j==='Thumb'?
+  [['Thumb curl',-40,70],['Thumb tip',-35,90],['Thumb spread',-30,70]]:
+  [[j+' curl',-35,100],[j+' tip',-8,115],[j+' spread',-30,30]]
  if(part())return [[j+' curl',-45,hand()?90:55],[j+' tip',-20,85],[j+' spread',-24,24]]
  if(j=='Pelvis')return [['body x',-55,55],['body y',-55,55],['body z',-55,55],['Pelvic tilt',-35,35],['Pelvic pitch',-30,30]]
  if(j=='Head')return [['Turn',-75,75],['Nod',-42,42],['Tilt',-48,48],['Neck',-24,24],['Forward',-15,35]]
@@ -3602,7 +3659,11 @@ function pick(e,x,y){
  }
  if(!model||e.target!==canvas||(!figure()&&!part()))return
  ray.setFromCamera({x:2*x/panes.w-1,y:1-2*y/panes.h},cam)
- let h=ray.intersectObject(model,imported())[0];if(!h)return
+ let h=withHands(()=>ray.intersectObject(model,imported())[0]);if(!h)return
+ if(human()&&handKit){
+  const count=model.geometry.attributes.position.count,last=Math.max(h.face.a,h.face.b,h.face.c)
+  if(last>=count)return (last<count+handKit.low.geometry.attributes.position.count?'R ':'L ')+'hand'
+ }
  if(human()){
  const hitRows=detailView.rows(model.geometry)??base
  let i=(model.geometry===lite?subset[h.face.a]:h.face.a)*5,side=hitRows[i]>0?'L ':'R ',height=hitRows[i+1]
@@ -3869,6 +3930,19 @@ function setDepth(s,d){
  if(!d)delete angles[k+'neutral']
  refresh()
 }
+function gestureControls(){
+ section('Hand gestures')
+ const line=row()
+ for(const s of ['L','R']){
+  const side=s==='L'?'Left':'Right',key=s+' gesture'
+  const column=el(line,'div')
+  el(column,'small',side)
+  const menu=el(column,'select');menu.setAttribute('aria-label',side+' hand gesture')
+  handKit.gestures.forEach(([name],i)=>{el(menu,'option',name).value=i})
+  menu.value=val(key)
+  menu.onchange=()=>{remember();angles[key]=+menu.value;dirty=true;r.shadowMap.needsUpdate=true;syncResetActions()}
+ }
+}
 function armTools(){
  let s=joint[0],k=s+' '
  section((s=='L'?'Left':'Right')+' arm · Placement')
@@ -3912,7 +3986,11 @@ function poseUI(){
  if(subject===planeSubject){headControls();return}
  if(!figure()&&!part()||ready!=subject)return
  if(detecting&&human())return
- if(figure()){if(human()){bodyPanel();studyUI()}section('Pose editing')}
+ if(figure()){if(human()){bodyPanel();if(handKit&&(!study||comparing))gestureControls();studyUI()}section('Pose editing')}
+ if(handStudy&&hand()){
+  section('Hand')
+  options(['Right','Left'],angles.leftHand?'Left':'Right',side=>{remember();angles.leftHand=side==='Left';pose()})
+ }
  const editingSection=figure()?row():box
  if(figure())btn(editingSection,'Mirror pose',mirrorPose,false,'Swap the left and right sides of this pose without moving the camera').id='mirror-pose'
  if(figure()&&!/hand|elbow|shoulder/.test(joint)){el(box,'small',study?'Drag a joint handle to pose it. Tap the muscle to name it and drag the canvas to orbit.':'Tap the waist, chest or a limb to pose it. Drag empty space to orbit.');let line=row();btn(line,'Quick poses',()=>$('#quick').scrollIntoView({block:'start'}));btn(line,'Saved',()=>$('#book').scrollIntoView({block:'start'}))}
@@ -3941,13 +4019,16 @@ function poseUI(){
  for(let k of Object.keys(positions())){let o=el(sel,'option',k.replace(/^L /,'Left ').replace(/^R /,'Right '));o.value=k}
  sel.value=joint;sel.onchange=()=>{joint=sel.value;handles=true;ui()}
  for(let [k,l,h] of joint=='Head'?[]:controls(joint).filter(([k])=>!trunkKeys.includes(k))){
- slider(k.replace(/^([LR] |Thumb |Index |Middle |Ring |Pinky |Big toe |Second |Third |Fourth |Little )/,'').replace(/^./,c=>c.toUpperCase()),val(k),l,h,x=>{angles[k]=x;slidePose()})
+ const fingerLabel=handStudy&&hand()?(joint==='Thumb'?['Across','Curl','Lift']:['Knuckle','Curl','Spread'])[['curl','tip','spread'].indexOf(k.split(' ')[1])]:null
+ slider(fingerLabel||k.replace(/^([LR] |Thumb |Index |Middle |Ring |Pinky |Big toe |Second |Third |Fourth |Little )/,'').replace(/^./,c=>c.toUpperCase()),val(k),l,h,x=>{angles[k]=x;slidePose()})
  let input=box.lastChild.querySelector('input');input.dataset.angle=k;input.onpointerdown=remember
  }
- p=row();btn(p,'Reset joint',()=>{remember();for(let [k] of controls(joint))delete angles[k];if(/hand|elbow|shoulder/.test(joint)){for(let a of ['depth','neutral','cross'])delete angles[joint[0]+' '+a]}refresh()})
+ p=row();btn(p,'Reset joint',()=>{remember();for(let [k] of controls(joint))delete angles[k];if(/hand|elbow|shoulder/.test(joint)){for(let a of ['depth','neutral','cross','gesture'])delete angles[joint[0]+' '+a]}refresh()})
  if(figure())p=editingSection;btn(p,'Save pose',()=>{let n=prompt('Name this pose',(library.get(subject)?.name||subject)+' '+(saved.length+1));if(n?.trim()){saved.push({n:n.trim(),subject,build:builds[subject]?.slice(),a:{...angles}});persist();ui()}})
  section('Quick poses');box.id='quick';p=row();p.className='grid'
  if(figure())for(let [n,a] of Object.entries(poses))btn(p,n,e=>apply(a,e.currentTarget)).dataset.quickPose=n
+ else if(handStudy&&hand())for(const [name,preset] of handKit.gestures)
+  btn(p,name,e=>apply({...preset,leftHand:!!angles.leftHand},e.currentTarget)).dataset.quickPose=name
  else for(let [name,bend,spread] of (hand()?[['Open',0,0],['Fan',0,9],['Fist',75,0],['Point',72,0]]:[['Rest',0,0],['Spread',0,6],['Curl',38,0]]))btn(p,name,e=>{
  let a={};names().forEach((k,i)=>{let b=name=='Point'&&i==1?0:bend;a[k+' curl']=b;a[k+' tip']=b*.85;a[k+' spread']=(i-2)*spread*(hand()?1:-1)});apply(a,e.currentTarget)}).dataset.quickPose=name
  if(nativeJointsAllowed()){
