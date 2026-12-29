@@ -98,7 +98,7 @@ let comparing=false,resumeMuscles=false,independent=null
 const panes={w:1,h:1,dx:0,dy:0}
 const splitGuide=el(shell,'div','','study-guide')
 splitGuide.hidden=true
-const leftTitle=el(splitGuide,'span','Surface'),rightTitle=el(splitGuide,'span','Muscles')
+const leftTitle=el(splitGuide,'span'),rightTitle=el(splitGuide,'span')
 // Display choices are independent of the linked pose and camera.
 let paneMuscles=[false,true],labelPane=1
 function panePicker(parent,index){
