@@ -12,7 +12,7 @@ import {loadFace,faceState,presets as expressions} from './expression.js?v=41'
 import {createLab} from './experimental.js?v=107-body'
 import {raster,refineOutline} from './silhouette.js?v=115'
 import {modes,fitBuild,projectJoints,quality} from './reference-fit.js?v=116'
-import {importedHead} from './asaro.js?v=32'
+import {importedHead} from './asaro.js?v=118'
 
 import {breastLayer} from './tissue.js?v=3'
 import {bindFemale} from './female-bind.js?v=108'
@@ -209,7 +209,7 @@ function compareToggle(){
  resize();ui()
 }
 function studySnapshot(){
- return structuredClone({builds,character:imported()?library.get(subject):null,tab,subject,angles,frame,handles,joint,modeTool,headPose,planeMode,showEdges,faceState,
+ return structuredClone({builds,character:imported()?library.get(subject):null,tab,subject,angles,frame,handles,joint,modeTool,headPose,planeMode,skullMode,showEdges,faceState,
   studio:studioResetState(),lights:lightResetState(),clothStudio,recalledClothStudio,clothing,pants,
   camera:perspectiveResetState(),rotation:rotation.values(),lab:lab?.captureStudy()})
 }
@@ -259,7 +259,7 @@ async function initSurface(){
  const host=window.frameElement,s=structuredClone(host.studyStart)
  delete host.studyStart
  document.body.classList.add('surface-child')
- ;({tab,subject,angles,frame,handles,joint,modeTool,planeMode,showEdges,clothStudio,recalledClothStudio}=s)
+ ;({tab,subject,angles,frame,handles,joint,modeTool,planeMode,skullMode,showEdges,clothStudio,recalledClothStudio}=s)
  Object.assign(builds,s.builds);Object.assign(headPose,s.headPose);Object.assign(faceState,s.faceState)
  Object.assign(clothing,s.clothing);Object.assign(pants,s.pants)
  lightingPreset=s.studio.preset
@@ -696,7 +696,7 @@ const planeSubject='Asaro Head'
 const studyHead=()=>subject===planeSubject||subject==='Expression'
 const planeViews={Front:0,'Three-quarter':-45,Profile:-90,Back:180,'Other ¾':45,'Other side':90}
 const headPose={Turn:0,Nod:0,Tilt:0}
-let planeMode='Simplified'
+let planeMode='Simplified',skullMode=false
 let planeEdges=null,showEdges=false
 function orientHead(){
  if(subject!==planeSubject||ready!==subject||!model)return
@@ -706,16 +706,38 @@ function orientHead(){
  if(planeEdges)planeEdges.visible=showEdges
  dirty=true;r.shadowMap.needsUpdate=true
 }
+function headModes(){
+ const row=el(panel,'div','','row headModes')
+ panel.prepend(row)
+ const current=tab==='Expression'?'Expression':skullMode?'Skeleton':'Asaro Head'
+ for(const name of ['Asaro Head','Skeleton','Expression']){
+  const button=btn(row,name,()=>{
+   if(name===current)return
+   const next=name==='Expression'?'Expression':'Asaro'
+   if(next==='Asaro')skullMode=name==='Skeleton'
+   if(tab!==next)toolButtons.find(b=>b.dataset.tool===next).click()
+   else{load();ui()}
+  },name===current)
+  button.setAttribute('aria-pressed',String(name===current))
+ }
+}
 function headControls(){
- section('Head planes')
- options(['Simplified','Detailed'],planeMode,next=>{
-  if(next!==planeMode){planeMode=next;load()}
- })
- el(box,'small',planeMode==='Detailed'?'Detailed planes on both sides.':'Original study with simple planes on one side and detailed planes on the other.')
- {
+ if(skullMode){
+  section('Skull')
   const credit=el(box,'small')
-  const link=el(credit,'a','Asaro study by IdonKorch · CC BY 4.0 ↗','muscle-source')
-  link.href='./asaro-credit.txt';link.target='_blank';link.rel='noopener'
+  const link=el(credit,'a','BodyParts3D · © DBCLS · CC BY-SA 2.1 Japan ↗','muscle-source')
+  link.href='./skull-credit.txt';link.target='_blank';link.rel='noopener'
+ }else{
+  section('Head planes')
+  options(['Simplified','Detailed'],planeMode,next=>{
+   if(next!==planeMode){planeMode=next;load()}
+  })
+  el(box,'small',planeMode==='Detailed'?'Detailed planes on both sides.':'Original study with simple planes on one side and detailed planes on the other.')
+  {
+   const credit=el(box,'small')
+   const link=el(credit,'a','Asaro study by IdonKorch · CC BY 4.0 ↗','muscle-source')
+   link.href='./asaro-credit.txt';link.target='_blank';link.rel='noopener'
+  }
  }
  for(const pair of [['Front','Back'],['Three-quarter','Other ¾'],['Profile','Other side']]){
   const views=row()
@@ -725,6 +747,7 @@ function headControls(){
  for(const [key,max] of [['Turn',180],['Nod',70],['Tilt',70]]){
   slider(key+' °',headPose[key],-max,max,n=>{headPose[key]=n;orientHead()})
  }
+ if(skullMode)return
  const line=row()
  const edge=btn(line,'Plane edges',()=>{showEdges=!showEdges;orientHead();ui()},showEdges)
  edge.setAttribute('aria-pressed',String(showEdges))
@@ -856,7 +879,8 @@ function load(){
 async function loadFigure(){
  detailView.clear()
  let id=++request,s=subject
- msg.textContent='Loading '+s.toLowerCase()+'…'
+ const keepHeadView=s===planeSubject&&ready===s&&model&&Object.hasOwn(planeViews,frame)
+ msg.textContent=s===planeSubject&&skullMode?'Loading skull…':'Loading '+s.toLowerCase()+'…'
  try{
  let g,nextModel,nextHand
  if(imported()){
@@ -882,7 +906,7 @@ async function loadFigure(){
  if(id!==request){g.dispose();return}
  g.userData.sex=sex;g.userData.style=style
  }else if(s===planeSubject){
- g=await importedHead(T,planeMode)
+ g=await importedHead(T,skullMode?'Skeleton':planeMode)
  if(id!==request){g.dispose();return}
  }else{
  g=s=='Cube'?new T.BoxGeometry(.53,.53,.53):s=='Ring'?new T.TorusGeometry(.23,.081,64,144):s=='Cylinder'?new T.CylinderGeometry(.25,.25,.6,128):new T.SphereGeometry(.3,128,96)
@@ -900,16 +924,22 @@ async function loadFigure(){
  lite=new T.BufferGeometry();lite.setAttribute('position',new T.BufferAttribute(new Float32Array(count*3),3));lite.setIndex(new T.BufferAttribute(new Uint32Array(bytes,4+count*4),1))
  }).catch(()=>{if(full===g){lite=null;subset=null}})
  model=nextModel?.root||new T.Mesh(g,mat)
- if(s===planeSubject){
+ if(s===planeSubject&&!skullMode){
   planeEdges=new T.LineSegments(new T.EdgesGeometry(g,13),new T.LineBasicMaterial({color:0x271f1b,transparent:true,opacity:.65,depthWrite:false}))
   planeEdges.scale.setScalar(1.002)
   model.add(planeEdges)
  }
- model.castShadow=model.receiveShadow=true;rotation.attach(model);ready=s;painter.select(human()?s:null);pose();relight();view(figure()?frame:'Full');msg.textContent='';ui()
+ model.castShadow=model.receiveShadow=true;rotation.attach(model);ready=s;painter.select(human()?s:null);pose();relight();if(!keepHeadView)view(figure()?frame:'Full');msg.textContent='';ui()
  if(comparing&&needsAtlas()&&human()&&!poseLocked())void beginMuscleStudy()
  }catch(e){
   if(id!==request)return
   if(imported()){subject=ready||'Female';msg.textContent='Could not open this character. Try another GLB.';ui();return}
+  if(s===planeSubject&&skullMode){
+   skullMode=false
+   await load()
+   if(subject===planeSubject&&!skullMode)msg.textContent='Skull unavailable. Select Skeleton to retry.'
+   return
+  }
   msg.textContent=studyHead()?'Head unavailable. Reload to retry.':'Could not load model. Reload to retry.'
   console.error(e)
  }
@@ -2610,6 +2640,7 @@ function ui(){
  }
  painter.controls(panel)
  if(tab==='Perspective'){labPanel();syncResetActions();return}
+ if(tab==='Asaro'||tab==='Expression')headModes()
  if(tab==='Expression'){expressionPanel();return}
  if(tab==='Asaro'){headControls();return}
  if(tab=='Studio'){
@@ -4186,9 +4217,9 @@ function getResetAction(){
   available:!!lightResetRecipe,read:lightResetState,reset:()=>restoreLightResetState(lightResetRecipe.state,true),restore:restoreLightResetState}
  if(tab==='Studio')return {key:'studio',label:'Reset Studio appearance',hint:'Reset the surface and atmosphere. Keeps the model, pose, lamps and camera.',
   available:true,read:studioResetState,reset:before=>restoreStudioResetState(defaultStudioResetState(before)),restore:restoreStudioResetState}
- if(tab==='Asaro'||tab==='Pose'&&subject===planeSubject)return {key:'asaro',label:'Reset head',hint:'Reset the head angle and plane edges. Keeps the selected model, lighting and camera.',
+ if(tab==='Asaro'||tab==='Pose'&&subject===planeSubject)return {key:'asaro',label:'Reset head',hint:skullMode?'Reset the skull angle. Keeps lighting and camera.':'Reset the head angle and plane edges. Keeps the selected model, lighting and camera.',
   available:subject===planeSubject,read:()=>({...headPose,showEdges,planeMode}),
-  reset:()=>{Object.assign(headPose,{Turn:0,Nod:0,Tilt:0});showEdges=false;orientHead()},
+  reset:()=>{Object.assign(headPose,{Turn:0,Nod:0,Tilt:0});if(!skullMode)showEdges=false;orientHead()},
   restore:s=>{Object.assign(headPose,{Turn:s.Turn,Nod:s.Nod,Tilt:s.Tilt});showEdges=s.showEdges;orientHead()}}
  if(tab==='Expression'||tab==='Pose'&&subject==='Expression')return {key:'expression',label:'Reset expression',hint:'Reset the expression and head angle. Keeps the selected model, lighting and camera.',
   available:subject==='Expression',read:()=>({sex:faceState.sex,style:faceState.style,
@@ -5204,12 +5235,7 @@ if(!embedded){
    sec.classList.toggle('filtered',libraryOpen&&!['Subject','Saved on this device'].includes(name))
    if(libraryOpen&&sec.classList.contains('folded')&&!sec.classList.contains('filtered'))sec.querySelector('.disclosure')?.click()
   }
-  if(tab==='Asaro'||tab==='Expression'){
-   if(!panel.querySelector('.headModes')){
-    const row=el(panel,'div','','row headModes');panel.prepend(row)
-    for(const i of [1,2])btn(row,i===1?'Planes':'Expression',()=>{if(tab!==toolButtons[i].dataset.tool)toolButtons[i].click()},tab===toolButtons[i].dataset.tool)
-   }
-  }
+
  }
  new ResizeObserver(resize).observe(canvas.parentNode)
 }

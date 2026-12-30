@@ -1,0 +1,61 @@
+BodyParts3D, © 2008 The Database Center for Life Science (DBCLS).
+Human skull geometry licensed under Creative Commons Attribution-ShareAlike 2.1 Japan.
+https://creativecommons.org/licenses/by-sa/2.1/jp/deed.en
+
+Source STL files from tiagocharters/BodyParts3D
+https://github.com/tiagocharters/BodyParts3D/tree/4c3d094f81c4dca970191033f1332bdd1ff1a32b/stl
+
+Luma adaptation: combined separate skull bones and teeth, simplified the
+surfaces, oriented and centered the model, scaled and quantized the vertices.
+The adapted skull mesh is shared under the same CC BY-SA 2.1 Japan license.
+
+FMA53649.stl — Right maxilla
+FMA55799.stl — Left upper canine tooth
+FMA57140.stl — Right lower lateral incisor tooth
+FMA52892.stl — Right zygomatic bone
+FMA55693.stl — Left first lower premolar tooth
+FMA55699.stl — Left first upper molar tooth
+FMA55798.stl — Right upper canine tooth
+FMA53647.stl — Right nasal bone
+FMA55703.stl — Left second lower molar tooth
+FMA55680.stl — Right upper lateral incisor tooth
+FMA52736.stl — Sphenoid bone
+FMA55697.stl — Right second upper molar tooth
+FMA53648.stl — Left nasal bone
+FMA9710.stl — Vomer
+FMA57143.stl — Left lower central incisor tooth
+FMA53655.stl — Right palatine bone
+FMA52740.stl — Ethmoid
+FMA53646.stl — Left lacrimal bone
+FMA52748.stl — Mandible
+FMA55706.stl — Right second lower molar tooth
+FMA55689.stl — Right first upper premolar tooth
+FMA52735.stl — Occipital bone
+FMA54738.stl — Left inferior nasal concha
+FMA55692.stl — Left second lower premolar tooth
+FMA55683.stl — Left upper lateral incisor tooth
+FMA52739.stl — Left temporal bone
+FMA53650.stl — Left maxilla
+FMA55705.stl — Right first lower molar tooth
+FMA57142.stl — Right lower central incisor tooth
+FMA55688.stl — Right second upper premolar tooth
+FMA55695.stl — Right second lower premolar tooth
+FMA53645.stl — Right lacrimal bone
+FMA55691.stl — Left second upper premolar tooth
+FMA55686.stl — Right lower canine tooth
+FMA52734.stl — Frontal bone
+FMA52738.stl — Right temporal bone
+FMA52893.stl — Left zygomatic bone
+FMA54737.stl — Right inferior nasal concha
+FMA52789.stl — Left parietal bone
+FMA55704.stl — Left first lower molar tooth
+FMA55700.stl — Left second upper molar tooth
+FMA55698.stl — Right first upper molar tooth
+FMA57141.stl — Left lower lateral incisor tooth
+FMA55682.stl — Left upper central incisor tooth
+FMA55690.stl — Left first upper premolar tooth
+FMA55694.stl — Right first lower premolar tooth
+FMA55681.stl — Right upper central incisor tooth
+FMA53656.stl — Left palatine bone
+FMA55687.stl — Left lower canine tooth
+FMA52788.stl — Right parietal bone
