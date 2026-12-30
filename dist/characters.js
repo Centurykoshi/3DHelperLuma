@@ -54,7 +54,7 @@ export function characters({ui,btn,el,current,choose,blocked,update}){
  function panel(box,beforeImport){
   const row=()=>el(box,'div','','row')
   const line=row()
-  btn(line,'Asaro Head',()=>choose('Asaro Head'),current()==='Asaro Head')
+  btn(line,'Head',()=>choose('Asaro Head'),current()==='Asaro Head')
   beforeImport?.(row)
   const input=el(box,'input');input.type='file';input.accept='.glb,.gltf';input.hidden=true;input.style.display='none'
   input.onchange=()=>{if(input.files[0])add(input.files[0])}

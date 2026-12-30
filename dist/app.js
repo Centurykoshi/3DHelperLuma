@@ -7,7 +7,7 @@ import {nativeJointsWidget} from './pose-joints-widget.js?v=7-linked'
 import {anatomyPose,sculptSurface} from './anatomy-detail.js?v=1'
 import {studioReflection,lightRoom} from './reflection.js?v=54-cloth-actual'
 import {CLOTH_STUDIO as LEGACY_CLOTH_STUDIO,CLOTH_BACKDROP,studioRoomSettings,clothLightingFill,nativeLabToneMapping,direction as clothDirection,directionAngles,labInputAngles,wrapLabAzimuth} from './cloth-studio-light.js?v=2-actual'
-import {characters} from './characters.js?v=110-imports'
+import {characters} from './characters.js?v=117-head'
 import {loadFace,faceState,presets as expressions} from './expression.js?v=41'
 import {createLab} from './experimental.js?v=107-body'
 import {raster,refineOutline} from './silhouette.js?v=115'
@@ -2277,7 +2277,7 @@ function syncDock(){
   b.dataset.current=String(current);b.setAttribute('aria-expanded',String(current&&active.open))
   if(current)b.setAttribute('aria-current','true');else b.removeAttribute('aria-current')
  }
- $('#tool-title').textContent=tab==='Asaro'?'Asaro Head':tab;syncResetActions()
+ $('#tool-title').textContent=tab==='Asaro'?'Head':tab;syncResetActions()
 }
 function showInspector(open,returnFocus=false){
  if(!open)rotation.close()
@@ -4186,7 +4186,7 @@ function getResetAction(){
   available:!!lightResetRecipe,read:lightResetState,reset:()=>restoreLightResetState(lightResetRecipe.state,true),restore:restoreLightResetState}
  if(tab==='Studio')return {key:'studio',label:'Reset Studio appearance',hint:'Reset the surface and atmosphere. Keeps the model, pose, lamps and camera.',
   available:true,read:studioResetState,reset:before=>restoreStudioResetState(defaultStudioResetState(before)),restore:restoreStudioResetState}
- if(tab==='Asaro'||tab==='Pose'&&subject===planeSubject)return {key:'asaro',label:'Reset Asaro head',hint:'Reset the head angle and plane edges. Keeps the selected model, lighting and camera.',
+ if(tab==='Asaro'||tab==='Pose'&&subject===planeSubject)return {key:'asaro',label:'Reset head',hint:'Reset the head angle and plane edges. Keeps the selected model, lighting and camera.',
   available:subject===planeSubject,read:()=>({...headPose,showEdges,planeMode}),
   reset:()=>{Object.assign(headPose,{Turn:0,Nod:0,Tilt:0});showEdges=false;orientHead()},
   restore:s=>{Object.assign(headPose,{Turn:s.Turn,Nod:s.Nod,Tilt:s.Tilt});showEdges=s.showEdges;orientHead()}}
@@ -5171,7 +5171,6 @@ if(!embedded){
   libraryOpen=!libraryOpen
   showInspector(true);ui();inspector.scrollTop=0
  },true)
- toolButtons[1].lastChild.nodeValue='Head'
  for(const b of toolButtons)b.addEventListener('click',()=>{
   if(libraryOpen&&b===poseTab)showInspector(true)
   libraryOpen=false
