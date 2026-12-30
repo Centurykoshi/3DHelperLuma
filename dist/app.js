@@ -12,6 +12,7 @@ import {loadFace,faceState,presets as expressions} from './expression.js?v=41'
 import {createLab} from './experimental.js?v=107-body'
 import {raster,refineOutline} from './silhouette.js?v=115'
 import {modes,fitBuild,projectJoints,quality} from './reference-fit.js?v=116'
+import {construction,defaultGuides,stages as guideStages} from './loomis.js?v=119'
 import {importedHead} from './asaro.js?v=118'
 
 import {breastLayer} from './tissue.js?v=3'
@@ -209,7 +210,7 @@ function compareToggle(){
  resize();ui()
 }
 function studySnapshot(){
- return structuredClone({builds,character:imported()?library.get(subject):null,tab,subject,angles,frame,handles,joint,modeTool,headPose,planeMode,skullMode,showEdges,faceState,
+ return structuredClone({builds,character:imported()?library.get(subject):null,tab,subject,angles,frame,handles,joint,modeTool,headPose,planeMode,skullMode,showEdges,guides,faceState,
   studio:studioResetState(),lights:lightResetState(),clothStudio,recalledClothStudio,clothing,pants,
   camera:perspectiveResetState(),rotation:rotation.values(),lab:lab?.captureStudy()})
 }
@@ -260,6 +261,7 @@ async function initSurface(){
  delete host.studyStart
  document.body.classList.add('surface-child')
  ;({tab,subject,angles,frame,handles,joint,modeTool,planeMode,skullMode,showEdges,clothStudio,recalledClothStudio}=s)
+ Object.assign(guides,s.guides)
  Object.assign(builds,s.builds);Object.assign(headPose,s.headPose);Object.assign(faceState,s.faceState)
  Object.assign(clothing,s.clothing);Object.assign(pants,s.pants)
  lightingPreset=s.studio.preset
@@ -344,7 +346,7 @@ function drawPair(camera){
   r.setViewport(0,dy,w,h);r.setScissor(0,dy,w,h)
   withHands(()=>r.render(scene,camera))
   display(1)
-  if(planeEdges)planeEdges.visible=true
+  if(planeEdges)planeEdges.visible=!guideLayer||guides.model>0
   r.setViewport(dx,0,w,h);r.setScissor(dx,0,w,h)
   withHands(()=>r.render(scene,camera))
  }finally{
@@ -357,6 +359,10 @@ let drawnCamera=null,drawnModel=false
 function drawStudio(camera){
  painter.prepare()
  drawnCamera=camera;drawnModel=!!model?.visible
+ if(guideLayer&&guideLayer.head===model){guideLayer.render(()=>drawScenePass(camera));return}
+ drawScenePass(camera)
+}
+function drawScenePass(camera){
  if(comparing&&!independent)drawPair(camera)
  else withHands(()=>r.render(scene,camera))
 }
@@ -698,12 +704,64 @@ const planeViews={Front:0,'Three-quarter':-45,Profile:-90,Back:180,'Other ¾':45
 const headPose={Turn:0,Nod:0,Tilt:0}
 let planeMode='Simplified',skullMode=false
 let planeEdges=null,showEdges=false
+const guides=defaultGuides()
+let guideLayer=null
+function clearGuides(){
+ guideLayer?.dispose()
+ guideLayer=null
+}
+function syncGuides(){
+ const active=guides.enabled&&tab==='Asaro'&&ready===planeSubject&&subject===planeSubject&&model
+ if(!active&&!guideLayer)return
+ if(!active||guideLayer?.head!==model)clearGuides()
+ if(active){
+  guideLayer??=construction(model,!!model.geometry.userData.skull)
+  guideLayer.update(guides)
+ }
+ if(planeEdges)planeEdges.visible=showEdges&&(!active||guides.model>0)
+ dirty=true
+ r.shadowMap.needsUpdate=true
+}
+function guideControls(){
+ const line=row()
+ const toggle=btn(line,'Loomis construction',()=>{guides.enabled=!guides.enabled;ui()},guides.enabled)
+ toggle.setAttribute('aria-pressed',String(guides.enabled))
+ if(!guides.enabled)return
+ const control=el(box,'div','','loomisControls'),parent=box
+ box=control
+ const title=el(box,'strong')
+ const caption=()=>{
+  title.textContent=guides.stage+' / '+guideStages.length+' · '+guideStages[guides.stage-1]
+ }
+ caption()
+ function range(label,key,min,max){
+  slider(label,guides[key],min,max,value=>{guides[key]=value;caption();syncGuides()})
+  const input=box.lastElementChild.querySelector('input')
+  input.setAttribute('aria-label',label)
+  if(key==='stage'){
+   const hint=()=>input.setAttribute('aria-valuetext',title.textContent)
+   hint();input.addEventListener('input',hint)
+  }
+ }
+ range('Stage','stage',1,guideStages.length)
+ range('Guides %','opacity',0,100)
+ range('Model %','model',0,100)
+ const actions=row()
+ const xray=btn(actions,'X-ray',()=>{guides.xray=!guides.xray;ui()},guides.xray)
+ xray.setAttribute('aria-pressed',String(guides.xray))
+ const tint=el(actions,'input')
+ tint.type='color';tint.value=guides.color;tint.title='Guide colour'
+ tint.setAttribute('aria-label',tint.title)
+ tint.oninput=()=>{guides.color=tint.value;syncGuides()}
+ btn(actions,'Reset guides',()=>{Object.assign(guides,defaultGuides(),{enabled:true});ui()})
+ box=parent
+}
 function orientHead(){
  if(subject!==planeSubject||ready!==subject||!model)return
  model.position.set(0,.36,0)
  model.rotation.set(headPose.Nod*rad,headPose.Turn*rad,-headPose.Tilt*rad,'YXZ')
  model.updateMatrixWorld()
- if(planeEdges)planeEdges.visible=showEdges
+ if(planeEdges)planeEdges.visible=showEdges&&(!guideLayer||guides.model>0)
  dirty=true;r.shadowMap.needsUpdate=true
 }
 function headModes(){
@@ -739,6 +797,7 @@ function headControls(){
    link.href='./asaro-credit.txt';link.target='_blank';link.rel='noopener'
   }
  }
+ if(tab==='Asaro')guideControls()
  for(const pair of [['Front','Back'],['Three-quarter','Other ¾'],['Profile','Other side']]){
   const views=row()
   for(const label of pair)btn(views,label,()=>{view(label);ui()},frame===label,label)
@@ -908,10 +967,12 @@ async function loadFigure(){
  }else if(s===planeSubject){
  g=await importedHead(T,skullMode?'Skeleton':planeMode)
  if(id!==request){g.dispose();return}
+ g.userData.skull=skullMode
  }else{
  g=s=='Cube'?new T.BoxGeometry(.53,.53,.53):s=='Ring'?new T.TorusGeometry(.23,.081,64,144):s=='Cylinder'?new T.CylinderGeometry(.25,.25,.6,128):new T.SphereGeometry(.3,128,96)
  g.translate(0,s=='Cube'?.265:s=='Ring'?.311:.3,0)
  }
+ clearGuides()
  if(planeEdges){planeEdges.geometry.dispose();planeEdges.material.dispose();planeEdges=null}
  if(model){clearCloth();model.removeFromParent();full?.dispose();lite?.dispose()}
  customModel?.dispose();customModel=nextModel
@@ -2620,6 +2681,7 @@ function ui(){
  mainJoints.sync()
  rotation.close()
  panel.replaceChildren();dirty=true;syncDock()
+ syncGuides()
  document.body.classList.toggle('lab-open',tab==='Perspective')
  if(embedded){
   window.frameElement?.studyLabel?.(subject,human(),!!study,!!studyPending,ready!==subject||!!detecting)

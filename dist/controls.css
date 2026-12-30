@@ -76,3 +76,9 @@ dialog.pointEditor::backdrop{background:#060911bb}
 .pointEditor .fitDot:before{content:'';position:absolute;inset:-6px}
 #panel .row.headModes{display:grid;grid-template-columns:1.15fr 1fr 1.1fr;gap:4px;margin:8px 12px}
 #panel .row.headModes>button{min-width:0;padding:7px 2px;font-size:clamp(11px,3.2vw,13px);line-height:1.25}
+#panel .loomisControls{display:grid;gap:8px;padding:10px 0 4px}
+#panel .loomisControls strong{font-size:13px;font-weight:600}
+#panel .loomisControls label{min-width:0}
+#panel .loomisControls input[type=range]{min-width:0;flex:1}
+#panel .loomisControls input[type=color]{width:34px;height:32px;padding:3px;border-radius:8px;border:1px solid #ffffff24;background:transparent;cursor:pointer}
+#panel .loomisControls .row{align-items:center}
