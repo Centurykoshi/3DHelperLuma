@@ -12,7 +12,7 @@ import {loadFace,faceState,presets as expressions} from './expression.js?v=41'
 import {createLab} from './experimental.js?v=107-body'
 import {raster,refineOutline} from './silhouette.js?v=115'
 import {modes,fitBuild,projectJoints,quality} from './reference-fit.js?v=116'
-import {construction,defaultGuides,stages as guideStages} from './loomis.js?v=119'
+import {construction,defaultGuides,modelOpacity,stages as guideStages} from './loomis.js?v=120'
 import {importedHead} from './asaro.js?v=118'
 
 import {breastLayer} from './tissue.js?v=3'
@@ -346,7 +346,7 @@ function drawPair(camera){
   r.setViewport(0,dy,w,h);r.setScissor(0,dy,w,h)
   withHands(()=>r.render(scene,camera))
   display(1)
-  if(planeEdges)planeEdges.visible=!guideLayer||guides.model>0
+  if(planeEdges)planeEdges.visible=!guideLayer||modelOpacity(guides)>0
   r.setViewport(dx,0,w,h);r.setScissor(dx,0,w,h)
   withHands(()=>r.render(scene,camera))
  }finally{
@@ -359,7 +359,7 @@ let drawnCamera=null,drawnModel=false
 function drawStudio(camera){
  painter.prepare()
  drawnCamera=camera;drawnModel=!!model?.visible
- if(guideLayer&&guideLayer.head===model){guideLayer.render(()=>drawScenePass(camera));return}
+ if(guideLayer&&guideLayer.head===model){guideLayer.render(()=>drawScenePass(camera),camera);return}
  drawScenePass(camera)
 }
 function drawScenePass(camera){
@@ -718,7 +718,7 @@ function syncGuides(){
   guideLayer??=construction(model,!!model.geometry.userData.skull)
   guideLayer.update(guides)
  }
- if(planeEdges)planeEdges.visible=showEdges&&(!active||guides.model>0)
+ if(planeEdges)planeEdges.visible=showEdges&&(!active||modelOpacity(guides)>0)
  dirty=true
  r.shadowMap.needsUpdate=true
 }
@@ -730,14 +730,23 @@ function guideControls(){
  const control=el(box,'div','','loomisControls'),parent=box
  box=control
  const title=el(box,'strong')
+ let modelSlider,xrayButton
  const caption=()=>{
+  if(modelSlider){
+   const value=modelOpacity(guides)
+   modelSlider.value=value;modelSlider.nextElementSibling.value=value
+   xrayButton.disabled=guides.stage===1
+  }
   title.textContent=guides.stage+' / '+guideStages.length+' · '+guideStages[guides.stage-1]
  }
  caption()
  function range(label,key,min,max){
-  slider(label,guides[key],min,max,value=>{guides[key]=value;caption();syncGuides()})
+  slider(label,guides[key],min,max,value=>{if(key==='model'&&guides.stage===1)guides.sphereModel=value
+   else guides[key]=value
+   caption();syncGuides()})
   const input=box.lastElementChild.querySelector('input')
   input.setAttribute('aria-label',label)
+  if(key==='model')modelSlider=input
   if(key==='stage'){
    const hint=()=>input.setAttribute('aria-valuetext',title.textContent)
    hint();input.addEventListener('input',hint)
@@ -749,6 +758,7 @@ function guideControls(){
  const actions=row()
  const xray=btn(actions,'X-ray',()=>{guides.xray=!guides.xray;ui()},guides.xray)
  xray.setAttribute('aria-pressed',String(guides.xray))
+ xrayButton=xray;caption()
  const tint=el(actions,'input')
  tint.type='color';tint.value=guides.color;tint.title='Guide colour'
  tint.setAttribute('aria-label',tint.title)
@@ -761,7 +771,7 @@ function orientHead(){
  model.position.set(0,.36,0)
  model.rotation.set(headPose.Nod*rad,headPose.Turn*rad,-headPose.Tilt*rad,'YXZ')
  model.updateMatrixWorld()
- if(planeEdges)planeEdges.visible=showEdges&&(!guideLayer||guides.model>0)
+ if(planeEdges)planeEdges.visible=showEdges&&(!guideLayer||modelOpacity(guides)>0)
  dirty=true;r.shadowMap.needsUpdate=true
 }
 function headModes(){
