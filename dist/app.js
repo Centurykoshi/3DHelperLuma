@@ -12,7 +12,7 @@ import {loadFace,faceState,presets as expressions} from './expression.js?v=41'
 import {createLab} from './experimental.js?v=107-body'
 import {raster,refineOutline} from './silhouette.js?v=115'
 import {modes,fitBuild,projectJoints,quality} from './reference-fit.js?v=116'
-import {construction,defaultGuides,modelOpacity,stages as guideStages} from './loomis.js?v=120'
+import {construction,defaultGuides,modelOpacity,stages as guideStages} from './loomis.js?v=121'
 import {importedHead} from './asaro.js?v=118'
 
 import {breastLayer} from './tissue.js?v=3'
@@ -730,23 +730,17 @@ function guideControls(){
  const control=el(box,'div','','loomisControls'),parent=box
  box=control
  const title=el(box,'strong')
- let modelSlider,xrayButton
+ let xrayButton
  const caption=()=>{
-  if(modelSlider){
-   const value=modelOpacity(guides)
-   modelSlider.value=value;modelSlider.nextElementSibling.value=value
-   xrayButton.disabled=guides.stage===1
-  }
+  if(xrayButton)xrayButton.disabled=guides.stage===1
   title.textContent=guides.stage+' / '+guideStages.length+' · '+guideStages[guides.stage-1]
  }
  caption()
  function range(label,key,min,max){
-  slider(label,guides[key],min,max,value=>{if(key==='model'&&guides.stage===1)guides.sphereModel=value
-   else guides[key]=value
+  slider(label,guides[key],min,max,value=>{guides[key]=value
    caption();syncGuides()})
   const input=box.lastElementChild.querySelector('input')
   input.setAttribute('aria-label',label)
-  if(key==='model')modelSlider=input
   if(key==='stage'){
    const hint=()=>input.setAttribute('aria-valuetext',title.textContent)
    hint();input.addEventListener('input',hint)

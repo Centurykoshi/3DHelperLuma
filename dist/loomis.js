@@ -2,8 +2,8 @@ import * as T from './three.js'
 import {mergeGeometries} from './BufferGeometryUtils.js'
 
 export const stages=['Sphere','Side planes','Brow and centreline','Facial thirds','Jaw and chin','Feature placement']
-export const defaultGuides=()=>({enabled:false,stage:1,opacity:90,model:65,sphereModel:0,xray:true,color:'#ffca62'})
-export const modelOpacity=s=>s.stage===1?s.sphereModel:s.model
+export const defaultGuides=()=>({enabled:false,stage:1,opacity:90,model:65,xray:true,color:'#ffca62'})
+export const modelOpacity=s=>s.model
 
 // Millimetres in head space, +Z towards the face. Ignore the bust's plinth.
 // One third is the radius of the cut disc, two thirds of the cranial radius.
@@ -20,22 +20,22 @@ const tau=Math.PI*2
 
 // The visible horizon of a sphere is a single circle normal to the eye vector.
 // In perspective the tangent plane moves towards the viewer by r²/d.
-// Use two contiguous half strips so side cuts end precisely on the plane discs.
-function horizon({y,z,r,side}){
+// Keep the original sphere intact as the side planes and facial guides are added.
+function horizon({y,z,r}){
  const center=new T.Vector3(0,y,z).multiplyScalar(.001),radius=r*.001
  const normal=new T.Vector3(),u=new T.Vector3(),v=new T.Vector3(),origin=new T.Vector3()
- const inverse=new T.Matrix4(),steps=96,indices=[]
+ const inverse=new T.Matrix4(),steps=192,indices=[]
  const geometry=new T.BufferGeometry()
- const positions=new T.BufferAttribute(new Float32Array(2*(steps+1)*2*3),3)
+ const positions=new T.BufferAttribute(new Float32Array((steps+1)*2*3),3)
  positions.setUsage(T.DynamicDrawUsage)
- for(let half=0;half<2;half++)for(let i=0;i<steps;i++){
-  const j=(half*(steps+1)+i)*2
+ for(let i=0;i<steps;i++){
+  const j=i*2
   indices.push(j,j+1,j+2,j+2,j+1,j+3)
  }
  geometry.setAttribute('position',positions)
  geometry.setIndex(indices)
  geometry.boundingSphere=new T.Sphere(center,radius*1.02)
- function faceCamera(head,camera,cut){
+ function faceCamera(head,camera){
   head.updateWorldMatrix(true,false)
   inverse.copy(head.matrixWorld).invert()
   let offset=0
@@ -51,13 +51,9 @@ function horizon({y,z,r,side}){
   if(u.lengthSq()<1e-12)u.set(0,1,0)
   u.normalize()
   v.crossVectors(normal,u).normalize()
-  const amplitude=Math.max(1e-10,h*u.x)
-  const angle=x=>Math.acos(T.MathUtils.clamp((x-origin.x)/amplitude,-1,1))
-  const start=cut?angle(side*.001):0,end=cut?angle(-side*.001):Math.PI
-  geometry.setDrawRange(0,end>start?indices.length:0)
   let j=0
-  for(const sign of [1,-1])for(let i=0;i<=steps;i++){
-   const a=sign*(start+(end-start)*i/steps),c=Math.cos(a),s=Math.sin(a)
+  for(let i=0;i<=steps;i++){
+   const a=tau*i/steps,c=Math.cos(a),s=Math.sin(a)
    const x=c*u.x+s*v.x,b=c*u.y+s*v.y,d=c*u.z+s*v.z
    for(let k=-1;k<=1;k+=2){
     const t=h*(1+k*.009)
@@ -162,7 +158,7 @@ export function construction(head,skull){
  }
  // Only this mesh gets the transparent surface. Keep shared body materials intact.
  function render(draw,camera){
-  showStrokes(rim.faceCamera(head,camera,stage>1))
+  showStrokes(rim.faceCamera(head,camera))
   const original=head.material,shadow=head.castShadow
   try{
    if(surface.opacity<1){

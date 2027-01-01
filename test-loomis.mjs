@@ -36,14 +36,18 @@ for(const name of ['Simplified','Detailed','Skeleton']){
     head.rotation.set(pitch,yaw,0)
     cam.position.set(0,0,1.2);cam.lookAt(0,0,0)
     layer.render(()=>{
-     if(stage===1)assert(!head.material.visible&&!planeEdges.visible)
+     assert(head.material.visible&&planeEdges.visible)
+     assert.equal(head.material.opacity,.65)
      if(stage===2&&pitch===0&&yaw>1.5)assert.equal(group.children.filter(x=>x.visible).length,3)
      const ring=active[0].geometry.attributes.position
+     if(!yaw&&!pitch){
+      const xs=Array.from({length:ring.count},(_,i)=>ring.getX(i))
+      assert(Math.min(...xs)<-.95*radius&&Math.max(...xs)>.95*radius)
+     }
      const eye=head.worldToLocal(cam.position.clone())
      for(let i=0;i<ring.count;i+=2){
       const v=new T.Vector3().fromBufferAttribute(ring,i)
        .lerp(new T.Vector3().fromBufferAttribute(ring,i+1),.5)
-      if(stage>=2)assert(Math.abs(v.x)<=radius*Math.sqrt(5)/3+1e-6)
       const ray=cam.isPerspectiveCamera?eye.clone().sub(v):new T.Vector3(0,0,1).applyQuaternion(head.quaternion.clone().invert())
       const radial=v.sub(center)
       assert(Math.abs(radial.length()-radius)<1e-6)
@@ -59,7 +63,8 @@ for(const name of ['Simplified','Detailed','Skeleton']){
  }
  head.rotation.set(.68,1.2,-.45);head.position.y=.36;head.updateMatrixWorld(true)
  assert(group.children.every(x=>x.matrixWorld.equals(head.matrixWorld)))
- for(const opacity of [0,40,100]){
+ for(const opacity of [0,40,100])for(const stage of [6,1,2,1]){
+  guides.stage=stage
   mat.needsUpdate=opacity===40
   guides.model=opacity;guides.xray=false;guides.color='#0099ff'
   refresh('Asaro')
