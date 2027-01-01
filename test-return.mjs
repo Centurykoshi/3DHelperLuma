@@ -3,14 +3,14 @@ import {readFileSync} from 'node:fs'
 import vm from 'node:vm'
 const code=readFileSync('dist/app.js','utf8')
 const section=(start,end)=>code.slice(code.indexOf(start),code.indexOf(end,code.indexOf(start)))
-const scene=section('let surfaceLost=', 'function light(type,')+
+const scene=section('let surfaceLost=', '// Linked studies')+section('function resize(){', 'function light(type,')+
  section("canvas.addEventListener('webglcontextlost'",'const flankDeadlineMs')
 const win=new EventTarget(),doc=new EventTarget(),canvas=new EventTarget()
 canvas.parentNode={clientWidth:1000,clientHeight:700}
 canvas.style={}
 let next,draws=0,resizes=0
 const noop=()=>{}
-const harness={window:win,document:doc,canvas,devicePixelRatio:1,msg:{},studyError:'',studyContextError:'study',
+const harness={window:win,document:doc,canvas,stageNode:canvas.parentNode,shell:canvas.parentNode,layoutPanes:noop,panes:{w:1000,h:700},devicePixelRatio:1,msg:{},studyError:'',studyContextError:'study',
  ResizeObserver:class{observe(){}},frame:'Full',tab:'Pose',dirty:false,stageAspect:1,
  requestAnimationFrame:f=>next=f,projectCamera:noop,cam:{updateMatrixWorld:noop},
  markers:noop,syncClothStudioView:noop,lightHandle:noop,positionLabel:noop,poseLocked:()=>false,

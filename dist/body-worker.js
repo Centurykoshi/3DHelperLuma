@@ -11,7 +11,7 @@ function buildShape([values,rig,...axes]){
    transform(v.fromArray(p,j),rows[k],rows[k+1],rows[k+3]).toArray(p,j)
  }
 }
-import {loadBody,poseBody} from './body-rig.js?v=108'
+import {loadBody,poseBody} from './body-rig.js?v=121'
 let source,latest
 self.onmessage=async({data})=>{
  const {id,key,angles,shape}=data

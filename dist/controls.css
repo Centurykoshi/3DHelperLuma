@@ -82,3 +82,5 @@ dialog.pointEditor::backdrop{background:#060911bb}
 #panel .loomisControls input[type=range]{min-width:0;flex:1}
 #panel .loomisControls input[type=color]{width:34px;height:32px;padding:3px;border-radius:8px;border:1px solid #ffffff24;background:transparent;cursor:pointer}
 #panel .loomisControls .row{align-items:center}
+
+#study-stage #load-detail{position:absolute;right:12px;bottom:12px;z-index:4;color:var(--ink);font-size:13px;padding:0 14px;min-height:42px;border-radius:14px}

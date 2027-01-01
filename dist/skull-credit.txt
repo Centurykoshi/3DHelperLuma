@@ -7,6 +7,13 @@ https://github.com/tiagocharters/BodyParts3D/tree/4c3d094f81c4dca970191033f1332b
 
 Luma adaptation: combined separate skull bones and teeth, simplified the
 surfaces, oriented and centered the model, scaled and quantized the vertices.
+The nasal opening, bridge, septum and inner contours were fitted from
+Blender Studio's Realistic Skull, Human Base Meshes v1.2.0 (CC0 1.0),
+by Paul Kotelevets and Tonatiuh de San Julián.
+https://download.blender.org/demo/asset-bundles/human-base-meshes/human-base-meshes-bundle-v1.2.0.zip
+https://creativecommons.org/publicdomain/zero/1.0/
+The nasal region replaces parts of the original source bones listed below.
+Cavity shading is baked into both the full mesh and the mobile preview.
 The adapted skull mesh is shared under the same CC BY-SA 2.1 Japan license.
 
 FMA53649.stl — Right maxilla

@@ -10,10 +10,11 @@ import { chooseClothArchive } from '../ui/ClothArchiveDialog';
 import { FINISHES } from '../garment/garments';
 import { CameraRig, type Framing } from '../render/CameraRig';
 import { Lighting } from '../render/Lighting';
-import {sameDraw,type DrawFingerprint} from '../ui/renderCadence';
+import {sameDraw,sameValues,type DrawFingerprint} from '../ui/renderCadence';
 import {directPullEnabled} from '../ui/PullGesture';
 import {fabricColor,photoDefaultFabricColor} from '../render/fabricColors';
 import {darkBackdrop, type HexColor} from '../render/studioColors';
+import { GarmentPreview } from '../render/GarmentPreview';
 import { Shading } from '../render/Shading';
 import { activeFullBodyFit, clothingTab, poseFigure, type ClothingTab, SKIRT_DISPLAY_DEFAULTS, resetClothPose, type AppState, type Store } from '../state';
 import { download } from '../ui/controls';
@@ -32,6 +33,7 @@ export class SkirtApp {
  readonly rig: CameraRig;
  private readonly renderer: WebGLRenderer;
  private readonly scene = new Scene();
+ private readonly preview=new GarmentPreview(this.scene);
  private readonly orthographic = new OrthographicCamera(-1,1,1,-1,.01,20);
  private readonly grid = new GridHelper(2, 32, '#aaa49a', '#d5d0c7');
  private readonly lighting: Lighting;
@@ -42,12 +44,14 @@ export class SkirtApp {
  private toolbarFraction = 0;
  private lastTime = performance.now();
  private observer?: ResizeObserver;
+ private captureButton:HTMLButtonElement|null=null;
  private paused = false;
  private renderedFrames = 0;
  private skippedGripFrames=0;
  private drawRevision=0;
  private resettingPose=false;
  private lastGripDraw:DrawFingerprint|null=null;
+ private waitingView:number[]|null=null;
 
  constructor(private readonly container: HTMLElement,private readonly store: Store<AppState>, private readonly legs: LegForm) {
   this.renderer = new WebGLRenderer({antialias:true});
@@ -84,6 +88,7 @@ export class SkirtApp {
   return controller;
  }
  start(toolbar: HTMLElement,framing:Framing|null):void{
+  this.captureButton=toolbar.querySelector('button.capture');
   this.resize(toolbar);
   if(!framing){this.look(new Vector3(.21,.22,1),UP);this.rig.update(Infinity);}
   else if(!framing.manual)this.reframe(framing,true);
@@ -97,7 +102,8 @@ export class SkirtApp {
  }
  set visible(value:boolean){
   if(this.paused===!value)return;
-  if(!value)this.garment.drag.release();
+  if(!value){this.garment.drag.release();this.preview.clear();}
+  this.waitingView=null;
   this.paused=!value;this.lastTime=performance.now();
   this.renderer.setAnimationLoop(value?()=>this.frame():null);
  }
@@ -124,13 +130,14 @@ export class SkirtApp {
   try{this.store.update(resetClothPose);}finally{this.resettingPose=false;}
  }
  capture():void{
+  if(!this.garment.model.dressed||this.preview.visible)return;
   this.render();
   this.renderer.domElement.toBlob(blob=>blob&&download(blob,`cloth-reference-${Date.now()}.png`),'image/png');
  }
  diagnostics(){
   const s=this.store.get(),half=s.subject==='upper'?'upper':'lower',g=this.garment.model.cloth.geometry;
   const p=g.attributes.position;
-  return {frame:this.renderedFrames,skippedGripFrames:this.skippedGripFrames,worker:this.garment.workerDiagnostics(),changingView:this.rig.changingView,ready:this.garment.model.dressed,preparing:this.garment.preparing,
+  return {frame:this.renderedFrames,preview:this.preview.visible,skippedGripFrames:this.skippedGripFrames,worker:this.garment.workerDiagnostics(),changingView:this.rig.changingView,ready:this.garment.model.dressed,preparing:this.garment.preparing,
    indices:g.index?.count??0,vertices:p?.count??0,subject:clothingTab(s),figure:half==='upper'?s.garment.upperFigure:'lower',pose:s.garment[half].presetId,kind:s.garment[half].kind,
    counts:[p&&"version" in p?p.version:0,g.attributes.normal&&"version" in g.attributes.normal?g.attributes.normal.version:0],failure:s.garment.failure,webgpu:'gpu' in navigator,
    wind:s.garment.wind.speed,visible:!this.paused,held:s.garment.held,pullMode:s.pullFabricEnabled,directPull:directPullEnabled(s.garment,s.pullFabricEnabled),pull:this.garment.drag.diagnostics(),fabric:{selected:fabricColor(s.fabricColors,s.garment[half].kind),mode:s.shading.mode,...this.garment.model.fabricColorDiagnostics()},background:s.view.background,studioColors:{...s.studioColors},lightColors:this.lighting.colorDiagnostics(),display:{...(s.skirtDisplay??SKIRT_DISPLAY_DEFAULTS)},camera:this.displayCamera.position.toArray(),projection:[...this.displayCamera.projectionMatrix.elements]};
@@ -197,6 +204,11 @@ export class SkirtApp {
   if(this.paused||document.hidden)return;
   this.garment.update(dt);
   const s=this.store.get();
+  const loading=!this.garment.model.dressed;
+  if(this.captureButton&&this.captureButton.disabled!==loading)this.captureButton.disabled=loading;
+  if(this.garment.preparing)this.preview.update(s,this.shading.garmentMaterials,this.garment.model);
+  else this.preview.clear();
+  this.container.classList.toggle('previewing',this.preview.visible);
   this.container.classList.toggle('loading',this.garment.preparing);
   const phase=this.garment.drag.phase,gripping=phase==='holding'||phase==='settling';
   if(!gripping&&s.subject==='lower'&&s.garment.lower.presetId&&!this.rig.manual&&this.garment.framingMoved)this.rig.follow(this.garment.framingPoints(),this.toolbarFraction);
@@ -208,6 +220,14 @@ export class SkirtApp {
   this.syncDisplayCamera();
   this.poseHandles.update();
   this.lightHandles.update();
+  // Give the solver GPU time while a still preview is on screen. Keep
+  // running the controls so camera, light or outfit edits redraw at once.
+  if(this.garment.preparing){
+   const camera=this.displayCamera;
+   const view=[this.drawRevision,Number(this.preview.visible),...camera.position.toArray(),...camera.quaternion.toArray(),...camera.projectionMatrix.elements];
+   if(this.waitingView&&sameValues(this.waitingView,view))return;
+   this.waitingView=view;
+  }else this.waitingView=null;
   if(gripping){
    const g=this.garment.model.cloth.geometry,p=g.attributes.position as import('three').BufferAttribute,n=g.attributes.normal as import('three').BufferAttribute;
    const c=this.displayCamera;

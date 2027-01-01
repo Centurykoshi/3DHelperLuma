@@ -8,7 +8,7 @@ function block(start,end){
 }
 const rig=[
  block('const clamp=', '\n'),
- block('function requestBuffer','function decodeStock'),
+ block('function geometryForRows','function decodeStock'),
  block('function canonicalStudyGeometry','// Kept solely'),
  block('const V=T.Vector3','const names=()=>hand()'),
  block('function shiftTrunk','function trunkControls'),
@@ -16,6 +16,7 @@ const rig=[
 ].join('\n')
 writeFileSync('dist/body-rig.js',`// Generated from app.js by make-body-worker.mjs
 import * as T from './three.js'
+import {bodyBuffers} from './progressive.js?v=2'
 import {anatomyPose,sculptSurface} from './anatomy-detail.js?v=1'
 import {sampleMedialGlide,medialGlideAxis} from './medial-contact.js?v=1'
 const rad=Math.PI/180,human=()=>true,part=()=>false,lite=null,stockIds=null
@@ -23,15 +24,16 @@ let subject,angles,base
 ${rig}
 export async function loadBody(key){
  subject=key
- const [b,a,l]=await Promise.all(['body','arm','legs'].map(ext=>requestBuffer(key.toLowerCase()+'.'+ext)))
+ const [b,a,l]=await bodyBuffers(key.toLowerCase())
  const {rows,g,n}=canonicalStudyGeometry(b)
  return {rows,g,arm:decodeArm(a,0,a.byteLength,n),legs:decodeLegs(l,0,l.byteLength,n)}
 }
-export function poseBody(source,next){
+export function poseBody(source,next,shape){
  angles=next
  const g=source.g,p=g.attributes.position
  writePoseVertices(p.array,null,angles.matched?null:anatomyPose(subject,angles),source)
  easeShoulders(g,p.array,source.rows)
+ if(shape){shape(p.array,source.rows);easeShoulders(g,p.array,source.rows)}
  if(!p.array.every(Number.isFinite))throw Error('Invalid posed body')
  g.computeVertexNormals()
  return {positions:p.array.slice(),normals:g.attributes.normal.array.slice()}

@@ -71,3 +71,19 @@
 @media(forced-colors:active){.pull-tools{background:Canvas;color:CanvasText;border-color:CanvasText;backdrop-filter:none}}
 
 .pull-tools[hidden]{display:none!important}
+
+/* Keep the baked standing study clear while the live solver starts. */
+body #app #viewport.previewing #loading:not(.failed){
+ inset:12px auto auto 50%;
+ transform:translateX(-50%);
+ padding:6px 12px;
+ flex-direction:row;
+ gap:6px;
+ border-radius:16px;
+ background:#191a21d9;
+ color:#fff;
+ font-size:12px;
+ white-space:nowrap;
+}
+body #app #viewport.previewing #loading:not(.failed) .drape-progress{width:20px;height:16px}
+body #app #viewport.previewing #loading:not(.failed) p{position:static;width:auto;height:auto;clip-path:none}

@@ -74,6 +74,18 @@ Open [localhost:8000](http://localhost:8000). On Windows, replace `python3` with
 
 [Vercel serves dist/](vercel.json). The [README screenshots](docs/images/v15/) were captured from the local V15 build. The red markers on the first image are guide annotations.
 
+## Progressive loading
+
+Phones, narrow screens and connections reporting less than 4 Mbps or 3G or slower start with smaller models. The body preview uses 7,502 original rig vertices, and the clay previews keep the expression controls. The Asaro heads, skull, foot and studio reflections also refine in place. Human faces use the full mesh in a smaller lossless download. With browser Data Saver enabled, choose **Load full detail** when needed. Explicit exports and anatomy studies can still request the original detail.
+
+Cloth shows an orbitable standing preview on supported mobile and slow connections while WebGPU prepares the selected garment. The live solver takes over in the same camera. Pull and capture become available with the live surface. Custom poses and cuts without a matching preview keep the regular loading indicator.
+
+### Regenerating assets
+
+The checked-in assets work with a static server. To regenerate after changing source meshes, run `npm ci` in `cloth-lab-source`, then run `node tools/pack-mobile.mjs` at the repository root. The .mesh files contain gzip data and must be served as binary files without a Content-Encoding override. Bump the asset version in `dist/progressive.js` when changing their contents. Run `node test-progressive.mjs`, `node test-body.mjs` and `node test-reference.mjs --mobile` to check the models.
+
+To refresh standing previews, run `node tools/bake-previews.mjs` in `cloth-lab-source` with Playwright and WebGPU-capable Chromium available. Set `CHROME` to a local browser executable if needed. Optional garment IDs limit the bake to those styles. Rebuild Cloth with `npm run build` and copy its generated index and assets into `dist/cloth-lab`.
+
 ## Credits
 
 Cloth Lab adapts [HandRef](https://github.com/moayuisuda/handref) under Apache 2.0. The lower-body mesh derives from MakeHuman CC0 assets. See the [attribution notes](dist/cloth-lab/credits/ATTRIBUTION.txt) and [Cloth Lab source](cloth-lab-source/).

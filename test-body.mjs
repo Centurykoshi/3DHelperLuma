@@ -8,7 +8,7 @@ globalThis.Worker=class{
   this.w=new Worker(`
    const {parentPort}=require('node:worker_threads')
    global.self=global
-   global.fetch=async file=>new Response(require('fs').readFileSync('dist/'+file))
+   global.fetch=async file=>new Response(require('fs').readFileSync('dist/'+file.split('?')[0]))
    global.postMessage=(data,list)=>parentPort.postMessage(data,list)
    const loaded=import('${url.href}')
    parentPort.on('message',async data=>{await loaded;self.onmessage({data})})

@@ -1,16 +1,11 @@
 // Generated from app.js by make-body-worker.mjs
 import * as T from './three.js'
+import {bodyBuffers} from './progressive.js?v=2'
 import {anatomyPose,sculptSurface} from './anatomy-detail.js?v=1'
 import {sampleMedialGlide,medialGlideAxis} from './medial-contact.js?v=1'
 const rad=Math.PI/180,human=()=>true,part=()=>false,lite=null,stockIds=null
 let subject,angles,base
 const clamp=(x,l=0,h=1)=>Math.max(l,Math.min(h,x)),smooth=x=>{x=clamp(x);return x*x*(3-2*x)}
-function requestBuffer(file,signal){
- return fetch('./'+file,{signal}).then(response=>{
-  if(!response.ok)throw Error('Missing figure data: '+file)
-  return response.arrayBuffer()
- })
-}
 function geometryForRows(n,indices){
  const g=new T.BufferGeometry()
  g.setAttribute('position',new T.BufferAttribute(new Float32Array(n*3),3))
@@ -564,7 +559,7 @@ for(let j=0;j<p.length;){let k=(indices?indices[j/3]:j/3)*(isDetail?8:5)
 
 export async function loadBody(key){
  subject=key
- const [b,a,l]=await Promise.all(['body','arm','legs'].map(ext=>requestBuffer(key.toLowerCase()+'.'+ext)))
+ const [b,a,l]=await bodyBuffers(key.toLowerCase())
  const {rows,g,n}=canonicalStudyGeometry(b)
  return {rows,g,arm:decodeArm(a,0,a.byteLength,n),legs:decodeLegs(l,0,l.byteLength,n)}
 }

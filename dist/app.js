@@ -1,19 +1,20 @@
+import {preferPreview,packed,asset,bodyBuffers} from './progressive.js?v=2'
 import {fields,presets,standard,bodyField,headRatio} from './body-types.js?v=116'
 import {bodyPainter} from './body-paint.js?v=105-filters'
 import {sidebar} from './cloth-lab/sidebar.js?v=14'
-import {bodyDetail} from './body-detail.js?v=116'
+import {bodyDetail} from './body-detail.js?v=121'
 import {rotationControl} from './pivot.js?v=63'
 import {nativeJointsWidget} from './pose-joints-widget.js?v=7-linked'
 import {anatomyPose,sculptSurface} from './anatomy-detail.js?v=1'
 import {studioReflection,lightRoom} from './reflection.js?v=54-cloth-actual'
 import {CLOTH_STUDIO as LEGACY_CLOTH_STUDIO,CLOTH_BACKDROP,studioRoomSettings,clothLightingFill,nativeLabToneMapping,direction as clothDirection,directionAngles,labInputAngles,wrapLabAzimuth} from './cloth-studio-light.js?v=2-actual'
 import {characters} from './characters.js?v=117-head'
-import {loadFace,faceState,presets as expressions} from './expression.js?v=41'
+import {loadFace,faceState,presets as expressions} from './expression.js?v=122'
 import {createLab} from './experimental.js?v=107-body'
 import {raster,refineOutline} from './silhouette.js?v=115'
 import {modes,fitBuild,projectJoints,quality} from './reference-fit.js?v=116'
 import {construction,defaultGuides,modelOpacity,stages as guideStages} from './loomis.js?v=121'
-import {importedHead} from './asaro.js?v=118'
+import {importedHead} from './asaro.js?v=122'
 
 import {breastLayer} from './tissue.js?v=3'
 import {bindFemale} from './female-bind.js?v=108'
@@ -44,6 +45,10 @@ let rightFlankReady=null
 const addonCache=new Map()
 import {samplePatellarGuide} from './motion-guide.js?v=1'
 import {sampleMedialGlide,medialGlideAxis} from './medial-contact.js?v=1'
+const progressive=preferPreview()
+const detailButton=document.querySelector('#load-detail')
+let saveData=progressive&&navigator.connection?.saveData
+const behindCloth=()=>document.querySelector('#cloth-lab-workspace')?.open
 const inspector=document.querySelector('#inspector')
 const $=s=>/^#(study-|quick|tool-title|lighting-preset-picker|mirror-pose|book|upload|panel)/.test(s)?inspector.querySelector(s):document.querySelector(s),canvas=$('canvas'),msg=$('#status'),panel=$('#panel'),rad=Math.PI/180
 let tab='Pose',subject='Female',mode='Clay',frame='Full',clay='#e6d5bc',skin='#b97d5b',suit='#28333e',bg='#445f87',bounce=55,rough=65,metal=0,exposure=110,selected=0,lights,model,base,request=0,dirty=true,detector,photo='',note='',angles={}
@@ -329,6 +334,7 @@ function withHands(action){
  }finally{model.geometry=g}
 }
 function drawPair(camera){
+ if(ready===planeSubject&&subject===planeSubject)ensurePlaneEdges()
  const {w,h,dx,dy}=panes,root=study?.volume.root
  const visible=root?.visible,material=model?.material,edges=planeEdges?.visible
  const clothes=textile.visible,lower=lowerMaterial.visible
@@ -635,13 +641,41 @@ mat.onBeforeCompile=shader=>{if(!useClothRoom())studioReflection(shader,reflecte
 mat.customProgramCacheKey=()=>useClothRoom()?'luma-lab-neutral-room':'luma-authored-room'
 mat.envMapIntensity=1.05
 const finishes=[['Chrome','#c8cacc',100,6],['Silver','#faf8f1',100,23],['Gold','#ffd276',100,15],['Plaster','#e6d5bc',0,78]]
-function syncStudio(){
- if(studioMap||loadingStudio)return
+let studioPreview,studioRequest
+function syncStudio(refine=false){
+ if(loadingStudio)return
+ // Keep the authored lights and a small copy of the same environment
+ // until the active figure is usable. A late preview must never win.
+ if(progressive&&!refine){
+  studioPreview??=import('./RGBELoader.js').then(({RGBELoader})=>
+   new RGBELoader().loadAsync('./progressive/studio-lite.hdr?v=1')
+  ).then(texture=>{
+   if(studioMap){texture.dispose();return}
+   texture.mapping=T.EquirectangularReflectionMapping
+   studioMap=texture;setMaterialRoom();dirty=true
+  }).catch(error=>console.warn('Studio preview unavailable',error))
+  return
+ }
  loadingStudio=true
- studioReady=import('./RGBELoader.js').then(({RGBELoader})=>new RGBELoader().loadAsync('./studio.hdr')).then(texture=>{
+ const controller=studioRequest=new AbortController()
+ studioReady=Promise.all([import('./RGBELoader.js'),asset('studio','./studio.hdr',controller.signal,'low')])
+ .then(([{RGBELoader},data])=>{
+  if(controller.signal.aborted)return
+  const hdr=new RGBELoader().parse(data)
+  const texture=new T.DataTexture(hdr.data,hdr.width,hdr.height,T.RGBAFormat,hdr.type)
+  texture.colorSpace=T.LinearSRGBColorSpace
+  texture.minFilter=texture.magFilter=T.LinearFilter
+  texture.flipY=true;texture.needsUpdate=true
   texture.mapping=T.EquirectangularReflectionMapping
+  const old=studioMap
   studioMap=texture;setMaterialRoom();dirty=true
- }).catch(e=>{console.error(e);loadingStudio=false;msg.textContent='Studio reflections could not load. Try the material again.';setTimeout(()=>msg.textContent='',3200)})
+  old?.dispose()
+ }).catch(error=>{
+  if(controller.signal.aborted)return
+  loadingStudio=false
+  console.warn('Studio reflections unavailable',error)
+  if(!studioMap){msg.textContent='Studio reflections could not load. Try the material again.';setTimeout(()=>msg.textContent='',3200)}
+ }).finally(()=>{if(studioRequest===controller)studioRequest=null})
 }
 function shade(){
  syncStudio()
@@ -667,6 +701,8 @@ function shade(){
   hemi.groundColor.copy(c).multiplyScalar(fillBounce/10);hemi.intensity=extraLighting[lightingPreset]?.ambient??1
  }
  setMaterialRoom()
+ const skullShading=!!model?.geometry?.userData.skull
+ if(mat.vertexColors!==skullShading){mat.vertexColors=skullShading;mat.needsUpdate=true}
  mat.color.set(mode=='Clay'?clay:skin);fabric.color.set(suit);mat.roughness=rough/100;mat.metalness=metal/100;r.toneMappingExposure=(isClothStudio()?studioExposure:isStudioPreset()?worldStudioExposure:exposure)/100
  if(customModel)customModel.surface(library.get(ready)?.clay?mat:null)
  else if(model)model.material=model.geometry.userData.faceMaterials||(study?studyGhost:mat)
@@ -760,8 +796,18 @@ function guideControls(){
  btn(actions,'Reset guides',()=>{Object.assign(guides,defaultGuides(),{enabled:true});ui()})
  box=parent
 }
+// Extracting all crease edges is expensive on phones. Only the overlay
+// and the second Study pane need them.
+function ensurePlaneEdges(){
+ if(planeEdges||model.geometry.userData.skull)return
+ planeEdges=new T.LineSegments(new T.EdgesGeometry(model.geometry,13),new T.LineBasicMaterial({color:0x271f1b,transparent:true,opacity:.65,depthWrite:false}))
+ planeEdges.scale.setScalar(1.002)
+ planeEdges.visible=showEdges&&(!guideLayer||modelOpacity(guides)>0)
+ model.add(planeEdges)
+}
 function orientHead(){
  if(subject!==planeSubject||ready!==subject||!model)return
+ if(showEdges)ensurePlaneEdges()
  model.position.set(0,.36,0)
  model.rotation.set(headPose.Nod*rad,headPose.Turn*rad,-headPose.Tilt*rad,'YXZ')
  model.updateMatrixWorld()
@@ -788,7 +834,7 @@ function headControls(){
   section('Skull')
   const credit=el(box,'small')
   const link=el(credit,'a','BodyParts3D · © DBCLS · CC BY-SA 2.1 Japan ↗','muscle-source')
-  link.href='./skull-credit.txt';link.target='_blank';link.rel='noopener'
+  link.href='./skull-credit.txt?v=2';link.target='_blank';link.rel='noopener'
  }else{
   section('Head planes')
   options(['Simplified','Detailed'],planeMode,next=>{
@@ -887,7 +933,12 @@ function decodeStock(buffer){
   return {rows,ids,indices,arm,legs}
 }
 function requestStock(s){
- if(!stockAssets.has(s))stockAssets.set(s,requestBuffer(s.toLowerCase()+'.stock?v=3').then(decodeStock).catch(error=>{stockAssets.delete(s);throw error}))
+ if(!stockAssets.has(s)){
+  const key=s.toLowerCase()
+  const original=()=>requestBuffer(key+'.stock?v=3').then(decodeStock)
+  const pending=progressive?packed(key+'-lite',undefined,'high').then(decodeStock).catch(original):original()
+  stockAssets.set(s,pending.catch(error=>{stockAssets.delete(s);throw error}))
+ }
  return stockAssets.get(s)
 }
 function canonicalStudyGeometry(buffer){
@@ -904,7 +955,7 @@ async function mountStudyFallback(stage){
  if(!human()){endMuscleStudy();return false}
  const key=stage.subject.toLowerCase(),request=stage.fallbackRequest=new AbortController()
  let b,a,l
- try{[b,a,l]=await Promise.all(['body','arm','legs'].map(ext=>requestBuffer(key+'.'+ext,request.signal)))}
+ try{[b,a,l]=await bodyBuffers(key,request.signal)}
  catch(error){request.abort();throw error}
  finally{if(stage.fallbackRequest===request)stage.fallbackRequest=null}
  if(request.signal.aborted||studyPending!==stage||model!==stage.model||subject!==stage.subject||full!==stage.geometry)return false
@@ -933,13 +984,58 @@ function previewBytes(key){
  }).catch(error=>{previews.delete(key);throw error}))
  return previews.get(key)
 }
-let loadingFigure
+let loadingFigure,meshRequest,meshUpgrade,meshSource
+function offerDetail(retry=false){
+ detailButton.textContent=retry?'Retry detail':'Load full detail'
+ detailButton.hidden=false
+}
+// Refine the existing object so camera, guides, rotation, live expressions
+// and the user's current controls remain attached throughout the swap.
+function refineMesh(){
+ if(!meshSource||!full?.userData.preview||meshUpgrade)return meshUpgrade
+ const source=meshSource,preview=full,owner=model
+ const controller=meshRequest=new AbortController()
+ meshUpgrade=source(false,controller.signal).then(g=>{
+  if(controller.signal.aborted||owner!==model||full!==preview){g.dispose();return}
+  if(planeEdges){
+   const edges=new T.EdgesGeometry(g,13)
+   planeEdges.geometry.dispose();planeEdges.geometry=edges
+  }
+  full=model.geometry=g
+  if(subject==='Foot'){
+   base=g.userData.rows;subset=preview.userData.ids;lite=preview
+   pose(!!drag)
+   return
+  }
+  preview.dispose()
+  if(subject==='Expression')moveExpression()
+  else orientHead()
+ }).catch(error=>{
+  if(controller.signal.aborted)return
+  console.warn('Keeping interactive mesh',error)
+  offerDetail(true)
+ }).finally(()=>{if(meshRequest===controller)meshUpgrade=null})
+ return meshUpgrade
+}
+function upgradeCurrent(){
+ if(ready!==subject||behindCloth())return
+ if(saveData){if(human()||full?.userData.preview)offerDetail();return}
+ syncStudio(true)
+ if(meshSource)refineMesh()
+}
+detailButton.onclick=()=>{
+ saveData=false;detailButton.hidden=true
+ upgradeCurrent()
+ if(canRefineBody())detailView.schedule(subject)
+}
 function load(){
  const pending=loadFigure()
  loadingFigure=pending
  return pending
 }
 async function loadFigure(){
+ meshRequest?.abort();meshSource=meshUpgrade=null
+ detailButton.hidden=true
  detailView.clear()
  let id=++request,s=subject
  const keepHeadView=s===planeSubject&&ready===s&&model&&Object.hasOwn(planeViews,frame)
@@ -950,28 +1046,55 @@ async function loadFigure(){
   nextModel=await library.load(s)
   if(id!==request){nextModel.dispose();return}
  }else if(human()){
- prepareHands().then(kit=>{
+ const hands=()=>prepareHands().then(kit=>{
    if(kit&&id===request&&ready===s){dirty=true;r.shadowMap.needsUpdate=true;if(tab==='Pose')ui()}
   })
+  if(!progressive)hands()
   const stock=await requestStock(s);if(id!==request)return
+  if(progressive)hands()
  base=stock.rows;stockIds=stock.ids;corrections[s]=stock.arm;legData[s]=stock.legs
  g=geometryForRows(stock.ids.length,stock.indices)
  }else if(s==='Hand'&&await prepareHands()){
   if(id!==request)return
   nextHand=handKit.single();g=nextHand.g
- }else if(part()){
+ }else if(s==='Hand'){
+ if(id!==request)return
  const [raw,meta]=await Promise.all([fetch('./'+s+'.bin').then(x=>x.arrayBuffer()),fetch('./'+s+'.json').then(x=>x.json())]);if(id!=request)return
  digits=meta;let n=new Uint32Array(raw,0,1)[0];base=new Float32Array(raw,4,n*8)
  g=new T.BufferGeometry();g.setAttribute('position',new T.BufferAttribute(new Float32Array(n*3),3));g.setIndex(new T.BufferAttribute(new Uint32Array(raw,4+n*32),1))
- }else if(s==='Expression'){
- const {sex,style}=faceState
- g=await loadFace(sex,style)
- if(id!==request){g.dispose();return}
- g.userData.sex=sex;g.userData.style=style
- }else if(s===planeSubject){
- g=await importedHead(T,skullMode?'Skeleton':planeMode)
- if(id!==request){g.dispose();return}
- g.userData.skull=skullMode
+ }else if(studyHead()||s==='Foot'){
+  const {sex,style}=faceState,skull=skullMode,mode=skull?'Skeleton':planeMode
+  const source=meshSource=async(preview,signal)=>{
+   if(s==='Foot'){
+    const raw=await (preview?packed('foot-lite',signal,'high'):asset('foot','./Foot.bin',signal))
+    const n=new Uint32Array(raw,0,1)[0]
+    const index=new Uint32Array(raw,4+n*(preview?36:32))
+    if(!n||!index.length||index.length%3||index.some(i=>i>=n))throw Error('Invalid foot geometry')
+    const foot=geometryForRows(n,index)
+    foot.userData.rows=new Float32Array(raw,4,n*8)
+    foot.userData.preview=preview
+    if(preview)foot.userData.ids=new Uint32Array(raw,4+n*32,n)
+    return foot
+   }
+   if(s==='Expression'){
+    const face=await loadFace(sex,style,{preview,signal})
+    Object.assign(face.userData,{sex,style})
+    return face
+   }
+   const head=await importedHead(T,mode,{preview,signal})
+   head.userData.skull=skull
+   return head
+  }
+  const {signal}=meshRequest=new AbortController()
+  const preview=progressive&&(s!=='Expression'||style==='Clay')
+  const first=source(preview,signal).catch(error=>{
+   if(signal.aborted||!preview)throw error
+   return source(false,signal)
+  })
+  const [geometry,meta]=await Promise.all([first,s==='Foot'&&fetch('./Foot.json',{signal}).then(response=>response.json())])
+  if(id!==request){geometry.dispose();return}
+  g=geometry
+  if(s==='Foot'){base=g.userData.rows;digits=meta}
  }else{
  g=s=='Cube'?new T.BoxGeometry(.53,.53,.53):s=='Ring'?new T.TorusGeometry(.23,.081,64,144):s=='Cylinder'?new T.CylinderGeometry(.25,.25,.6,128):new T.SphereGeometry(.3,128,96)
  g.translate(0,s=='Cube'?.265:s=='Ring'?.311:.3,0)
@@ -983,18 +1106,14 @@ async function loadFigure(){
  handStudy=nextHand;tipPoints=null
  full=g;lite=null;subset=null
  if(!human())stockIds=null
- if(part()&&!handStudy)previewBytes(s).then(bytes=>{
+ if(part()&&!handStudy&&!g.userData.preview)previewBytes(s).then(bytes=>{
  if(full!=g)return
  let count=new Uint32Array(bytes,0,1)[0];subset=new Uint32Array(bytes,4,count)
  lite=new T.BufferGeometry();lite.setAttribute('position',new T.BufferAttribute(new Float32Array(count*3),3));lite.setIndex(new T.BufferAttribute(new Uint32Array(bytes,4+count*4),1))
  }).catch(()=>{if(full===g){lite=null;subset=null}})
  model=nextModel?.root||new T.Mesh(g,mat)
- if(s===planeSubject&&!skullMode){
-  planeEdges=new T.LineSegments(new T.EdgesGeometry(g,13),new T.LineBasicMaterial({color:0x271f1b,transparent:true,opacity:.65,depthWrite:false}))
-  planeEdges.scale.setScalar(1.002)
-  model.add(planeEdges)
- }
  model.castShadow=model.receiveShadow=true;rotation.attach(model);ready=s;painter.select(human()?s:null);pose();relight();if(!keepHeadView)view(figure()?frame:'Full');msg.textContent='';ui()
+ upgradeCurrent()
  if(comparing&&needsAtlas()&&human()&&!poseLocked())void beginMuscleStudy()
  }catch(e){
   if(id!==request)return
@@ -1106,7 +1225,7 @@ async function estimate(file,restored=false){
   if(source)URL.revokeObjectURL(source)
   if(detecting===ticket)detecting=0
   if(ticket===task){
-   if(human()&&!angles.matched)pose();else if(canRefineBody())detailView.schedule(subject)
+   if(human()&&!angles.matched)pose();else if(!saveData&&canRefineBody())detailView.schedule(subject)
    if(!failed||stage!=='decode')msg.textContent=''
    ui()
    if(comparing&&needsAtlas()&&human()&&!poseLocked())void beginMuscleStudy()
@@ -3435,6 +3554,7 @@ for(let j=0;j<p.length;){let k=(indices?indices[j/3]:j/3)*(isDetail?8:5)
 }
 const canRefineBody=()=>human()&&ready===subject&&model&&stockIds&&!detecting
 const detailView=bodyDetail({
+ onFailure:()=>offerDetail(true),
  eligible:()=>canRefineBody()&&!queued&&!settle&&!drag,
  snapshot:()=>({angles,shape:activeBuild()?bodyFrame():null}),
  create:(index,n)=>geometryForRows(n,index),
@@ -3444,10 +3564,23 @@ const detailView=bodyDetail({
   if(!g.attributes.normal)g.setAttribute('normal',new T.BufferAttribute(normals,3))
   else{g.attributes.normal.array.set(normals);g.attributes.normal.needsUpdate=true}
   g.computeBoundingBox();g.computeBoundingSphere()
-  model.geometry=g
+  model.geometry=g;detailButton.hidden=true
   if(study?.atlasActive)updateLiveCheRaAfterPose()
   r.shadowMap.needsUpdate=true;dirty=true
  }
+})
+// Don't let a pending multi-megabyte body or face compete with Cloth.
+const clothWorkspace=document.querySelector('#cloth-lab-workspace')
+clothWorkspace.addEventListener('studio:open',()=>{
+ if(!progressive||poseLocked())return
+ if(studioRequest){studioRequest.abort();studioRequest=null;loadingStudio=false}
+ if(meshUpgrade)meshRequest.abort()
+ if(detailView.pending())detailView.clear()
+})
+clothWorkspace.addEventListener('close',()=>{
+ if(!progressive||poseLocked())return
+ upgradeCurrent()
+ if(!saveData&&canRefineBody()&&!detailView.restRows())detailView.schedule(subject)
 })
 // One immutable pre-sculpt surface per geometry. Shape sliders do not change
 // joint angles, so they can reuse the expensive articulated skin.
@@ -3464,7 +3597,7 @@ function pose(preview=false){
   r.shadowMap.needsUpdate=true
   return
  }
- detailView.schedule(canRefineBody()?subject:null)
+ detailView.schedule(canRefineBody()&&(!saveData||poseLocked())&&(!behindCloth()||poseLocked())?subject:null)
  let reduced=!!(preview&&lite),g=model.geometry=reduced?lite:full,p=g.attributes.position.array
  // The simplified drag triangles are too coarse for the skin refinement.
  // Use the exact stock drag surface, then refine the full mesh on settle.
@@ -4353,11 +4486,10 @@ ctrl.addEventListener('change',()=>{if(tab==='Perspective'&&resetUndo.has('persp
 let url,file
 $('#save').onclick=async()=>{
  if(ready!==subject||!model)return
- if(!studioMap){
-  const current=model
-  syncStudio();await studioReady
-  if(current!==model||ready!==subject)return
- }
+ const exporting=model
+ syncStudio(true)
+ await Promise.all([studioReady,refineMesh()])
+ if(exporting!==model||ready!==subject)return
  if(tab!=='Perspective'&&canRefineBody()){
   if(!detailView.rows(model.geometry)){
    const current=model
@@ -4423,7 +4555,7 @@ async function refitPhoto(p=lastPose){
  finally{
   if(detecting===ticket)detecting=0
   if(ticket===task){
-   if(canRefineBody())detailView.schedule(subject)
+   if(!saveData&&canRefineBody())detailView.schedule(subject)
    ui()
   }
  }

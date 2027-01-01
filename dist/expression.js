@@ -1,3 +1,4 @@
+import {asset,packed} from './progressive.js?v=2'
 import * as T from './three.js'
 // Paired channels are expanded to left/right unless a side is specified.
 export const presets={
@@ -114,7 +115,7 @@ async function loadHuman(sex){
    return map
   }
   cache.set(sex,Promise.all([
-   fetch(file+'.bin').then(r=>{if(!r.ok)throw Error('Head unavailable');return r.arrayBuffer()}),
+   asset('expression-'+sex.toLowerCase(),file+'.bin'),
    texture('color'),texture('normal'),texture('detail')
   ]).then(([raw,map,normalMap,detail])=>({raw,materials:[
    new T.MeshStandardMaterial({map,normalMap,normalScale:new T.Vector2(.68,.68),roughness:.72}),
@@ -169,10 +170,14 @@ export function decodeClay(raw,sex){
  g.userData.applyFace(faceState);return g
 }
 const clays=new Map()
-export async function loadFace(sex,style='Clay'){
+export async function loadFace(sex,style='Clay',{preview=false,signal}={}){
  if(style==='Human')return loadHuman(sex)
- if(!clays.has(sex))clays.set(sex,fetch('./clay-'+sex.toLowerCase()+'.bin?v=41')
-  .then(r=>{if(!r.ok)throw Error('Clay head unavailable');return r.arrayBuffer()})
-  .catch(e=>{clays.delete(sex);throw e}))
- return decodeClay(await clays.get(sex),sex)
+ const name='clay-'+sex.toLowerCase()
+ const lite=preview&&!clays.has(name),key=lite?name+'-lite':name
+ const raw=clays.get(key)??await (lite?packed(key,signal,'high'):asset(name,'./'+name+'.bin?v=41',signal))
+ const g=decodeClay(raw,sex)
+ g.userData.preview=lite
+ clays.set(key,raw)
+ if(!lite)clays.delete(name+'-lite')
+ return g
 }

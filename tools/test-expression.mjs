@@ -3,12 +3,13 @@ import fs from 'node:fs'
 import assert from 'node:assert/strict'
 import {createHash} from 'node:crypto'
 import {decodeFace,decodeClay,faceState,presets} from '../dist/expression.js'
-const html=fs.readFileSync('index.html','utf8')
+const html=fs.readFileSync('dist/index.html','utf8')
 const tabs=Array.from(html.matchAll(/data-tool="([^"]+)"/g),m=>m[1])
 assert.equal(tabs[tabs.indexOf('Asaro')+1],'Expression')
 const s=fs.readFileSync(new URL('../dist/app.js',import.meta.url),'utf8')
 const test=new Function('T','model','edges',`
 const subject='Expression',ready=subject,r={shadowMap:{}},rad=Math.PI/180,angles={},ctrl={target:new T.Vector3(),update(){cam.lookAt(this.target);cam.updateMatrixWorld()}},spanFor=d=>d*2*Math.tan(31*rad/2),distanceFor=h=>h/2/Math.tan(31*rad/2),lensScale=()=>1,human=()=>false,figure=human,overlay=()=>{},renderCameraMenu=()=>{}
+const defaultGuides=()=>({}),imported=()=>false
 let frame='Full',lens='Standard',dirty,stageAspect,cam
 ${s.slice(s.indexOf('const planeSubject='),s.indexOf('function renderCameraMenu()'))}
 planeEdges=edges;showEdges=true
@@ -25,7 +26,7 @@ for(stageAspect of [.52,1,1.8]){
 `)
 assert.equal(faceState.style,'Clay')
 for(const style of ['Clay','Human'])for(const sex of ['female','male']){
- const raw=fs.readFileSync((style==='Clay'?'clay-':'expression-')+sex+'.bin')
+ const raw=fs.readFileSync('dist/'+(style==='Clay'?'clay-':'expression-')+sex+'.bin')
  const g=(style==='Clay'?decodeClay:decodeFace)(raw.buffer.slice(raw.byteOffset,raw.byteOffset+raw.length),sex==='male'?'Male':'Female')
  g.userData.style=style
  const p=g.attributes.position,hash=()=>createHash('sha256').update(p.array).digest('hex')

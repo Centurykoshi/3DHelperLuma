@@ -71,6 +71,13 @@ export const bodyPoint = ({ center }: Figure, p: Vector3, out: Vector3): Vector3
  */
 export class DressedForm {
   set platformShown(value: boolean) { this.floor.visible = value; }
+  // Reuse the exact stage geometry while the first solver frame is pending.
+  previewPlatform():Mesh {
+    this.root.updateMatrix();
+    const platform=this.floor.clone();
+    platform.applyMatrix4(this.root.matrix);
+    return platform;
+  }
   readonly root = new Group();
   readonly cloth: SkinnedMesh;
   /** 当前这件衣服的缝线与明线（布料材质的贴图） */

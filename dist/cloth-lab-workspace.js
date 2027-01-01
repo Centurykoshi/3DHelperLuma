@@ -47,6 +47,7 @@ function animate(frames, duration) {
 openButton.addEventListener('click', () => {
  if (dialog.open) return
  dialog.showModal()
+ dialog.dispatchEvent(new Event('studio:open'))
  if(!childReady)watchStartup()
  requestAnimationFrame(() => { if(dialog.open && !closing) dialog.classList.add('workspace-visible') })
  if (!frame.hasAttribute('src')) {

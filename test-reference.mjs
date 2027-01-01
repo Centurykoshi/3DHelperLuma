@@ -4,6 +4,7 @@ import {readFileSync} from 'node:fs'
 import assert from 'node:assert/strict'
 import {runInThisContext} from 'node:vm'
 import * as T from './dist/three.js'
+import {gunzipSync} from 'node:zlib'
 import * as anatomy from './dist/anatomy-detail.js'
 import * as medial from './dist/medial-contact.js'
 import * as body from './dist/body-types.js'
@@ -24,8 +25,14 @@ const functions=[
  section('function solveNormal(','async function refitPhoto('),section('function uprightPose(','function matchCamera('),section('function el(parent,'),section('function btn(p,'),
  section('function editLandmarks(){','function fittingControls(){')
 ].join('\n')
-const deps={assert,T,...anatomy,...medial,...body,...fitting,...outline,
- fetch:async file=>new Response(readFileSync('dist/'+file.split('?')[0]))}
+const deps={assert,T,
+ bodyBuffers:async key=>Promise.all(['body','arm','legs'].map(ext=>deps.fetch(key+'.'+ext).then(r=>r.arrayBuffer()))),...anatomy,...medial,...body,...fitting,...outline,
+ fetch:async file=>{
+  const name=file.split('?')[0]
+  if(process.argv.includes('--mobile')&&name.endsWith('.stock'))
+   return new Response(gunzipSync(readFileSync('dist/progressive/'+name.split('.')[0]+'-lite.mesh')))
+  return new Response(readFileSync('dist/'+name))
+ }}
 const run=runInThisContext('"use strict";(async ({'+Object.keys(deps).join(',')+'})=>{\n'+functions+
  '\n'+harness.toString().slice('function harness(){'.length,-1)+'\nreturn {test,editor};\n})',{filename:'reference-harness.js'})
 const {test,editor}=await run(deps)

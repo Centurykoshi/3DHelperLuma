@@ -1,6 +1,6 @@
 // Keep hit testing and the interactive rig on the same pose. Each edit
 // invalidates queued or in-flight results before the next animation frame.
-export function bodyDetail({eligible,snapshot,create,show,delay=450}){
+export function bodyDetail({eligible,snapshot,create,show,onFailure,delay=450}){
  let busy=false,requested=false,ready,resolveRows
  let generation=0,worker,key,timer,start,source,result,active,waiting
  function cancel(){
@@ -20,7 +20,7 @@ export function bodyDetail({eligible,snapshot,create,show,delay=450}){
  }
  function fail(error){
   console.warn('Keeping the interactive body mesh',error)
-  clear()
+  clear();onFailure?.()
  }
  function display(){
   if(!active||!source||!result||!eligible())return
@@ -46,7 +46,7 @@ export function bodyDetail({eligible,snapshot,create,show,delay=450}){
    clear()
    key=next
    try{
-    const current=worker=new Worker(new URL('./body-worker.js?v=116',import.meta.url),{type:'module'})
+    const current=worker=new Worker(new URL('./body-worker.js?v=121',import.meta.url),{type:'module'})
     ready=new Promise(resolve=>{resolveRows=resolve})
     current.onmessage=({data})=>{
      if(worker!==current)return
@@ -73,5 +73,5 @@ export function bodyDetail({eligible,snapshot,create,show,delay=450}){
    display()
   })
  }
- return {schedule,cancel,clear,finish,restRows:()=>ready,rows:g=>source&&g===source.g?source.rows:null}
+ return {schedule,cancel,clear,finish,pending:()=>!!worker&&!source,restRows:()=>ready,rows:g=>source&&g===source.g?source.rows:null}
 }
