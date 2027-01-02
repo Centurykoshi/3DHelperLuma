@@ -14,7 +14,7 @@ import {createLab} from './experimental.js?v=107-body'
 import {raster,refineOutline} from './silhouette.js?v=115'
 import {modes,fitBuild,projectJoints,quality} from './reference-fit.js?v=116'
 import {construction,defaultGuides,modelOpacity,stages as guideStages} from './loomis.js?v=121'
-import {importedHead} from './asaro.js?v=122'
+import {importedHead} from './asaro.js?v=123-planes'
 
 import {breastLayer} from './tissue.js?v=3'
 import {bindFemale} from './female-bind.js?v=108'
@@ -51,7 +51,7 @@ let saveData=progressive&&navigator.connection?.saveData
 const behindCloth=()=>document.querySelector('#cloth-lab-workspace')?.open
 const inspector=document.querySelector('#inspector')
 const $=s=>/^#(study-|quick|tool-title|lighting-preset-picker|mirror-pose|book|upload|panel)/.test(s)?inspector.querySelector(s):document.querySelector(s),canvas=$('canvas'),msg=$('#status'),panel=$('#panel'),rad=Math.PI/180
-let tab='Pose',subject='Female',mode='Clay',frame='Full',clay='#e6d5bc',skin='#b97d5b',suit='#28333e',bg='#445f87',bounce=55,rough=65,metal=0,exposure=110,selected=0,lights,model,base,request=0,dirty=true,detector,photo='',note='',angles={}
+let tab='Pose',subject='Female',mode='Clay',frame='Full',clay='#e6d5bc',skin='#b97d5b',suit='#28333e',bg='#000000',bounce=55,rough=65,metal=0,exposure=110,selected=0,lights,model,base,request=0,dirty=true,detector,photo='',note='',angles={}
 const human=()=>['Female','Male'].includes(subject)
 let customModel=null
 const imported=()=>subject.startsWith('rig-'),figure=()=>human()
@@ -283,6 +283,7 @@ async function initSurface(){
    else ui()
   },
   releasePaint:()=>painter.dispose(),
+  capture:(maxSide,requireDetail)=>captureScene(maxSide,requireDetail),
   inspector,toggle:toggleSidebar,closeCamera:()=>cameraMenu(false),
   state:()=>({tab,open:!inspector.hidden}),
   tool:name=>toolButtons.find(b=>b.dataset.tool===name)?.click(),
@@ -407,7 +408,7 @@ function loop(){
 requestAnimationFrame(loop)
 function light(type,color,power,az,el){return {type,color,power,az,el,angle:25,on:true}}
 const studioPreset='Studio'
-const originalStudioBackdrop='#445f87'
+const originalStudioBackdrop='#000000'
 const originalStudioBank=()=>[
  light('Sun','#ffe4bf',340,-42,38),light('Direct','#b6d8ff',125,53,15),light('Direct','#ffe3bf',390,152,32)
 ]
@@ -613,7 +614,7 @@ function relight(){
  l.color.set(d.color);l.intensity=lightIntensity(l,d)
  if(l.target)scene.add(l.target)
  aimLight(l,d)
- if(d===first&&d.on&&d.power>0&&!l.isPointLight){l.castShadow=true;const size=room?2048:setup?.shadowSize??1024;l.shadow.mapSize.set(size,size);const extent=subject===planeSubject?.39:figure()?.85:.58;Object.assign(l.shadow.camera,{near:room?.05:.04,far:room?2:5,left:-extent,right:extent,top:extent,bottom:-extent});l.shadow.camera.updateProjectionMatrix();l.shadow.normalBias=room?.0015:.001;l.shadow.bias=room?-.0002:-.00015;l.shadow.radius=room?3:manualSun(d)?.72:manualDirect(d)?4.4:setup?.shadowRadius??(d.type=='Sun'?1:4)}
+ if(d===first&&d.on&&d.power>0&&!l.isPointLight){l.castShadow=true;const planeStudy=subject===planeSubject&&!!model?.geometry?.userData.planeNormals;const size=room?2048:setup?.shadowSize??(planeStudy?2048:1024);l.shadow.mapSize.set(size,size);const extent=subject===planeSubject?.39:figure()?.85:.58;Object.assign(l.shadow.camera,{near:room?.05:.04,far:room?2:5,left:-extent,right:extent,top:extent,bottom:-extent});l.shadow.camera.updateProjectionMatrix();l.shadow.normalBias=room?.0015:planeStudy?.00035:.001;l.shadow.bias=room?-.0002:planeStudy?-.00008:-.00015;l.shadow.radius=room?3:manualSun(d)?.72:manualDirect(d)?4.4:setup?.shadowRadius??(d.type=='Sun'?1:4)}
  positionLight(l,d);sources.push(l);scene.add(l)
  }r.shadowMap.needsUpdate=true;shade()
 }
@@ -624,7 +625,8 @@ function setMaterialRoom(){
  const useRoom=useClothRoom()
  const texture=useRoom?(clothRoom?.texture??studioMap):studioMap
  if(mat.envMap!==texture){mat.envMap=texture;mat.needsUpdate=true}
- mat.envMapIntensity=useRoom?clothStudio.ambient/100*.7:1.05
+ const planes=subject==='Asaro Head'&&model?.geometry?.userData.planeNormals
+ mat.envMapIntensity=useRoom?clothStudio.ambient/100*.7:planes?1.05-.22*(1-metal/100):1.05
 }
 function syncClothRoom(){
  if(clothRoomReady||clothRoom)return
@@ -681,6 +683,7 @@ function shade(){
  syncStudio()
  const labRoom=useClothRoom()
  const c=new T.Color(bg)
+ document.body.style.backgroundColor=bg
  document.body.classList.toggle('light-stage',.2126*c.r+.7152*c.g+.0722*c.b>.32)
  sphere.material.uniforms.col.value.copy(c)
  sphere.visible=!labRoom;scene.background=labRoom?c:null
@@ -2791,7 +2794,7 @@ function lightingPresetPicker(current){
 let refreshTools=()=>{}
 function environmentFields(){
  color('Backdrop',bg,x=>bg=x)
- let palette=row();for(let c of ['#25262b','#736864','#bcb6aa','#637766','#445f87','#5a3030','#923d79']){let b=btn(palette,'',()=>{bg=c;shade();ui()},false,c);b.className='swatch';b.style.background=c;b.setAttribute('aria-label',c)}
+ let palette=row();for(let c of ['#000000','#25262b','#736864','#bcb6aa','#637766','#445f87','#5a3030','#923d79']){let b=btn(palette,'',()=>{bg=c;shade();ui()},false,c);b.className='swatch';b.style.background=c;b.setAttribute('aria-label',c)}
  slider('Bounce',isClothStudio()?clothStudio.bounce:isStudioPreset()?worldStudioBounce:bounce,0,100,x=>{
   if(isClothStudio())clothStudio.bounce=x;else if(isStudioPreset())worldStudioBounce=x;else bounce=x;shade()
  })
@@ -4483,39 +4486,114 @@ $('#reset').onclick=()=>{
 document.addEventListener('input',()=>{if(resetUndo.size||tab==='Pose')syncResetActions()})
 ctrl.addEventListener('change',()=>{if(tab==='Perspective'&&resetUndo.has('perspective'))syncResetActions()})
 
-let url,file
-$('#save').onclick=async()=>{
- if(ready!==subject||!model)return
- const exporting=model
+let url,file,capturing=false
+const copyButton=$('#copy-image'),saveButton=$('#save')
+let copyFeedbackTimer
+function captureNotice(message){
+ msg.textContent=message
+ setTimeout(()=>{if(msg.textContent===message)msg.textContent=''},3200)
+}
+function canvasPNG(surface){
+ return new Promise((resolve,reject)=>surface.toBlob(blob=>{
+  if(blob)resolve(blob)
+  else reject(Error('Could not create PNG. Try again.'))
+ },'image/png'))
+}
+// Re-render at up to twice the CSS resolution (bounded by GPU limits and
+// 4096 pixels), then immediately restore the interactive renderer. The
+// higher resolution is never left active during normal use.
+async function captureScene(maxSide=4096,requireDetail=true){
+ if(ready!==subject||!model)throw Error('Wait for the model to load.')
+ const exporting=model,revision=request
  syncStudio(true)
  await Promise.all([studioReady,refineMesh()])
- if(exporting!==model||ready!==subject)return
+ if(exporting!==model||revision!==request||ready!==subject)throw Error('The model changed. Try again.')
  if(tab!=='Perspective'&&canRefineBody()){
   if(!detailView.rows(model.geometry)){
-   const current=model
    detailView.schedule(subject)
    await Promise.race([detailView.finish(),new Promise(resolve=>setTimeout(resolve,5000))])
-   if(current!==model||ready!==subject||queued||drag)return
+   if(exporting!==model||revision!==request||ready!==subject||queued||drag)throw Error('Finish adjusting the pose, then try again.')
   }
  }else pose()
- renderStudio();dirty=true
- let outputCanvas=tab==="Perspective"?lab.exportCanvas():canvas
- if(independent){
-  const other=independent.contentDocument?.querySelector('main canvas')
-  if(!other||independent.style.visibility!=='visible'){msg.textContent='Wait for the other view to load.';return}
-  const joined=document.createElement('canvas'),stack=shell.classList.contains('stacked')
-  const w=canvas.width,h=canvas.height
-  joined.width=stack?w:2*w;joined.height=stack?2*h:h
-  const ctx=joined.getContext('2d')
-  ctx.drawImage(other,0,0,w,h);ctx.drawImage(canvas,stack?0:w,stack?h:0,w,h)
-  outputCanvas=joined
+ if(requireDetail&&full?.userData.preview)throw Error('Full detail is not ready. Retry after the model loads.')
+ const w=canvas.clientWidth,h=canvas.clientHeight
+ if(!w||!h||surfaceLost)throw Error('The canvas is not available.')
+ const previous=r.getPixelRatio(),gl=r.getContext()
+ const dimensions=gl.getParameter(gl.MAX_VIEWPORT_DIMS)
+ const limit=Math.min(maxSide,r.capabilities.maxTextureSize,gl.getParameter(gl.MAX_RENDERBUFFER_SIZE))
+ const ratio=Math.min(Math.max(2,previous),limit/Math.max(w,h),dimensions[0]/w,dimensions[1]/h)
+ const snapshot=document.createElement('canvas')
+ try{
+  if(ratio!==previous)r.setPixelRatio(ratio)
+  renderStudio()
+  const source=tab==='Perspective'?lab.exportCanvas():canvas
+  snapshot.width=source.width;snapshot.height=source.height
+  const context=snapshot.getContext('2d')
+  if(!context)throw Error('PNG capture is unavailable.')
+  context.drawImage(source,0,0)
+ }finally{
+  if(r.getPixelRatio()!==previous)r.setPixelRatio(previous)
+  dirty=true
  }
- outputCanvas.toBlob(blob=>{
- if(!blob){msg.textContent='PNG unavailable. Reload and try again.';return}
+ return snapshot
+}
+async function capturePNG(requireDetail=true){
+ const peer=independent,stack=shell.classList.contains('stacked')
+ if(peer&&(!peer.workspace?.capture||peer.style.visibility!=='visible'))throw Error('Wait for the other view to load.')
+ const [right,left]=await Promise.all([captureScene(peer?2048:4096,requireDetail),peer?.workspace.capture(2048,requireDetail)])
+ if(peer!==independent)throw Error('The study layout changed. Try again.')
+ if(!left)return canvasPNG(right)
+ const joined=document.createElement('canvas')
+ const w=right.width,h=right.height
+ joined.width=stack?w:2*w;joined.height=stack?2*h:h
+ const context=joined.getContext('2d')
+ if(!context)throw Error('PNG capture is unavailable.')
+ context.drawImage(left,0,0,w,h);context.drawImage(right,stack?0:w,stack?h:0,w,h)
+ return canvasPNG(joined)
+}
+function showPNG(blob,feedback=''){
  if(url)URL.revokeObjectURL(url)
  url=URL.createObjectURL(blob);file=new File([blob],'Luma-'+subject+'.png',{type:'image/png'})
- $('#out').src=url;$('#dl').href=url;$('#dl').download=file.name;$('#share').hidden=!navigator.canShare?.({files:[file]});$('#export').showModal()
- },'image/png')
+ $('#out').src=url;$('#dl').href=url;$('#dl').download=file.name;$('#share').hidden=!navigator.canShare?.({files:[file]})
+ $('#export-feedback').textContent=feedback;$('#export-feedback').hidden=!feedback
+ $('#export').showModal()
+}
+function captureBusy(busy){
+ capturing=busy
+ saveButton.disabled=copyButton.disabled=busy
+ copyButton.setAttribute('aria-busy',String(busy))
+}
+function copied(){
+ clearTimeout(copyFeedbackTimer)
+ copyButton.dataset.tip=copyButton.title='Copied PNG'
+ copyButton.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 4 4 10-10"/></svg>'
+ captureNotice('Image copied to clipboard.')
+ copyFeedbackTimer=setTimeout(()=>{
+  copyButton.dataset.tip=copyButton.title='Copy PNG'
+  copyButton.innerHTML='<svg aria-hidden="true"><use href="#i-copy"/></svg>'
+ },2200)
+}
+saveButton.onclick=async()=>{
+ if(capturing)return
+ captureBusy(true)
+ try{showPNG(await capturePNG(false))}
+ catch(error){captureNotice(error.message||'PNG unavailable. Try again.')}
+ finally{captureBusy(false)}
+}
+copyButton.onclick=async()=>{
+ if(capturing)return
+ captureBusy(true)
+ const png=capturePNG()
+ try{
+  // Request clipboard access synchronously inside the click, even when the
+  // full-detail image still needs to render. Safari requires user activation.
+  if(!navigator.clipboard?.write||typeof ClipboardItem==='undefined')throw Error('Clipboard unavailable')
+  await Promise.all([navigator.clipboard.write([new ClipboardItem({'image/png':png})]),png])
+  copied()
+ }catch(error){
+  try{showPNG(await png,'Clipboard access is unavailable. Download the high-quality PNG instead.')}
+  catch(captureError){captureNotice(captureError.message||'PNG unavailable. Try again.')}
+ }finally{captureBusy(false)}
 }
 $('#share').onclick=async()=>{try{await navigator.share({files:[file]})}catch{}}
 $('#close').onclick=()=>$('#export').close()

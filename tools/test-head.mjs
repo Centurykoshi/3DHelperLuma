@@ -25,7 +25,10 @@ for(stageAspect of [.52,1,1.8]){
 for(const mode of ['Simplified','Detailed']){
  const g=await importedHead(T,mode)
  const pos=g.attributes.position, idx=g.index.array
- assert.equal(pos.count,mode==="Detailed"?44862:44066)
+ assert.equal(g.userData.sourceVertexCount,mode==="Detailed"?44862:44066)
+ assert(pos.count>=g.userData.sourceVertexCount)
+ assert.equal(idx.length,3*(mode==="Detailed"?89748:85000))
+ assert(g.userData.planeNormals)
  if(mode==="Detailed")for(let i=0;i<idx.length;i+=6)for(let j=0;j<3;j++){
   const a=idx[i+j],b=idx[i+5-j]
   assert(pos.getX(a)===-pos.getX(b)&&pos.getY(a)===pos.getY(b)&&pos.getZ(a)===pos.getZ(b))
@@ -36,3 +39,4 @@ for(const mode of ['Simplified','Detailed']){
  assert(e.visible)
  console.log(mode,g.attributes.position.count,e.geometry.attributes.position.count,'72 camera checks passed')
 }
+

@@ -11,7 +11,7 @@ Luma is a browser-based 3D drawing reference. Pose a figure, trace the planes of
 1. **Choose a workspace.** Use the icons at the top left to switch between **Body** and **Cloth**. Start in Body and open **Pose** from the bottom toolbar. Choose a full figure, a hand, or a foot.
 2. **Pose the figure.** Drag a blue joint with **Move** or switch to **Rotate** to adjust its angle. Drag empty space to orbit the camera. Try **Quick poses** for a starting point, then use **Mirror pose** to reverse the gesture.
 3. **Check the anatomy.** Expand **Anatomy** and choose **Muscles** to see how the forms overlap. Return to the regular figure and choose **Hide rig** for a clean silhouette.
-4. **Export a still.** Use the download icon to open **Export PNG**, check the framing, then choose **Download PNG**. To edit the pose again later, use **Save pose** on the same device.
+4. **Copy or export a still.** Use the copy icon above Export to copy a high-quality PNG directly to your clipboard, or use the download icon to open **Export PNG**, check the framing, then choose **Download PNG**. To edit the pose again later, use **Save pose** on the same device.
 
 ### Start from a photo
 
@@ -29,7 +29,7 @@ Some structures are only available at certain joint angles. Use **Reset** to ret
 
 ![Simplified Asaro head turned to show the cheek and jaw planes](docs/images/v15/AsaroView.jpg)
 
-[See the front view](docs/images/v15/Asaro.jpg) to compare the simple and detailed planes on opposite sides of the **Asaro** head. Choose **Detailed** for matching detail on both sides. Switch to **Three-quarter** and sketch the cheek and jaw, then turn on **Plane edges** to check your drawing.
+[See the front view](docs/images/v15/Asaro.jpg) to compare the simple and detailed planes on opposite sides of the **Asaro** head. Choose **Detailed** for matching detail on both sides. Both models use crease-aware normals to preserve crisp facial planes while keeping curved regions smooth. Switch to **Three-quarter** and sketch the cheek and jaw, then turn on **Plane edges** to check your drawing.
 
 ![Clay head with Smile selected at Bold intensity](docs/images/v15/ExpressionView.jpg)
 
@@ -91,3 +91,4 @@ To refresh standing previews, run `node tools/bake-previews.mjs` in `cloth-lab-s
 Cloth Lab adapts [HandRef](https://github.com/moayuisuda/handref) under Apache 2.0. The lower-body mesh derives from MakeHuman CC0 assets. See the [attribution notes](dist/cloth-lab/credits/ATTRIBUTION.txt) and [Cloth Lab source](cloth-lab-source/).
 
 See the bundled notices for [Three.js](dist/THREE-LICENSE.txt), [Asaro Head](dist/asaro-credit.txt), [expression assets](dist/expression-credits.txt), [anatomy references](dist/muscle-sources.txt), and the [studio environment](dist/ENVIRONMENT.txt). Individual assets retain the terms in their respective notices.
+

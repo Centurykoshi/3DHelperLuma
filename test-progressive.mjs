@@ -93,7 +93,11 @@ for(const [mode,name] of [['Simplified','asaro-original'],['Detailed','asaro-ido
   assert.deepEqual(nose(low),protectedPoints)
   assert(read('progressive/skull-lite.mesh').length<125000)
   assert(!(await importedHead(T,mode,{preview:true})).userData.preview)
- }else assert(!low.attributes.color&&!full.attributes.color)
+ }else{
+  assert(!low.attributes.color&&!full.attributes.color)
+  assert(low.userData.planeNormals&&full.userData.planeNormals)
+  assert(full.attributes.position.count>=full.userData.sourceVertexCount)
+ }
 }
 await exact('studio','studio.hdr')
 await exact('foot','Foot.bin')
@@ -117,3 +121,4 @@ for(const file of files){
  assert(raw.length<64000)
 }
 console.log('PASS lossless detail, mobile selection, cancellation, fallback, eyes, heads, foot and',files.length,'cloth previews')
+

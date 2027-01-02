@@ -10,7 +10,7 @@ body nav.studio-switch,body>header .toolbar.glass {
 }
 body nav.studio-switch img {width:26px;height:26px;margin:0 6px 0 3px}
 body nav.studio-switch img+*::before,body>header [data-tip]::after {display:none}
-body nav.studio-switch :is(a,button,span[aria-current]),body>header .toolbar.glass button:is(#reset,#undo,#save,#camera){
+body nav.studio-switch :is(a,button,span[aria-current]),body>header .toolbar.glass button:is(#reset,#undo,#save,#camera,#copy-image){
  width:42px;height:42px;
 }
 body>header .toolbar.glass button#save {border-color:transparent;background:#ffffff16}
@@ -63,4 +63,11 @@ body.panel-open main {inset:var(--studio-top) 0 calc(var(--tools-bottom) + var(-
 }
 @media(orientation:landscape){
  body:not(.panel-open) main {bottom:calc(var(--bottom) + 52px)}
+}
+
+
+@media(max-width:380px){
+ body nav.studio-switch :is(a,button,span[aria-current]),body>header .toolbar.glass button:is(#reset,#undo,#save,#camera,#copy-image){
+  width:36px;min-width:36px;height:40px
+ }
 }

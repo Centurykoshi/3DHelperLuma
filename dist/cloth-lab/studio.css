@@ -11,7 +11,7 @@
  --studio-width:clamp(320px,26vw,368px);
 }
 html:root,body #app{font-family:var(--studio-face)}
-body:has(>main){--edge:var(--studio-edge);--panel-width:var(--studio-width);--accent:#fff;--line:var(--studio-line);--control:#ffffff10;--glint:var(--studio-selected);background:#5a3030}
+body:has(>main){--edge:var(--studio-edge);--panel-width:var(--studio-width);--accent:#fff;--line:var(--studio-line);--control:#ffffff10;--glint:var(--studio-selected);background:#000000}
 body .studio-switch,body .glass,body aside#inspector.glass,body #view-picker.glass,body #export,body .readout,body #status,
 #app .panel,#app .top-bar .skirt-help-button,#app .cloth-tools,#app .pull-tools,#app .viewport-tools .toolbar{
  background:var(--studio-glass);border:1px solid var(--studio-line);box-shadow:var(--studio-reflect);
@@ -108,7 +108,7 @@ body nav.studio-switch,body>header .toolbar.glass{
 }
 body nav.studio-switch img{display:block;width:30px;height:30px;margin:4px auto 7px;filter:brightness(1.45)}
 body nav.studio-switch img+*::before{content:"";position:absolute;left:5px;right:5px;top:-5px;height:1px;background:#fff3}
-body nav.studio-switch :is(a,button,span[aria-current]),body>header .toolbar.glass button:is(#reset,#undo,#save,#camera){
+body nav.studio-switch :is(a,button,span[aria-current]),body>header .toolbar.glass button:is(#reset,#undo,#save,#camera,#copy-image){
  position:relative;display:grid;place-items:center;box-sizing:border-box;flex:none;
  width:38px;height:38px;min-width:38px;min-height:38px;margin:0;padding:0;gap:0;
  border-radius:10px;line-height:1;color:#f9fbff;background:transparent;box-shadow:none;border:1px solid transparent
@@ -118,7 +118,7 @@ body nav.studio-switch span[aria-current=page][data-tip],body>header .toolbar.gl
  background:var(--studio-selected);color:#151923;box-shadow:var(--studio-shadow)
 }
 body>header .toolbar.glass button#save{border-top-color:#ffffff36}
-body nav.studio-switch :is(a,button):hover,body>header .toolbar.glass button:is(#undo,#reset,#camera,#save):enabled:hover{background:#ffffff24;border-color:#ffffff45}
+body nav.studio-switch :is(a,button):hover,body>header .toolbar.glass button:is(#undo,#reset,#camera,#save,#copy-image):enabled:hover{background:#ffffff24;border-color:#ffffff45}
 body>header .toolbar.glass button#camera[aria-expanded=true]:hover{color:#fff}
 body nav.studio-switch span:focus-visible{outline:2px solid white;outline-offset:1px}
 body>header{align-items:flex-start;height:0}
@@ -260,3 +260,4 @@ body #app #viewport #loading:not(.failed) p{position:absolute;width:1px;height:1
 #cloth-lab-workspace:has(.cloth-lab-host-bar:not([hidden])) #cloth-lab-frame{opacity:0;pointer-events:none}
 #cloth-lab-workspace #cloth-lab-frame{transition:opacity .14s ease}
 @media(prefers-reduced-motion:reduce){#cloth-lab-workspace #cloth-lab-frame{transition:none}}
+
