@@ -1,6 +1,6 @@
 // Planes of the head Asaro by IdonKorch, CC BY 4.0. See asaro-credit.txt.
 // BodyParts3D skull with Blender Studio nasal geometry. See skull-credit.txt.
-import {asset,packed} from './progressive.js?v=2'
+import {asset,packed} from './progressive.js?v=3'
 const cache=new Map()
 
 // Keep the authored silhouette and triangle order. Average adjacent faces
@@ -72,12 +72,12 @@ function planeNormals(xyz,faces,ao,lite){
 export async function importedHead(T,mode='Simplified',{preview=false,signal}={}){
  const detailed=mode==='Detailed',skull=mode==='Skeleton'
  const name=skull?'skull':detailed?'asaro-idonkorch':'asaro-original'
- const original='./'+name+'.bin'+(skull?'?v=2':detailed?'?v=31':'')
+ const original='./'+name+'.bin'+(skull?'?v=2':'?v=32')
  const lite=preview&&!cache.has(name),key=lite?name+'-lite':name
  if(!cache.has(key)){
   const [data,occlusion]=await Promise.all([
    lite?packed(key,signal,'high'):asset(name,original,signal),
-   skull?null:fetch('./progressive/'+key+'.ao.txt?v=1',{signal})
+   skull?null:fetch('./progressive/'+key+'.ao.txt?v=2',{signal})
     .then(async response=>response.ok?Uint8Array.from(atob(await response.text()),c=>c.charCodeAt(0)):null)
     .catch(()=>null)
   ])

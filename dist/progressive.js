@@ -9,7 +9,7 @@ export function preferPreview(){
 }
 
 export async function packed(name,signal,priority='auto'){
- const version=name==='skull'||name==='skull-lite'?2:1
+ const version=name.startsWith('asaro-')?3:name==='skull'||name==='skull-lite'?2:1
  const response=await fetch('./progressive/'+name+'.mesh?v='+version,{signal,priority,cache:'force-cache'})
  if(!response.ok||!response.body)throw Error('Missing compressed model: '+name)
  return new Response(response.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()

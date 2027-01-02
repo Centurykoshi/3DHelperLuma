@@ -14,7 +14,7 @@ import {createLab} from './experimental.js?v=107-body'
 import {raster,refineOutline} from './silhouette.js?v=115'
 import {modes,fitBuild,projectJoints,quality} from './reference-fit.js?v=116'
 import {construction,defaultGuides,modelOpacity,stages as guideStages} from './loomis.js?v=124'
-import {importedHead} from './asaro.js?v=124-relief'
+import {importedHead} from './asaro.js?v=125-geometry'
 
 import {breastLayer} from './tissue.js?v=3'
 import {bindFemale} from './female-bind.js?v=108'
