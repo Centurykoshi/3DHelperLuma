@@ -31,6 +31,10 @@ for(const [mode,name] of [['Simplified','asaro-original'],['Detailed','asaro-ido
    for(let i=0;i<n;i++)for(let j=0;j<3;j++)assert.equal(g.attributes.color.array[i*3+j],ao[i])
   }else{
    assert(g.userData.planeNormals)
+   const colors=g.attributes.color
+   assert(colors.normalized&&colors.count===p.length/3)
+   assert(colors.array.some(v=>v<180)&&colors.array.some(v=>v===255))
+   for(let i=0;i<faces.length;i++)assert.equal(colors.array[3*g.index.array[i]],colors.array[3*faces[i]])
    assert(p.length>original.length,'hard creases should produce split normals')
    assert(p.length<original.length*3,'avoid unnecessary geometry inflation')
   }

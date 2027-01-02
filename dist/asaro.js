@@ -7,7 +7,7 @@ const cache=new Map()
 // only within a sculpted plane, using corner angles to avoid tiny triangles
 // pulling the normals away from a broad forehead or cheek. Split vertices
 // at hard creases instead of making the entire head look faceted.
-function planeNormals(xyz,faces){
+function planeNormals(xyz,faces,ao,lite){
  const n=xyz.length/3,nc=faces.length
  const groups=new Uint32Array(n),positions=new Map()
  for(let i=0;i<n;i++){
@@ -34,7 +34,7 @@ function planeNormals(xyz,faces){
  const outputXYZ=new Float32Array((n+nc)*3),outputNormals=new Float32Array((n+nc)*3)
  outputXYZ.set(xyz)
  const index=new Uint32Array(nc),variants=new Int32Array(n).fill(-1),variantNext=new Int32Array(n+nc)
- const crease=Math.cos(28*Math.PI/180)
+ const crease=Math.cos((lite?24:14)*Math.PI/180)
  let count=n
  for(let k=0;k<nc;k++){
   const src=faces[k],f=k-k%3,nx=normals[f],ny=normals[f+1],nz=normals[f+2]
@@ -61,7 +61,13 @@ function planeNormals(xyz,faces){
   }
   index[k]=dst
  }
- return {xyz:outputXYZ.slice(0,count*3),faces:index,normals:outputNormals.slice(0,count*3),sourceVertexCount:n}
+ // Crease vertices share the source cavity value on both sides.
+ const color=new Uint8Array(count*3).fill(255)
+ if(ao?.length===n)for(let k=0;k<nc;k++){
+  const i=index[k]*3
+  color[i]=color[i+1]=color[i+2]=ao[faces[k]]
+ }
+ return {color,xyz:outputXYZ.slice(0,count*3),faces:index,normals:outputNormals.slice(0,count*3),sourceVertexCount:n}
 }
 export async function importedHead(T,mode='Simplified',{preview=false,signal}={}){
  const detailed=mode==='Detailed',skull=mode==='Skeleton'
@@ -69,7 +75,13 @@ export async function importedHead(T,mode='Simplified',{preview=false,signal}={}
  const original='./'+name+'.bin'+(skull?'?v=2':detailed?'?v=31':'')
  const lite=preview&&!cache.has(name),key=lite?name+'-lite':name
  if(!cache.has(key)){
-  const data=await (lite?packed(key,signal,'high'):asset(name,original,signal))
+  const [data,occlusion]=await Promise.all([
+   lite?packed(key,signal,'high'):asset(name,original,signal),
+   skull?null:fetch('./progressive/'+key+'.ao.txt?v=1',{signal})
+    .then(async response=>response.ok?Uint8Array.from(atob(await response.text()),c=>c.charCodeAt(0)):null)
+    .catch(()=>null)
+  ])
+  signal?.throwIfAborted?.()
   const [n,t]=new Uint32Array(data,0,2)
   const valid=lite?n>0&&n<20000&&t>0&&t<30000:
    skull?n===37642&&t===75062:n===(detailed?44862:44066)&&t===(detailed?89748:85000)
@@ -85,7 +97,7 @@ export async function importedHead(T,mode='Simplified',{preview=false,signal}={}
    color=new Uint8Array(n*3)
    for(let i=0;i<n;i++)color.fill(ao[i],i*3,i*3+3)
   }
-  cache.set(key,skull?{xyz,faces,color,sourceVertexCount:n}:planeNormals(xyz,faces))
+  cache.set(key,skull?{xyz,faces,color,sourceVertexCount:n}:planeNormals(xyz,faces,occlusion,lite))
   if(!lite)cache.delete(name+'-lite')
  }
  const {xyz,faces,color,normals,sourceVertexCount}=cache.get(key)

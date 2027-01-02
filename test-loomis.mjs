@@ -32,13 +32,13 @@ for(const name of ['Simplified','Detailed','Skeleton']){
   const active=group.children.filter(x=>x.visible)
   assert.equal(active.length,[1,5,15,21,25,33][stage-1])
   for(const cam of [camera,new T.OrthographicCamera(-1,1,1,-1,.01,10)]){
-   for(const [yaw,pitch] of [[0,0],[1.57,0],[.72,.9],[-.75,-1],[3.14,.4]]){
+   for(const [yaw,pitch] of [[0,0],[.30,0],[-.30,0],[.6,0],[-.6,0],[1.57,0],[-1.57,0],[.72,.9],[-.75,-1],[3.14,.4]]){
     head.rotation.set(pitch,yaw,0)
     cam.position.set(0,0,1.2);cam.lookAt(0,0,0)
     layer.render(()=>{
      assert(head.material.visible&&planeEdges.visible)
      assert.equal(head.material.opacity,.65)
-     if(stage===2&&pitch===0&&yaw>1.5)assert.equal(group.children.filter(x=>x.visible).length,3)
+     if(stage>=2)assert(active.every(x=>x.visible),"Both side rings must stay visible")
      const ring=active[0].geometry.attributes.position
      if(!yaw&&!pitch){
       const xs=Array.from({length:ring.count},(_,i)=>ring.getX(i))

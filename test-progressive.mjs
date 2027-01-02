@@ -94,7 +94,7 @@ for(const [mode,name] of [['Simplified','asaro-original'],['Detailed','asaro-ido
   assert(read('progressive/skull-lite.mesh').length<125000)
   assert(!(await importedHead(T,mode,{preview:true})).userData.preview)
  }else{
-  assert(!low.attributes.color&&!full.attributes.color)
+  assert(low.attributes.color.normalized&&full.attributes.color.normalized)
   assert(low.userData.planeNormals&&full.userData.planeNormals)
   assert(full.attributes.position.count>=full.userData.sourceVertexCount)
  }

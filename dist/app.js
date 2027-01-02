@@ -13,8 +13,8 @@ import {loadFace,faceState,presets as expressions} from './expression.js?v=122'
 import {createLab} from './experimental.js?v=107-body'
 import {raster,refineOutline} from './silhouette.js?v=115'
 import {modes,fitBuild,projectJoints,quality} from './reference-fit.js?v=116'
-import {construction,defaultGuides,modelOpacity,stages as guideStages} from './loomis.js?v=121'
-import {importedHead} from './asaro.js?v=123-planes'
+import {construction,defaultGuides,modelOpacity,stages as guideStages} from './loomis.js?v=124'
+import {importedHead} from './asaro.js?v=124-relief'
 
 import {breastLayer} from './tissue.js?v=3'
 import {bindFemale} from './female-bind.js?v=108'
@@ -51,7 +51,7 @@ let saveData=progressive&&navigator.connection?.saveData
 const behindCloth=()=>document.querySelector('#cloth-lab-workspace')?.open
 const inspector=document.querySelector('#inspector')
 const $=s=>/^#(study-|quick|tool-title|lighting-preset-picker|mirror-pose|book|upload|panel)/.test(s)?inspector.querySelector(s):document.querySelector(s),canvas=$('canvas'),msg=$('#status'),panel=$('#panel'),rad=Math.PI/180
-let tab='Pose',subject='Female',mode='Clay',frame='Full',clay='#e6d5bc',skin='#b97d5b',suit='#28333e',bg='#000000',bounce=55,rough=65,metal=0,exposure=110,selected=0,lights,model,base,request=0,dirty=true,detector,photo='',note='',angles={}
+let tab='Pose',subject='Female',mode='Clay',frame='Full',clay='#e6d5bc',skin='#b97d5b',suit='#28333e',bg='#191919',bounce=55,rough=65,metal=0,exposure=110,selected=0,lights,model,base,request=0,dirty=true,detector,photo='',note='',angles={}
 const human=()=>['Female','Male'].includes(subject)
 let customModel=null
 const imported=()=>subject.startsWith('rig-'),figure=()=>human()
@@ -376,7 +376,10 @@ function drawScenePass(camera){
 function resize(){
  const {clientWidth:w,clientHeight:h}=canvas.parentNode
  if(!w||!h||surfaceLost)return
- const ratio=Math.min(1.4,devicePixelRatio)
+ // Supersample only the plane study. Keep a pixel budget on big screens.
+ const ratio=model?.geometry?.userData.planeNormals
+  ? Math.max(Math.min(1.4,devicePixelRatio),Math.min(2,Math.sqrt(4200000/(w*h))))
+  : Math.min(1.4,devicePixelRatio)
  if(r.getPixelRatio()!==ratio)r.setPixelRatio(ratio)
  // Even setting an unchanged canvas size can clear its drawing buffer.
  if(canvas.width!==Math.floor(w*ratio)||canvas.height!==Math.floor(h*ratio))r.setSize(w,h,false)
@@ -408,7 +411,7 @@ function loop(){
 requestAnimationFrame(loop)
 function light(type,color,power,az,el){return {type,color,power,az,el,angle:25,on:true}}
 const studioPreset='Studio'
-const originalStudioBackdrop='#000000'
+const originalStudioBackdrop='#191919'
 const originalStudioBank=()=>[
  light('Sun','#ffe4bf',340,-42,38),light('Direct','#b6d8ff',125,53,15),light('Direct','#ffe3bf',390,152,32)
 ]
@@ -704,8 +707,8 @@ function shade(){
   hemi.groundColor.copy(c).multiplyScalar(fillBounce/10);hemi.intensity=extraLighting[lightingPreset]?.ambient??1
  }
  setMaterialRoom()
- const skullShading=!!model?.geometry?.userData.skull
- if(mat.vertexColors!==skullShading){mat.vertexColors=skullShading;mat.needsUpdate=true}
+ const headShading=!!(model?.geometry?.userData.skull||model?.geometry?.userData.planeNormals)
+ if(mat.vertexColors!==headShading){mat.vertexColors=headShading;mat.needsUpdate=true}
  mat.color.set(mode=='Clay'?clay:skin);fabric.color.set(suit);mat.roughness=rough/100;mat.metalness=metal/100;r.toneMappingExposure=(isClothStudio()?studioExposure:isStudioPreset()?worldStudioExposure:exposure)/100
  if(customModel)customModel.surface(library.get(ready)?.clay?mat:null)
  else if(model)model.material=model.geometry.userData.faceMaterials||(study?studyGhost:mat)
@@ -1114,7 +1117,9 @@ async function loadFigure(){
  let count=new Uint32Array(bytes,0,1)[0];subset=new Uint32Array(bytes,4,count)
  lite=new T.BufferGeometry();lite.setAttribute('position',new T.BufferAttribute(new Float32Array(count*3),3));lite.setIndex(new T.BufferAttribute(new Uint32Array(bytes,4+count*4),1))
  }).catch(()=>{if(full===g){lite=null;subset=null}})
+ const switchingPlanes=!!model?.geometry?.userData.planeNormals!==!!g?.userData.planeNormals
  model=nextModel?.root||new T.Mesh(g,mat)
+ if(switchingPlanes)resize()
  model.castShadow=model.receiveShadow=true;rotation.attach(model);ready=s;painter.select(human()?s:null);pose();relight();if(!keepHeadView)view(figure()?frame:'Full');msg.textContent='';ui()
  upgradeCurrent()
  if(comparing&&needsAtlas()&&human()&&!poseLocked())void beginMuscleStudy()
@@ -2794,7 +2799,7 @@ function lightingPresetPicker(current){
 let refreshTools=()=>{}
 function environmentFields(){
  color('Backdrop',bg,x=>bg=x)
- let palette=row();for(let c of ['#000000','#25262b','#736864','#bcb6aa','#637766','#445f87','#5a3030','#923d79']){let b=btn(palette,'',()=>{bg=c;shade();ui()},false,c);b.className='swatch';b.style.background=c;b.setAttribute('aria-label',c)}
+ let palette=row();for(let c of ['#000000',originalStudioBackdrop,'#736864','#bcb6aa','#637766','#445f87','#5a3030','#923d79']){let b=btn(palette,'',()=>{bg=c;shade();ui()},false,c);b.className='swatch';b.style.background=c;b.setAttribute('aria-label',c)}
  slider('Bounce',isClothStudio()?clothStudio.bounce:isStudioPreset()?worldStudioBounce:bounce,0,100,x=>{
   if(isClothStudio())clothStudio.bounce=x;else if(isStudioPreset())worldStudioBounce=x;else bounce=x;shade()
  })

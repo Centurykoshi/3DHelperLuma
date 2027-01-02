@@ -11,7 +11,7 @@
  --studio-width:clamp(320px,26vw,368px);
 }
 html:root,body #app{font-family:var(--studio-face)}
-body:has(>main){--edge:var(--studio-edge);--panel-width:var(--studio-width);--accent:#fff;--line:var(--studio-line);--control:#ffffff10;--glint:var(--studio-selected);background:#000000}
+body:has(>main){--edge:var(--studio-edge);--panel-width:var(--studio-width);--accent:#fff;--line:var(--studio-line);--control:#ffffff10;--glint:var(--studio-selected);background:#191919}
 body .studio-switch,body .glass,body aside#inspector.glass,body #view-picker.glass,body #export,body .readout,body #status,
 #app .panel,#app .top-bar .skirt-help-button,#app .cloth-tools,#app .pull-tools,#app .viewport-tools .toolbar{
  background:var(--studio-glass);border:1px solid var(--studio-line);box-shadow:var(--studio-reflect);

@@ -61,7 +61,6 @@ function horizon({y,z,r}){
    }
   }
   positions.needsUpdate=true
-  return normal.x
  }
  return {geometry,faceCamera}
 }
@@ -146,19 +145,19 @@ export function construction(head,skull){
   outline.opacity=front.opacity
   surface.opacity=modelOpacity(settings)/100
   surface.visible=surface.opacity>0
-  showStrokes(0)
+  showStrokes()
  }
- function showStrokes(sideView){
+ function showStrokes(){
   batches.forEach((batch,i)=>{
-   // The far disc disappears before the far cheek when rotating into profile.
-   const limit=Math.abs(batch.face)===2?.87:.28
-   const visible=stage>=batch.stage&&sideView*Math.sign(batch.face)>=-limit
+   // Both sides stay attached to the construction. Depth testing and
+   // the X-ray material handle occlusion continuously throughout the orbit.
+   const visible=stage>=batch.stage
    group.children[i*2+1].visible=group.children[i*2+2].visible=visible
   })
  }
  // Only this mesh gets the transparent surface. Keep shared body materials intact.
  function render(draw,camera){
-  showStrokes(rim.faceCamera(head,camera))
+  rim.faceCamera(head,camera)
   const original=head.material,shadow=head.castShadow
   try{
    if(surface.opacity<1){
